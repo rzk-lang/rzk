@@ -369,7 +369,7 @@ spec = describe "Typecheck fixtures" $ do
   it "warns when an option is ignored" $ do
     let src = T.unlines
           [ "#lang rzk-1"
-          , "#set-option \"rstt-safe\" = \"yes\""
+          , "#set-option \"rstt-safe\" = \"warn\""
           ]
     case Rzk.parseModule src of
       Left err -> expectationFailure (T.unpack err)
