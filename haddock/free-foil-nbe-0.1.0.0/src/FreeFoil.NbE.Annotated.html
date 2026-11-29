@@ -1,0 +1,432 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE FlexibleContexts      #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE FlexibleInstances     #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE MultiParamTypeClasses #-}</span><span>
+</span><span id="line-4"></span><span class="hs-pragma">{-# LANGUAGE RankNTypes            #-}</span><span>
+</span><span id="line-5"></span><span class="hs-pragma">{-# LANGUAGE UndecidableInstances  #-}</span><span>
+</span><span id="line-6"></span><span class="hs-comment">-- The Eval instance for an annotated signature is an orphan on purpose: it</span><span>
+</span><span id="line-7"></span><span class="hs-comment">-- belongs with 'EvalF', which the core does not know.</span><span>
+</span><span id="line-8"></span><span class="hs-pragma">{-# OPTIONS_GHC -Wno-orphans #-}</span><span>
+</span><span id="line-9"></span><span class="hs-comment">-- | Evaluation of annotated terms (&quot;Control.Monad.Free.Foil.Annotated&quot;) that</span><span>
+</span><span id="line-10"></span><span class="hs-comment">-- ignores the annotations. A language whose rules are written as 'EvalF'</span><span>
+</span><span id="line-11"></span><span class="hs-comment">-- evaluates terms over @t'AnnSig' ann sig@ with those rules: a node is read</span><span>
+</span><span id="line-12"></span><span class="hs-comment">-- past its annotation, and a value node carries the 'blank' annotation of</span><span>
+</span><span id="line-13"></span><span class="hs-comment">-- its type, since evaluation builds values, not source nodes. So the normal</span><span>
+</span><span id="line-14"></span><span class="hs-comment">-- form of an annotated term is annotated blank throughout, while the bodies</span><span>
+</span><span id="line-15"></span><span class="hs-comment">-- that 'FreeFoil.NbE.whnf' freezes keep their annotations, since they stay</span><span>
+</span><span id="line-16"></span><span class="hs-comment">-- syntax. Conversion checking compares values, whose annotations are all</span><span>
+</span><span id="line-17"></span><span class="hs-comment">-- blank, so it ignores the annotations of the terms.</span><span>
+</span><span id="line-18"></span><span class="hs-comment">--</span><span>
+</span><span id="line-19"></span><span class="hs-comment">-- The rules never see an annotation, so this suits languages whose</span><span>
+</span><span id="line-20"></span><span class="hs-comment">-- reduction does not depend on types or other information in the</span><span>
+</span><span id="line-21"></span><span class="hs-comment">-- annotations. A language with type-directed rules gives its own 'Eval'</span><span>
+</span><span id="line-22"></span><span class="hs-comment">-- instance for its annotated signature, which takes precedence over the</span><span>
+</span><span id="line-23"></span><span class="hs-comment">-- one here.</span><span>
+</span><span id="line-24"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Annotated.html"><span class="hs-identifier">FreeFoil.NbE.Annotated</span></a></span><span>
+</span><span id="line-25"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Annotated.html#Annotation"><span class="hs-identifier">Annotation</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-26"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier">ignoring</span></a></span><span>
+</span><span id="line-27"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Annotated.html#unannotated"><span class="hs-identifier">unannotated</span></a></span><span>
+</span><span id="line-28"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-29"></span><span>
+</span><span id="line-30"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span>           </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">AST</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">hoistAST</span></span><span class="hs-special">)</span><span>
+</span><span id="line-31"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil.Annotated</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">AnnSig</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-32"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.Bifunctor</span></span><span>                    </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Bifunctor</span></span><span class="hs-special">)</span><span>
+</span><span id="line-33"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.Maybe</span></span><span>                        </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">fromMaybe</span></span><span class="hs-special">)</span><span>
+</span><span id="line-34"></span><span>
+</span><span id="line-35"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="FreeFoil.NbE.html"><span class="hs-identifier">FreeFoil.NbE</span></a></span><span>                      </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.html#Eval"><span class="hs-identifier">Eval</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#HasDefinitions"><span class="hs-identifier">HasDefinitions</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#vvar"><span class="hs-identifier">vvar</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-36"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="FreeFoil.NbE.Sum.html"><span class="hs-identifier">FreeFoil.NbE.Sum</span></a></span><span>                  </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Sum.html#EvalF"><span class="hs-identifier">EvalF</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Sum.html#Inj"><span class="hs-identifier">Inj</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-37"></span><span>
+</span><span id="line-38"></span><span class="annot"><span class="hs-comment">-- | An annotation with a blank, for the nodes that evaluation builds.</span></span><span>
+</span><span id="line-39"></span><span class="hs-keyword">class</span><span> </span><span id="Annotation"><span class="annot"><a href="FreeFoil.NbE.Annotated.html#Annotation"><span class="hs-identifier hs-var">Annotation</span></a></span></span><span> </span><span id="local-6989586621679077375"><span class="annot"><a href="#local-6989586621679077375"><span class="hs-identifier hs-type">ann</span></a></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-40"></span><span>  </span><span id="blank"><span class="annot"><a href="FreeFoil.NbE.Annotated.html#blank"><span class="hs-identifier hs-type">blank</span></a></span></span><span> </span><span class="hs-glyph">::</span><span> </span><span id="local-6989586621679077374"><span class="annot"><a href="#local-6989586621679077375"><span class="hs-identifier hs-type">ann</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077374"><span class="hs-identifier hs-type">t</span></a></span></span><span>
+</span><span id="line-41"></span><span>
+</span><span id="line-42"></span><span class="hs-comment">-- | The position of a signature inside its annotated signature: a node is</span><span>
+</span><span id="line-43"></span><span class="hs-comment">-- recognised past its annotation and built with the 'blank' one.</span><span>
+</span><span id="line-44"></span><span id="local-6989586621679077355"><span id="local-6989586621679077357"><span class="annot"><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-type">ignoring</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Annotated.html#Annotation"><span class="hs-identifier hs-type">Annotation</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077355"><span class="hs-identifier hs-type">ann</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Sum.html#Inj"><span class="hs-identifier hs-type">Inj</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077357"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><a href="#local-6989586621679077355"><span class="hs-identifier hs-type">ann</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077357"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span></span></span><span>
+</span><span id="line-45"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-pragma hs-type">ignoring</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-46"></span><span id="ignoring"><span class="annot"><span class="annottext">ignoring :: forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Annotation ann =&gt;
+Inj sig (AnnSig ann sig)
+</span><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-var hs-var">ignoring</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(forall s t. sig s t -&gt; AnnSig ann sig s t)
+-&gt; (forall s t. AnnSig ann sig s t -&gt; Maybe (sig s t))
+-&gt; Inj sig (AnnSig ann sig)
+forall (f :: * -&gt; * -&gt; *) (sig :: * -&gt; * -&gt; *).
+(forall s t. f s t -&gt; sig s t)
+-&gt; (forall s t. sig s t -&gt; Maybe (f s t)) -&gt; Inj f sig
+</span><a href="FreeFoil.NbE.Sum.html#Inj"><span class="hs-identifier hs-var">Inj</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">ann t -&gt; sig s t -&gt; AnnSig ann sig s t
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *) scope term.
+ann term -&gt; sig scope term -&gt; AnnSig ann sig scope term
+</span><span class="hs-identifier hs-var">AnnSig</span></span><span> </span><span class="annot"><span class="annottext">ann t
+forall t. ann t
+forall (ann :: * -&gt; *) t. Annotation ann =&gt; ann t
+</span><a href="FreeFoil.NbE.Annotated.html#blank"><span class="hs-identifier hs-var">blank</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="hs-glyph">\</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><span class="annottext">ann t
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679077542"><span class="annot"><span class="annottext">sig s t
+</span><a href="#local-6989586621679077542"><span class="hs-identifier hs-var">node</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">sig s t -&gt; Maybe (sig s t)
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="annot"><span class="annottext">sig s t
+</span><a href="#local-6989586621679077542"><span class="hs-identifier hs-var">node</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-47"></span><span>
+</span><span id="line-48"></span><span class="annot"><span class="hs-comment">-- | The rules of a language, ignoring the annotations of its terms.</span></span><span>
+</span><span id="line-49"></span><span class="hs-keyword">instance</span><span> </span><span class="hs-pragma">{-# OVERLAPPABLE</span><span> </span><span class="hs-pragma">#-}</span><span> </span><span id="local-6989586621679077455"><span id="local-6989586621679077456"><span id="local-6989586621679077457"><span id="local-6989586621679077458"><span id="local-6989586621679077560"><span id="local-6989586621679077565"><span id="local-6989586621679077569"><span id="local-6989586621679077573"><span id="local-6989586621679077584"><span id="local-6989586621679077591"><span id="local-6989586621679077596"><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.html#HasDefinitions"><span class="hs-identifier hs-type">HasDefinitions</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077455"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077456"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><a href="#local-6989586621679077457"><span class="hs-identifier hs-type">ann</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077458"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Sum.html#EvalF"><span class="hs-identifier hs-type">EvalF</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077455"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077456"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077458"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Annotated.html#Annotation"><span class="hs-identifier hs-type">Annotation</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077457"><span class="hs-identifier hs-type">ann</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Functor</span></span><span> </span><span class="annot"><a href="#local-6989586621679077457"><span class="hs-identifier hs-type">ann</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#Eval"><span class="hs-identifier hs-type">Eval</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077455"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077456"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><a href="#local-6989586621679077457"><span class="hs-identifier hs-type">ann</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077458"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span></span></span></span></span></span></span></span></span></span></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-50"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#evalSig"><span class="hs-pragma hs-type">evalSig</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-51"></span><span>  </span><span id="local-6989586621679077620"><span class="annot"><span class="annottext">evalSig :: forall (o :: S) (i :: S).
+(Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder (AnnSig ann sig)) i o
+-&gt; AnnSig
+     ann
+     sig
+     (ScopedAST binder (AnnSig ann sig) i)
+     (AST binder (AnnSig ann sig) i)
+-&gt; Value binder (AnnSig ann sig) o
+</span><a href="FreeFoil.NbE.html#evalSig"><span class="hs-identifier hs-var hs-var hs-var">evalSig</span></a></span></span><span> </span><span id="local-6989586621679077621"><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679077621"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679077622"><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679077622"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679077623"><span class="annot"><span class="annottext">Substitution (Value binder (AnnSig ann sig)) i o
+</span><a href="#local-6989586621679077623"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><span class="annottext">ann (AST binder (AnnSig ann sig) i)
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679077624"><span class="annot"><span class="annottext">sig
+  (ScopedAST binder (AnnSig ann sig) i)
+  (AST binder (AnnSig ann sig) i)
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">node</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+-&gt; Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder (AnnSig ann sig)) i o
+-&gt; sig
+     (ScopedAST binder (AnnSig ann sig) i)
+     (AST binder (AnnSig ann sig) i)
+-&gt; Value binder (AnnSig ann sig) o
+forall (sig :: * -&gt; * -&gt; *) (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Inj sig sig
+-&gt; Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; sig (ScopedAST binder sig i) (AST binder sig i)
+-&gt; Value binder sig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (f :: * -&gt; * -&gt; *)
+       (sig :: * -&gt; * -&gt; *) (o :: S) (i :: S).
+(EvalF ctx binder f, Eval ctx binder sig, Distinct o,
+ Distinct i) =&gt;
+Inj f sig
+-&gt; Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; f (ScopedAST binder sig i) (AST binder sig i)
+-&gt; Value binder sig o
+</span><a href="FreeFoil.NbE.Sum.html#evalF"><span class="hs-identifier hs-var">evalF</span></a></span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Annotation ann =&gt;
+Inj sig (AnnSig ann sig)
+</span><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-var">ignoring</span></a></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679077621"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679077622"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder (AnnSig ann sig)) i o
+</span><a href="#local-6989586621679077623"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">sig
+  (ScopedAST binder (AnnSig ann sig) i)
+  (AST binder (AnnSig ann sig) i)
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-52"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#etaMatchWith"><span class="hs-pragma hs-type">etaMatchWith</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-53"></span><span>  </span><span id="local-6989586621679077632"><span class="annot"><span class="annottext">etaMatchWith :: forall a (n :: S) c b d.
+(a -&gt; EtaScoped ctx binder (AnnSig ann sig) n -&gt; c)
+-&gt; (b -&gt; EtaTerm ctx binder (AnnSig ann sig) n -&gt; d)
+-&gt; AnnSig ann sig a b
+-&gt; Maybe (AnnSig ann sig c d)
+</span><a href="FreeFoil.NbE.html#etaMatchWith"><span class="hs-identifier hs-var hs-var hs-var">etaMatchWith</span></a></span></span><span> </span><span id="local-6989586621679077633"><span class="annot"><span class="annottext">a -&gt; EtaScoped ctx binder (AnnSig ann sig) n -&gt; c
+</span><a href="#local-6989586621679077633"><span class="hs-identifier hs-var">scoped</span></a></span></span><span> </span><span id="local-6989586621679077634"><span class="annot"><span class="annottext">b -&gt; EtaTerm ctx binder (AnnSig ann sig) n -&gt; d
+</span><a href="#local-6989586621679077634"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><span class="annottext">ann b
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679077635"><span class="annot"><span class="annottext">sig a b
+</span><a href="#local-6989586621679077635"><span class="hs-identifier hs-var">node</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ann d -&gt; sig c d -&gt; AnnSig ann sig c d
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *) scope term.
+ann term -&gt; sig scope term -&gt; AnnSig ann sig scope term
+</span><span class="hs-identifier hs-var">AnnSig</span></span><span> </span><span class="annot"><span class="annottext">ann d
+forall t. ann t
+forall (ann :: * -&gt; *) t. Annotation ann =&gt; ann t
+</span><a href="FreeFoil.NbE.Annotated.html#blank"><span class="hs-identifier hs-var">blank</span></a></span><span> </span><span class="annot"><span class="annottext">(sig c d -&gt; AnnSig ann sig c d)
+-&gt; Maybe (sig c d) -&gt; Maybe (AnnSig ann sig c d)
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+-&gt; (a -&gt; EtaScoped ctx binder (AnnSig ann sig) n -&gt; c)
+-&gt; (b -&gt; EtaTerm ctx binder (AnnSig ann sig) n -&gt; d)
+-&gt; sig a b
+-&gt; Maybe (sig c d)
+forall (sig :: * -&gt; * -&gt; *) a (n :: S) c b d.
+Inj sig sig
+-&gt; (a -&gt; EtaScoped ctx binder sig n -&gt; c)
+-&gt; (b -&gt; EtaTerm ctx binder sig n -&gt; d)
+-&gt; sig a b
+-&gt; Maybe (sig c d)
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (f :: * -&gt; * -&gt; *)
+       (sig :: * -&gt; * -&gt; *) a (n :: S) c b d.
+EvalF ctx binder f =&gt;
+Inj f sig
+-&gt; (a -&gt; EtaScoped ctx binder sig n -&gt; c)
+-&gt; (b -&gt; EtaTerm ctx binder sig n -&gt; d)
+-&gt; f a b
+-&gt; Maybe (f c d)
+</span><a href="FreeFoil.NbE.Sum.html#etaMatchWithF"><span class="hs-identifier hs-var">etaMatchWithF</span></a></span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Annotation ann =&gt;
+Inj sig (AnnSig ann sig)
+</span><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-var">ignoring</span></a></span><span> </span><span class="annot"><span class="annottext">a -&gt; EtaScoped ctx binder (AnnSig ann sig) n -&gt; c
+</span><a href="#local-6989586621679077633"><span class="hs-identifier hs-var">scoped</span></a></span><span> </span><span class="annot"><span class="annottext">b -&gt; EtaTerm ctx binder (AnnSig ann sig) n -&gt; d
+</span><a href="#local-6989586621679077634"><span class="hs-identifier hs-var">term</span></a></span><span> </span><span class="annot"><span class="annottext">sig a b
+</span><a href="#local-6989586621679077635"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-54"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#extendScopedWith"><span class="hs-pragma hs-type">extendScopedWith</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-55"></span><span>  </span><span id="local-6989586621679077644"><span class="annot"><span class="annottext">extendScopedWith :: forall (n :: S) a c d.
+Distinct n =&gt;
+(a -&gt; Extend ctx binder (AnnSig ann sig) n -&gt; c)
+-&gt; (Value binder (AnnSig ann sig) n -&gt; d)
+-&gt; AnnSig ann sig a (Value binder (AnnSig ann sig) n)
+-&gt; AnnSig ann sig c d
+</span><a href="FreeFoil.NbE.html#extendScopedWith"><span class="hs-identifier hs-var hs-var hs-var">extendScopedWith</span></a></span></span><span> </span><span id="local-6989586621679077645"><span class="annot"><span class="annottext">a -&gt; Extend ctx binder (AnnSig ann sig) n -&gt; c
+</span><a href="#local-6989586621679077645"><span class="hs-identifier hs-var">scoped</span></a></span></span><span> </span><span id="local-6989586621679077646"><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n -&gt; d
+</span><a href="#local-6989586621679077646"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span id="local-6989586621679077647"><span class="annot"><span class="annottext">ann (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077647"><span class="hs-identifier hs-var">ann</span></a></span></span><span> </span><span id="local-6989586621679077648"><span class="annot"><span class="annottext">sig a (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077648"><span class="hs-identifier hs-var">node</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ann d -&gt; sig c d -&gt; AnnSig ann sig c d
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *) scope term.
+ann term -&gt; sig scope term -&gt; AnnSig ann sig scope term
+</span><span class="hs-identifier hs-var">AnnSig</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">(Value binder (AnnSig ann sig) n -&gt; d)
+-&gt; ann (Value binder (AnnSig ann sig) n) -&gt; ann d
+forall a b. (a -&gt; b) -&gt; ann a -&gt; ann b
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-identifier hs-var">fmap</span></span><span> </span><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n -&gt; d
+</span><a href="#local-6989586621679077646"><span class="hs-identifier hs-var">term</span></a></span><span> </span><span class="annot"><span class="annottext">ann (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077647"><span class="hs-identifier hs-var">ann</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+-&gt; (a -&gt; Extend ctx binder (AnnSig ann sig) n -&gt; c)
+-&gt; (Value binder (AnnSig ann sig) n -&gt; d)
+-&gt; sig a (Value binder (AnnSig ann sig) n)
+-&gt; sig c d
+forall (n :: S) (sig :: * -&gt; * -&gt; *) a c d.
+Distinct n =&gt;
+Inj sig sig
+-&gt; (a -&gt; Extend ctx binder sig n -&gt; c)
+-&gt; (Value binder sig n -&gt; d)
+-&gt; sig a (Value binder sig n)
+-&gt; sig c d
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (f :: * -&gt; * -&gt; *)
+       (n :: S) (sig :: * -&gt; * -&gt; *) a c d.
+(EvalF ctx binder f, Distinct n) =&gt;
+Inj f sig
+-&gt; (a -&gt; Extend ctx binder sig n -&gt; c)
+-&gt; (Value binder sig n -&gt; d)
+-&gt; f a (Value binder sig n)
+-&gt; f c d
+</span><a href="FreeFoil.NbE.Sum.html#extendScopedWithF"><span class="hs-identifier hs-var">extendScopedWithF</span></a></span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Annotation ann =&gt;
+Inj sig (AnnSig ann sig)
+</span><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-var">ignoring</span></a></span><span> </span><span class="annot"><span class="annottext">a -&gt; Extend ctx binder (AnnSig ann sig) n -&gt; c
+</span><a href="#local-6989586621679077645"><span class="hs-identifier hs-var">scoped</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n -&gt; d
+</span><a href="#local-6989586621679077646"><span class="hs-identifier hs-var">term</span></a></span><span> </span><span class="annot"><span class="annottext">sig a (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077648"><span class="hs-identifier hs-var">node</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-56"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#refineVar"><span class="hs-pragma hs-type">refineVar</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-57"></span><span>  </span><span id="local-6989586621679077657"><span class="annot"><span class="annottext">refineVar :: forall (n :: S).
+(Eval ctx binder (AnnSig ann sig), Distinct n) =&gt;
+Scope n -&gt; ctx n -&gt; Name n -&gt; Value binder (AnnSig ann sig) n
+</span><a href="FreeFoil.NbE.html#refineVar"><span class="hs-identifier hs-var hs-var hs-var">refineVar</span></a></span></span><span> </span><span id="local-6989586621679077658"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679077658"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679077659"><span class="annot"><span class="annottext">ctx n
+</span><a href="#local-6989586621679077659"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679077660"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679077660"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+-&gt; Maybe (Value binder (AnnSig ann sig) n)
+-&gt; Value binder (AnnSig ann sig) n
+forall a. a -&gt; Maybe a -&gt; a
+</span><span class="hs-identifier hs-var">fromMaybe</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name n -&gt; Value binder (AnnSig ann sig) n
+forall (n :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *).
+Name n -&gt; Value binder sig n
+</span><a href="FreeFoil.NbE.html#vvar"><span class="hs-identifier hs-var">vvar</span></a></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679077660"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+-&gt; Scope n
+-&gt; ctx n
+-&gt; Name n
+-&gt; Maybe (Value binder (AnnSig ann sig) n)
+forall (sig :: * -&gt; * -&gt; *) (n :: S).
+(Eval ctx binder sig, Distinct n) =&gt;
+Inj sig sig
+-&gt; Scope n -&gt; ctx n -&gt; Name n -&gt; Maybe (Value binder sig n)
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (f :: * -&gt; * -&gt; *)
+       (sig :: * -&gt; * -&gt; *) (n :: S).
+(EvalF ctx binder f, Eval ctx binder sig, Distinct n) =&gt;
+Inj f sig
+-&gt; Scope n -&gt; ctx n -&gt; Name n -&gt; Maybe (Value binder sig n)
+</span><a href="FreeFoil.NbE.Sum.html#refineVarF"><span class="hs-identifier hs-var">refineVarF</span></a></span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Annotation ann =&gt;
+Inj sig (AnnSig ann sig)
+</span><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-var">ignoring</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679077658"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx n
+</span><a href="#local-6989586621679077659"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679077660"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-58"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#refineSig"><span class="hs-pragma hs-type">refineSig</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-59"></span><span>  </span><span id="local-6989586621679077669"><span class="annot"><span class="annottext">refineSig :: forall (n :: S) a.
+(Eval ctx binder (AnnSig ann sig), Distinct n) =&gt;
+Scope n
+-&gt; ctx n
+-&gt; Value binder (AnnSig ann sig) n
+-&gt; AnnSig ann sig a (Value binder (AnnSig ann sig) n)
+-&gt; Value binder (AnnSig ann sig) n
+</span><a href="FreeFoil.NbE.html#refineSig"><span class="hs-identifier hs-var hs-var hs-var">refineSig</span></a></span></span><span> </span><span id="local-6989586621679077670"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679077670"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679077671"><span class="annot"><span class="annottext">ctx n
+</span><a href="#local-6989586621679077671"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679077672"><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+</span><a href="#local-6989586621679077672"><span class="hs-identifier hs-var">value</span></a></span></span><span> </span><span id="local-6989586621679077673"><span class="annot"><span class="annottext">AnnSig ann sig a (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077673"><span class="hs-identifier hs-var">node</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+-&gt; Maybe (Value binder (AnnSig ann sig) n)
+-&gt; Value binder (AnnSig ann sig) n
+forall a. a -&gt; Maybe a -&gt; a
+</span><span class="hs-identifier hs-var">fromMaybe</span></span><span> </span><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+</span><a href="#local-6989586621679077672"><span class="hs-identifier hs-var">value</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+-&gt; Scope n
+-&gt; ctx n
+-&gt; Value binder (AnnSig ann sig) n
+-&gt; AnnSig ann sig a (Value binder (AnnSig ann sig) n)
+-&gt; Maybe (Value binder (AnnSig ann sig) n)
+forall (sig :: * -&gt; * -&gt; *) (n :: S) a.
+(Eval ctx binder sig, Distinct n) =&gt;
+Inj sig sig
+-&gt; Scope n
+-&gt; ctx n
+-&gt; Value binder sig n
+-&gt; sig a (Value binder sig n)
+-&gt; Maybe (Value binder sig n)
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (f :: * -&gt; * -&gt; *)
+       (sig :: * -&gt; * -&gt; *) (n :: S) a.
+(EvalF ctx binder f, Eval ctx binder sig, Distinct n) =&gt;
+Inj f sig
+-&gt; Scope n
+-&gt; ctx n
+-&gt; Value binder sig n
+-&gt; sig a (Value binder sig n)
+-&gt; Maybe (Value binder sig n)
+</span><a href="FreeFoil.NbE.Sum.html#refineSigF"><span class="hs-identifier hs-var">refineSigF</span></a></span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Annotation ann =&gt;
+Inj sig (AnnSig ann sig)
+</span><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-var">ignoring</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679077670"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx n
+</span><a href="#local-6989586621679077671"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+</span><a href="#local-6989586621679077672"><span class="hs-identifier hs-var">value</span></a></span><span> </span><span class="annot"><span class="annottext">AnnSig ann sig a (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077673"><span class="hs-identifier hs-var">node</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-60"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#relateWith"><span class="hs-pragma hs-type">relateWith</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-61"></span><span>  </span><span id="local-6989586621679077682"><span class="annot"><span class="annottext">relateWith :: forall m (n :: S) a a'.
+(Monoid m, Distinct n) =&gt;
+Scope n
+-&gt; ctx n
+-&gt; (a -&gt; a' -&gt; ctx n -&gt; Extend ctx binder (AnnSig ann sig) n -&gt; m)
+-&gt; (Value binder (AnnSig ann sig) n
+    -&gt; Value binder (AnnSig ann sig) n -&gt; ctx n -&gt; m)
+-&gt; (Value binder (AnnSig ann sig) n
+    -&gt; Value binder (AnnSig ann sig) n -&gt; ctx n -&gt; m)
+-&gt; AnnSig ann sig a (Value binder (AnnSig ann sig) n)
+-&gt; AnnSig ann sig a' (Value binder (AnnSig ann sig) n)
+-&gt; Maybe m
+</span><a href="FreeFoil.NbE.html#relateWith"><span class="hs-identifier hs-var hs-var hs-var">relateWith</span></a></span></span><span> </span><span id="local-6989586621679077683"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679077683"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679077684"><span class="annot"><span class="annottext">ctx n
+</span><a href="#local-6989586621679077684"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679077685"><span class="annot"><span class="annottext">a -&gt; a' -&gt; ctx n -&gt; Extend ctx binder (AnnSig ann sig) n -&gt; m
+</span><a href="#local-6989586621679077685"><span class="hs-identifier hs-var">scoped</span></a></span></span><span> </span><span id="local-6989586621679077686"><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+-&gt; Value binder (AnnSig ann sig) n -&gt; ctx n -&gt; m
+</span><a href="#local-6989586621679077686"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span id="local-6989586621679077687"><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+-&gt; Value binder (AnnSig ann sig) n -&gt; ctx n -&gt; m
+</span><a href="#local-6989586621679077687"><span class="hs-identifier hs-var">hd</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><span class="annottext">ann (Value binder (AnnSig ann sig) n)
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679077688"><span class="annot"><span class="annottext">sig a (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077688"><span class="hs-identifier hs-var">l</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><span class="annottext">ann (Value binder (AnnSig ann sig) n)
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679077689"><span class="annot"><span class="annottext">sig a' (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077689"><span class="hs-identifier hs-var">r</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+-&gt; Scope n
+-&gt; ctx n
+-&gt; (a -&gt; a' -&gt; ctx n -&gt; Extend ctx binder (AnnSig ann sig) n -&gt; m)
+-&gt; (Value binder (AnnSig ann sig) n
+    -&gt; Value binder (AnnSig ann sig) n -&gt; ctx n -&gt; m)
+-&gt; (Value binder (AnnSig ann sig) n
+    -&gt; Value binder (AnnSig ann sig) n -&gt; ctx n -&gt; m)
+-&gt; sig a (Value binder (AnnSig ann sig) n)
+-&gt; sig a' (Value binder (AnnSig ann sig) n)
+-&gt; Maybe m
+forall m (n :: S) (sig :: * -&gt; * -&gt; *) a a'.
+(Monoid m, Distinct n) =&gt;
+Inj sig sig
+-&gt; Scope n
+-&gt; ctx n
+-&gt; (a -&gt; a' -&gt; ctx n -&gt; Extend ctx binder sig n -&gt; m)
+-&gt; (Value binder sig n -&gt; Value binder sig n -&gt; ctx n -&gt; m)
+-&gt; (Value binder sig n -&gt; Value binder sig n -&gt; ctx n -&gt; m)
+-&gt; sig a (Value binder sig n)
+-&gt; sig a' (Value binder sig n)
+-&gt; Maybe m
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (f :: * -&gt; * -&gt; *) m
+       (n :: S) (sig :: * -&gt; * -&gt; *) a a'.
+(EvalF ctx binder f, Monoid m, Distinct n) =&gt;
+Inj f sig
+-&gt; Scope n
+-&gt; ctx n
+-&gt; (a -&gt; a' -&gt; ctx n -&gt; Extend ctx binder sig n -&gt; m)
+-&gt; (Value binder sig n -&gt; Value binder sig n -&gt; ctx n -&gt; m)
+-&gt; (Value binder sig n -&gt; Value binder sig n -&gt; ctx n -&gt; m)
+-&gt; f a (Value binder sig n)
+-&gt; f a' (Value binder sig n)
+-&gt; Maybe m
+</span><a href="FreeFoil.NbE.Sum.html#relateWithF"><span class="hs-identifier hs-var">relateWithF</span></a></span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Annotation ann =&gt;
+Inj sig (AnnSig ann sig)
+</span><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-var">ignoring</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679077683"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx n
+</span><a href="#local-6989586621679077684"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">a -&gt; a' -&gt; ctx n -&gt; Extend ctx binder (AnnSig ann sig) n -&gt; m
+</span><a href="#local-6989586621679077685"><span class="hs-identifier hs-var">scoped</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+-&gt; Value binder (AnnSig ann sig) n -&gt; ctx n -&gt; m
+</span><a href="#local-6989586621679077686"><span class="hs-identifier hs-var">term</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder (AnnSig ann sig) n
+-&gt; Value binder (AnnSig ann sig) n -&gt; ctx n -&gt; m
+</span><a href="#local-6989586621679077687"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">sig a (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077688"><span class="hs-identifier hs-var">l</span></a></span><span> </span><span class="annot"><span class="annottext">sig a' (Value binder (AnnSig ann sig) n)
+</span><a href="#local-6989586621679077689"><span class="hs-identifier hs-var">r</span></a></span><span>
+</span><span id="line-62"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#relateMismatch"><span class="hs-pragma hs-type">relateMismatch</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-63"></span><span>  </span><span id="local-6989586621679077698"><span class="annot"><span class="annottext">relateMismatch :: forall (n :: S).
+(Eval ctx binder (AnnSig ann sig), Distinct n) =&gt;
+Scope n
+-&gt; ctx n
+-&gt; Value binder (AnnSig ann sig) n
+-&gt; Value binder (AnnSig ann sig) n
+-&gt; Bool
+</span><a href="FreeFoil.NbE.html#relateMismatch"><span class="hs-identifier hs-var hs-var hs-var">relateMismatch</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+-&gt; Scope n
+-&gt; ctx n
+-&gt; Value binder (AnnSig ann sig) n
+-&gt; Value binder (AnnSig ann sig) n
+-&gt; Bool
+forall (sig :: * -&gt; * -&gt; *) (n :: S).
+(Eval ctx binder sig, Distinct n) =&gt;
+Inj sig sig
+-&gt; Scope n
+-&gt; ctx n
+-&gt; Value binder sig n
+-&gt; Value binder sig n
+-&gt; Bool
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (f :: * -&gt; * -&gt; *)
+       (sig :: * -&gt; * -&gt; *) (n :: S).
+(EvalF ctx binder f, Eval ctx binder sig, Distinct n) =&gt;
+Inj f sig
+-&gt; Scope n
+-&gt; ctx n
+-&gt; Value binder sig n
+-&gt; Value binder sig n
+-&gt; Bool
+</span><a href="FreeFoil.NbE.Sum.html#relateMismatchF"><span class="hs-identifier hs-var">relateMismatchF</span></a></span><span> </span><span class="annot"><span class="annottext">Inj sig (AnnSig ann sig)
+forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Annotation ann =&gt;
+Inj sig (AnnSig ann sig)
+</span><a href="FreeFoil.NbE.Annotated.html#ignoring"><span class="hs-identifier hs-var">ignoring</span></a></span><span>
+</span><span id="line-64"></span><span>
+</span><span id="line-65"></span><span class="annot"><span class="hs-comment">-- | A term without its annotations.</span></span><span>
+</span><span id="line-66"></span><span id="local-6989586621679077514"><span id="local-6989586621679077515"><span id="local-6989586621679077516"><span id="local-6989586621679077517"><span class="annot"><a href="FreeFoil.NbE.Annotated.html#unannotated"><span class="hs-identifier hs-type">unannotated</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Functor</span></span><span> </span><span class="annot"><a href="#local-6989586621679077514"><span class="hs-identifier hs-type">ann</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Bifunctor</span></span><span> </span><span class="annot"><a href="#local-6989586621679077515"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">AST</span></span><span> </span><span class="annot"><a href="#local-6989586621679077516"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><a href="#local-6989586621679077514"><span class="hs-identifier hs-type">ann</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077515"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><a href="#local-6989586621679077517"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">AST</span></span><span> </span><span class="annot"><a href="#local-6989586621679077516"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077515"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077517"><span class="hs-identifier hs-type">n</span></a></span></span></span></span></span><span>
+</span><span id="line-67"></span><span id="unannotated"><span class="annot"><span class="annottext">unannotated :: forall (ann :: * -&gt; *) (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *)
+       (n :: S).
+(Functor ann, Bifunctor sig) =&gt;
+AST binder (AnnSig ann sig) n -&gt; AST binder sig n
+</span><a href="FreeFoil.NbE.Annotated.html#unannotated"><span class="hs-identifier hs-var hs-var">unannotated</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(forall a b. AnnSig ann sig a b -&gt; sig a b)
+-&gt; AST binder (AnnSig ann sig) n -&gt; AST binder sig n
+forall (sig :: * -&gt; * -&gt; *) (sig' :: * -&gt; * -&gt; *)
+       (binder :: S -&gt; S -&gt; *) (n :: S).
+Bifunctor sig =&gt;
+(forall a b. sig a b -&gt; sig' a b)
+-&gt; AST binder sig n -&gt; AST binder sig' n
+</span><span class="hs-identifier hs-var">hoistAST</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">\</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">AnnSig</span></span><span> </span><span class="annot"><span class="annottext">ann b
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679077703"><span class="annot"><span class="annottext">sig a b
+</span><a href="#local-6989586621679077703"><span class="hs-identifier hs-var">node</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">sig a b
+</span><a href="#local-6989586621679077703"><span class="hs-identifier hs-var">node</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-68"></span></pre></body></html>

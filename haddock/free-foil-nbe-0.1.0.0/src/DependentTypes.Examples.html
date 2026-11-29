@@ -1,0 +1,479 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-comment">-- | Example terms of the dependent types language: closed terms with their</span><span>
+</span><span id="line-2"></span><span class="hs-comment">-- types and normal forms, pairs of terms of one type that are convertible or</span><span>
+</span><span id="line-3"></span><span class="hs-comment">-- not, and pairs of types of which the first is a subtype of the second or</span><span>
+</span><span id="line-4"></span><span class="hs-comment">-- not, all in a context of types. The examples are strings, elaborated by</span><span>
+</span><span id="line-5"></span><span class="hs-comment">-- &quot;DependentTypes.Elaborate&quot;.</span><span>
+</span><span id="line-6"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html"><span class="hs-identifier">DependentTypes.Examples</span></a></span><span>
+</span><span id="line-7"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier">Example</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-8"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#unitVariable"><span class="hs-identifier">unitVariable</span></a></span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#unitResult"><span class="hs-identifier">unitResult</span></a></span><span>
+</span><span id="line-10"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#functionEta"><span class="hs-identifier">functionEta</span></a></span><span>
+</span><span id="line-11"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#unitFunctionEta"><span class="hs-identifier">unitFunctionEta</span></a></span><span>
+</span><span id="line-12"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#secondComponent"><span class="hs-identifier">secondComponent</span></a></span><span>
+</span><span id="line-13"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#firstOfPair"><span class="hs-identifier">firstOfPair</span></a></span><span>
+</span><span id="line-14"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#redexInDomain"><span class="hs-identifier">redexInDomain</span></a></span><span>
+</span><span id="line-15"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#cumulativity"><span class="hs-identifier">cumulativity</span></a></span><span>
+</span><span id="line-16"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#contravariantDomain"><span class="hs-identifier">contravariantDomain</span></a></span><span>
+</span><span id="line-17"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#pairPattern"><span class="hs-identifier">pairPattern</span></a></span><span>
+</span><span id="line-18"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#reflexivity"><span class="hs-identifier">reflexivity</span></a></span><span>
+</span><span id="line-19"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#examples"><span class="hs-identifier">examples</span></a></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier">Conversion</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#conversions"><span class="hs-identifier">conversions</span></a></span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier">Subtyping</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#subtypings"><span class="hs-identifier">subtypings</span></a></span><span>
+</span><span id="line-24"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-25"></span><span>
+</span><span id="line-26"></span><span class="annot"><span class="hs-comment">-- | A closed term, its type, and its normal form in a context of types.</span></span><span>
+</span><span id="line-27"></span><span class="hs-keyword">data</span><span> </span><span id="Example"><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="Example"><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span>
+</span><span id="line-28"></span><span>
+</span><span id="line-29"></span><span class="annot"><span class="hs-comment">-- | A variable of the unit type is @tt@.</span></span><span>
+</span><span id="line-30"></span><span class="annot"><a href="DependentTypes.Examples.html#unitVariable"><span class="hs-identifier hs-type">unitVariable</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-31"></span><span id="unitVariable"><span class="annot"><span class="annottext">unitVariable :: Example
+</span><a href="DependentTypes.Examples.html#unitVariable"><span class="hs-identifier hs-var hs-var">unitVariable</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(x : Unit). x&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(x : Unit) -&gt; Unit&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(x : Unit). tt&quot;</span></span><span>
+</span><span id="line-32"></span><span>
+</span><span id="line-33"></span><span class="hs-comment">-- | A neutral application of the unit type is @tt@: its type is in its</span><span>
+</span><span id="line-34"></span><span class="hs-comment">-- annotation.</span><span>
+</span><span id="line-35"></span><span class="annot"><a href="DependentTypes.Examples.html#unitResult"><span class="hs-identifier hs-type">unitResult</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-36"></span><span id="unitResult"><span class="annot"><span class="annottext">unitResult :: Example
+</span><a href="DependentTypes.Examples.html#unitResult"><span class="hs-identifier hs-var hs-var">unitResult</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-37"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-38"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(f : (A : U 0) -&gt; Unit). \\(A : U 0). f A&quot;</span></span><span>
+</span><span id="line-39"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(f : (A : U 0) -&gt; Unit) -&gt; (A : U 0) -&gt; Unit&quot;</span></span><span>
+</span><span id="line-40"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(f : (A : U 0) -&gt; Unit). \\(A : U 0). tt&quot;</span></span><span>
+</span><span id="line-41"></span><span>
+</span><span id="line-42"></span><span class="hs-comment">-- | A variable of a function type that is not a singleton stays as it is:</span><span>
+</span><span id="line-43"></span><span class="hs-comment">-- &#951; for functions goes by shape, in conversion.</span><span>
+</span><span id="line-44"></span><span class="annot"><a href="DependentTypes.Examples.html#functionEta"><span class="hs-identifier hs-type">functionEta</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-45"></span><span id="functionEta"><span class="annot"><span class="annottext">functionEta :: Example
+</span><a href="DependentTypes.Examples.html#functionEta"><span class="hs-identifier hs-var hs-var">functionEta</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-46"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-47"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(f : (x : A) -&gt; A). f&quot;</span></span><span>
+</span><span id="line-48"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (f : (x : A) -&gt; A) -&gt; (x : A) -&gt; A&quot;</span></span><span>
+</span><span id="line-49"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(f : (x : A) -&gt; A). f&quot;</span></span><span>
+</span><span id="line-50"></span><span>
+</span><span id="line-51"></span><span class="hs-comment">-- | A function into the unit type is constant: its type is a singleton, so</span><span>
+</span><span id="line-52"></span><span class="hs-comment">-- @f@ becomes @\\(x : Unit). tt@.</span><span>
+</span><span id="line-53"></span><span class="annot"><a href="DependentTypes.Examples.html#unitFunctionEta"><span class="hs-identifier hs-type">unitFunctionEta</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-54"></span><span id="unitFunctionEta"><span class="annot"><span class="annottext">unitFunctionEta :: Example
+</span><a href="DependentTypes.Examples.html#unitFunctionEta"><span class="hs-identifier hs-var hs-var">unitFunctionEta</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-55"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-56"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(f : (x : Unit) -&gt; Unit). f&quot;</span></span><span>
+</span><span id="line-57"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(f : (x : Unit) -&gt; Unit) -&gt; (x : Unit) -&gt; Unit&quot;</span></span><span>
+</span><span id="line-58"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(f : (x : Unit) -&gt; Unit). \\(x : Unit). tt&quot;</span></span><span>
+</span><span id="line-59"></span><span>
+</span><span id="line-60"></span><span class="hs-comment">-- | The second component of a neutral pair has the type of the codomain at</span><span>
+</span><span id="line-61"></span><span class="hs-comment">-- the first, here @(\\(z : A). Unit) (first p)@, which is @Unit@.</span><span>
+</span><span id="line-62"></span><span class="annot"><a href="DependentTypes.Examples.html#secondComponent"><span class="hs-identifier hs-type">secondComponent</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-63"></span><span id="secondComponent"><span class="annot"><span class="annottext">secondComponent :: Example
+</span><a href="DependentTypes.Examples.html#secondComponent"><span class="hs-identifier hs-var hs-var">secondComponent</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-64"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-65"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (a : A) * ((\\(z : A). Unit) a)). second p&quot;</span></span><span>
+</span><span id="line-66"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (a : A) * ((\\(z : A). Unit) a)) -&gt; Unit&quot;</span></span><span>
+</span><span id="line-67"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (a : A) * Unit). tt&quot;</span></span><span>
+</span><span id="line-68"></span><span>
+</span><span id="line-69"></span><span class="annot"><span class="hs-comment">-- | A projection of a pair reduces.</span></span><span>
+</span><span id="line-70"></span><span class="annot"><a href="DependentTypes.Examples.html#firstOfPair"><span class="hs-identifier hs-type">firstOfPair</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-71"></span><span id="firstOfPair"><span class="annot"><span class="annottext">firstOfPair :: Example
+</span><a href="DependentTypes.Examples.html#firstOfPair"><span class="hs-identifier hs-var hs-var">firstOfPair</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-72"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-73"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(a : A). (\\(p : (x : A) * Unit). first p) (a, tt)&quot;</span></span><span>
+</span><span id="line-74"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (a : A) -&gt; A&quot;</span></span><span>
+</span><span id="line-75"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(a : A). a&quot;</span></span><span>
+</span><span id="line-76"></span><span>
+</span><span id="line-77"></span><span class="hs-comment">-- | A redex in the type of a binder is reduced, and the name gets the</span><span>
+</span><span id="line-78"></span><span class="hs-comment">-- reduced type.</span><span>
+</span><span id="line-79"></span><span class="annot"><a href="DependentTypes.Examples.html#redexInDomain"><span class="hs-identifier hs-type">redexInDomain</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-80"></span><span id="redexInDomain"><span class="annot"><span class="annottext">redexInDomain :: Example
+</span><a href="DependentTypes.Examples.html#redexInDomain"><span class="hs-identifier hs-var hs-var">redexInDomain</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-81"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-82"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(x : (\\(A : U 0). A) Unit). x&quot;</span></span><span>
+</span><span id="line-83"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(x : Unit) -&gt; Unit&quot;</span></span><span>
+</span><span id="line-84"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(x : Unit). tt&quot;</span></span><span>
+</span><span id="line-85"></span><span>
+</span><span id="line-86"></span><span class="annot"><span class="hs-comment">-- | A type of a lower universe is a type of a higher one.</span></span><span>
+</span><span id="line-87"></span><span class="annot"><a href="DependentTypes.Examples.html#cumulativity"><span class="hs-identifier hs-type">cumulativity</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-88"></span><span id="cumulativity"><span class="annot"><span class="annottext">cumulativity :: Example
+</span><a href="DependentTypes.Examples.html#cumulativity"><span class="hs-identifier hs-var hs-var">cumulativity</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). A&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; U 1&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). A&quot;</span></span><span>
+</span><span id="line-89"></span><span>
+</span><span id="line-90"></span><span class="hs-comment">-- | A function on a higher universe is a function on a lower one, into a</span><span>
+</span><span id="line-91"></span><span class="hs-comment">-- higher universe.</span><span>
+</span><span id="line-92"></span><span class="annot"><a href="DependentTypes.Examples.html#contravariantDomain"><span class="hs-identifier hs-type">contravariantDomain</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-93"></span><span id="contravariantDomain"><span class="annot"><span class="annottext">contravariantDomain :: Example
+</span><a href="DependentTypes.Examples.html#contravariantDomain"><span class="hs-identifier hs-var hs-var">contravariantDomain</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-94"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-95"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(f : (X : U 1) -&gt; U 0). f&quot;</span></span><span>
+</span><span id="line-96"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(f : (X : U 1) -&gt; U 0) -&gt; (X : U 0) -&gt; U 1&quot;</span></span><span>
+</span><span id="line-97"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(f : (X : U 1) -&gt; U 0). f&quot;</span></span><span>
+</span><span id="line-98"></span><span>
+</span><span id="line-99"></span><span class="hs-comment">-- | A &#955; over a pair pattern: its body sees the components, and it is</span><span>
+</span><span id="line-100"></span><span class="hs-comment">-- checked against a &#928; over a variable.</span><span>
+</span><span id="line-101"></span><span class="annot"><a href="DependentTypes.Examples.html#pairPattern"><span class="hs-identifier hs-type">pairPattern</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-102"></span><span id="pairPattern"><span class="annot"><span class="annottext">pairPattern :: Example
+</span><a href="DependentTypes.Examples.html#pairPattern"><span class="hs-identifier hs-var hs-var">pairPattern</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-103"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-104"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\((x, y) : (a : A) * A). (y, x)&quot;</span></span><span>
+</span><span id="line-105"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (a : A) * A) -&gt; (b : A) * A&quot;</span></span><span>
+</span><span id="line-106"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\((x, y) : (a : A) * A). (y, x)&quot;</span></span><span>
+</span><span id="line-107"></span><span>
+</span><span id="line-108"></span><span class="annot"><span class="hs-comment">-- | @refl@ proves an identity whose sides are convertible.</span></span><span>
+</span><span id="line-109"></span><span class="annot"><a href="DependentTypes.Examples.html#reflexivity"><span class="hs-identifier hs-type">reflexivity</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span>
+</span><span id="line-110"></span><span id="reflexivity"><span class="annot"><span class="annottext">reflexivity :: Example
+</span><a href="DependentTypes.Examples.html#reflexivity"><span class="hs-identifier hs-var hs-var">reflexivity</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-111"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Example
+</span><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-var">Example</span></a></span><span>
+</span><span id="line-112"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(a : A). refl&quot;</span></span><span>
+</span><span id="line-113"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (a : A) -&gt; Id A a ((\\(x : A). x) a)&quot;</span></span><span>
+</span><span id="line-114"></span><span>    </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(a : A). refl&quot;</span></span><span>
+</span><span id="line-115"></span><span>
+</span><span id="line-116"></span><span class="annot"><span class="hs-comment">-- | The examples with their names.</span></span><span>
+</span><span id="line-117"></span><span class="annot"><a href="DependentTypes.Examples.html#examples"><span class="hs-identifier hs-type">examples</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Example"><span class="hs-identifier hs-type">Example</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-118"></span><span id="examples"><span class="annot"><span class="annottext">examples :: [(String, Example)]
+</span><a href="DependentTypes.Examples.html#examples"><span class="hs-identifier hs-var hs-var">examples</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-119"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;unitVariable&quot;</span></span><span class="hs-special">,</span><span>    </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#unitVariable"><span class="hs-identifier hs-var">unitVariable</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-120"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;unitResult&quot;</span></span><span class="hs-special">,</span><span>      </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#unitResult"><span class="hs-identifier hs-var">unitResult</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-121"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;functionEta&quot;</span></span><span class="hs-special">,</span><span>     </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#functionEta"><span class="hs-identifier hs-var">functionEta</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-122"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;unitFunctionEta&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#unitFunctionEta"><span class="hs-identifier hs-var">unitFunctionEta</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-123"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;secondComponent&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#secondComponent"><span class="hs-identifier hs-var">secondComponent</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-124"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;firstOfPair&quot;</span></span><span class="hs-special">,</span><span>     </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#firstOfPair"><span class="hs-identifier hs-var">firstOfPair</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-125"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;redexInDomain&quot;</span></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#redexInDomain"><span class="hs-identifier hs-var">redexInDomain</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-126"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;cumulativity&quot;</span></span><span class="hs-special">,</span><span>    </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#cumulativity"><span class="hs-identifier hs-var">cumulativity</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-127"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;contravariantDomain&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#contravariantDomain"><span class="hs-identifier hs-var">contravariantDomain</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-128"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;pairPattern&quot;</span></span><span class="hs-special">,</span><span>     </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#pairPattern"><span class="hs-identifier hs-var">pairPattern</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-129"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;reflexivity&quot;</span></span><span class="hs-special">,</span><span>     </span><span class="annot"><span class="annottext">Example
+</span><a href="DependentTypes.Examples.html#reflexivity"><span class="hs-identifier hs-var">reflexivity</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-130"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-131"></span><span>
+</span><span id="line-132"></span><span class="hs-comment">-- | Two closed terms of one type, and whether they are convertible in a</span><span>
+</span><span id="line-133"></span><span class="hs-comment">-- context of types.</span><span>
+</span><span id="line-134"></span><span class="hs-keyword">data</span><span> </span><span id="Conversion"><span class="annot"><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="Conversion"><span class="annot"><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Bool</span></span><span>
+</span><span id="line-135"></span><span>
+</span><span id="line-136"></span><span class="annot"><span class="hs-comment">-- | The conversion examples with their names.</span></span><span>
+</span><span id="line-137"></span><span class="annot"><a href="DependentTypes.Examples.html#conversions"><span class="hs-identifier hs-type">conversions</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-type">Conversion</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-138"></span><span id="conversions"><span class="annot"><span class="annottext">conversions :: [(String, Conversion)]
+</span><a href="DependentTypes.Examples.html#conversions"><span class="hs-identifier hs-var hs-var">conversions</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-139"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a function and its &#951;-expansion&quot;</span></span><span>
+</span><span id="line-140"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-141"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (f : (x : A) -&gt; A) -&gt; (x : A) -&gt; A&quot;</span></span><span>
+</span><span id="line-142"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(f : (x : A) -&gt; A). f&quot;</span></span><span>
+</span><span id="line-143"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(f : (x : A) -&gt; A). \\(x : A). f x&quot;</span></span><span>
+</span><span id="line-144"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-145"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;two variables of the unit type&quot;</span></span><span>
+</span><span id="line-146"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(x : Unit) -&gt; (y : Unit) -&gt; Unit&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(x : Unit). \\(y : Unit). x&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(x : Unit). \\(y : Unit). y&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-147"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;two functions into the unit type&quot;</span></span><span>
+</span><span id="line-148"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-149"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (f : (x : A) -&gt; Unit) -&gt; (g : (x : A) -&gt; Unit) -&gt; (x : A) -&gt; Unit&quot;</span></span><span>
+</span><span id="line-150"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(f : (x : A) -&gt; Unit). \\(g : (x : A) -&gt; Unit). f&quot;</span></span><span>
+</span><span id="line-151"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(f : (x : A) -&gt; Unit). \\(g : (x : A) -&gt; Unit). g&quot;</span></span><span>
+</span><span id="line-152"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-153"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#955; over a pair pattern after &#946; and a &#955; over a variable&quot;</span></span><span>
+</span><span id="line-154"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-155"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(p : (a : U 0) * U 0) -&gt; (b : U 0) * U 0&quot;</span></span><span>
+</span><span id="line-156"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(\\(g : (A : U 1) -&gt; (p : (a : A) * A) -&gt; (b : A) * A). g (U 0)) (\\(A : U 1). \\((x, y) : (a : A) * A). (y, x))&quot;</span></span><span>
+</span><span id="line-157"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(p : (a : U 0) * U 0). (second p, first p)&quot;</span></span><span>
+</span><span id="line-158"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-159"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;two variables of a type variable&quot;</span></span><span>
+</span><span id="line-160"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (x : A) -&gt; (y : A) -&gt; A&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(x : A). \\(y : A). x&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(x : A). \\(y : A). y&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-161"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a pair variable and the pair of its projections&quot;</span></span><span>
+</span><span id="line-162"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-163"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (B : (x : A) -&gt; U 0) -&gt; (p : (x : A) * B x) -&gt; (x : A) * B x&quot;</span></span><span>
+</span><span id="line-164"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(B : (x : A) -&gt; U 0). \\(p : (x : A) * B x). p&quot;</span></span><span>
+</span><span id="line-165"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(B : (x : A) -&gt; U 0). \\(p : (x : A) * B x). (first p, second p)&quot;</span></span><span>
+</span><span id="line-166"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-167"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a pair variable of unit components and the pair of units&quot;</span></span><span>
+</span><span id="line-168"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-169"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(p : (u : Unit) * Unit) -&gt; (u : Unit) * Unit&quot;</span></span><span>
+</span><span id="line-170"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(p : (u : Unit) * Unit). p&quot;</span></span><span>
+</span><span id="line-171"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(p : (u : Unit) * Unit). (tt, tt)&quot;</span></span><span>
+</span><span id="line-172"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-173"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;two pair variables of unit components&quot;</span></span><span>
+</span><span id="line-174"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-175"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(p : (u : Unit) * Unit) -&gt; (q : (u : Unit) * Unit) -&gt; (u : Unit) * Unit&quot;</span></span><span>
+</span><span id="line-176"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(p : (u : Unit) * Unit). \\(q : (u : Unit) * Unit). p&quot;</span></span><span>
+</span><span id="line-177"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(p : (u : Unit) * Unit). \\(q : (u : Unit) * Unit). q&quot;</span></span><span>
+</span><span id="line-178"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-179"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;two pair variables whose first components are not of a singleton type&quot;</span></span><span>
+</span><span id="line-180"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-181"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (x : A) * Unit) -&gt; (q : (x : A) * Unit) -&gt; (x : A) * Unit&quot;</span></span><span>
+</span><span id="line-182"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (x : A) * Unit). \\(q : (x : A) * Unit). p&quot;</span></span><span>
+</span><span id="line-183"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (x : A) * Unit). \\(q : (x : A) * Unit). q&quot;</span></span><span>
+</span><span id="line-184"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-185"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a pair variable and its first component paired with tt&quot;</span></span><span>
+</span><span id="line-186"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-187"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (x : A) * Unit) -&gt; (x : A) * Unit&quot;</span></span><span>
+</span><span id="line-188"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (x : A) * Unit). p&quot;</span></span><span>
+</span><span id="line-189"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (x : A) * Unit). (first p, tt)&quot;</span></span><span>
+</span><span id="line-190"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-191"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;two functions whose type becomes a singleton by &#946;&quot;</span></span><span>
+</span><span id="line-192"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-193"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (f : (y : A) -&gt; Unit) -&gt; (g : (y : A) -&gt; Unit) -&gt; (y : A) -&gt; Unit&quot;</span></span><span>
+</span><span id="line-194"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). (\\(B : (x : A) -&gt; U 0). \\(f : (y : A) -&gt; B y). \\(g : (y : A) -&gt; B y). f) (\\(x : A). Unit)&quot;</span></span><span>
+</span><span id="line-195"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). (\\(B : (x : A) -&gt; U 0). \\(f : (y : A) -&gt; B y). \\(g : (y : A) -&gt; B y). g) (\\(x : A). Unit)&quot;</span></span><span>
+</span><span id="line-196"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-197"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a pair variable and its components swapped&quot;</span></span><span>
+</span><span id="line-198"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-199"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (x : A) * A) -&gt; (x : A) * A&quot;</span></span><span>
+</span><span id="line-200"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (x : A) * A). p&quot;</span></span><span>
+</span><span id="line-201"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (x : A) * A). (second p, first p)&quot;</span></span><span>
+</span><span id="line-202"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-203"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#955; over a pair pattern and a &#955; over a variable with the same body&quot;</span></span><span>
+</span><span id="line-204"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-205"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (a : A) * A) -&gt; (b : A) * A&quot;</span></span><span>
+</span><span id="line-206"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\((x, y) : (a : A) * A). (y, x)&quot;</span></span><span>
+</span><span id="line-207"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (a : A) * A). (second p, first p)&quot;</span></span><span>
+</span><span id="line-208"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-209"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#955; over a variable and a &#955; over a pair pattern with the same body&quot;</span></span><span>
+</span><span id="line-210"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-211"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (a : A) * A) -&gt; (b : A) * A&quot;</span></span><span>
+</span><span id="line-212"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (a : A) * A). (second p, first p)&quot;</span></span><span>
+</span><span id="line-213"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\((x, y) : (a : A) * A). (y, x)&quot;</span></span><span>
+</span><span id="line-214"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-215"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#955; over a pair pattern and a &#955; over a variable with different bodies&quot;</span></span><span>
+</span><span id="line-216"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-217"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (a : A) * A) -&gt; (b : A) * A&quot;</span></span><span>
+</span><span id="line-218"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\((x, y) : (a : A) * A). (y, x)&quot;</span></span><span>
+</span><span id="line-219"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (a : A) * A). p&quot;</span></span><span>
+</span><span id="line-220"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-221"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#955; over a nested pair pattern and a &#955; over a variable with the same body&quot;</span></span><span>
+</span><span id="line-222"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-223"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (q : (a : A) * A) * A) -&gt; A&quot;</span></span><span>
+</span><span id="line-224"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(((x, y), z) : (q : (a : A) * A) * A). y&quot;</span></span><span>
+</span><span id="line-225"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (q : (a : A) * A) * A). second (first p)&quot;</span></span><span>
+</span><span id="line-226"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-227"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#955; over a pair pattern and a &#955; over a variable that is the pair of its components&quot;</span></span><span>
+</span><span id="line-228"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String -&gt; Bool -&gt; Conversion
+</span><a href="DependentTypes.Examples.html#Conversion"><span class="hs-identifier hs-var">Conversion</span></a></span><span>
+</span><span id="line-229"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(A : U 0) -&gt; (p : (a : A) * A) -&gt; (b : A) * A&quot;</span></span><span>
+</span><span id="line-230"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\((x, y) : (a : A) * A). (x, y)&quot;</span></span><span>
+</span><span id="line-231"></span><span>        </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\\(A : U 0). \\(p : (a : A) * A). p&quot;</span></span><span>
+</span><span id="line-232"></span><span>        </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-233"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-234"></span><span>
+</span><span id="line-235"></span><span class="hs-comment">-- | Two closed types, and whether the first is a subtype of the second in a</span><span>
+</span><span id="line-236"></span><span class="hs-comment">-- context of types.</span><span>
+</span><span id="line-237"></span><span class="hs-keyword">data</span><span> </span><span id="Subtyping"><span class="annot"><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="Subtyping"><span class="annot"><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Bool</span></span><span>
+</span><span id="line-238"></span><span>
+</span><span id="line-239"></span><span class="annot"><span class="hs-comment">-- | The subtyping examples with their names.</span></span><span>
+</span><span id="line-240"></span><span class="annot"><a href="DependentTypes.Examples.html#subtypings"><span class="hs-identifier hs-type">subtypings</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-type">Subtyping</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-241"></span><span id="subtypings"><span class="annot"><span class="annottext">subtypings :: [(String, Subtyping)]
+</span><a href="DependentTypes.Examples.html#subtypings"><span class="hs-identifier hs-var hs-var">subtypings</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-242"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a universe and the next&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool -&gt; Subtyping
+</span><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;U 0&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;U 1&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span class="hs-special">)</span><span>
+</span><span id="line-243"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a universe and the previous&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool -&gt; Subtyping
+</span><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;U 1&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;U 0&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span class="hs-special">)</span><span>
+</span><span id="line-244"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#928;, contravariant in its domain and covariant in its codomain&quot;</span></span><span>
+</span><span id="line-245"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool -&gt; Subtyping
+</span><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 1) -&gt; U 1&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 0) -&gt; U 2&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-246"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#928; whose domains are the wrong way round&quot;</span></span><span>
+</span><span id="line-247"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool -&gt; Subtyping
+</span><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 0) -&gt; U 0&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 1) -&gt; U 0&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-248"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a dependent &#928;&quot;</span></span><span>
+</span><span id="line-249"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool -&gt; Subtyping
+</span><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 1) -&gt; (x : X) -&gt; X&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 0) -&gt; (x : X) -&gt; X&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-250"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#931;, covariant in both&quot;</span></span><span>
+</span><span id="line-251"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool -&gt; Subtyping
+</span><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 0) * U 0&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 1) * U 1&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-252"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;a &#931; whose domains are the wrong way round&quot;</span></span><span>
+</span><span id="line-253"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool -&gt; Subtyping
+</span><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 1) * U 0&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(X : U 0) * U 0&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-254"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;the arguments of an application, compared invariantly&quot;</span></span><span>
+</span><span id="line-255"></span><span>    </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool -&gt; Subtyping
+</span><a href="DependentTypes.Examples.html#Subtyping"><span class="hs-identifier hs-var">Subtyping</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(F : (X : U 2) -&gt; U 0) -&gt; F (U 0)&quot;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;(F : (X : U 2) -&gt; U 0) -&gt; F (U 1)&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span> </span><span class="hs-special">)</span><span>
+</span><span id="line-256"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-257"></span></pre></body></html>

@@ -1,0 +1,637 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds             #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE FlexibleContexts      #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE FlexibleInstances     #-}</span><span>
+</span><span id="line-4"></span><span class="hs-pragma">{-# LANGUAGE GADTs                 #-}</span><span>
+</span><span id="line-5"></span><span class="hs-pragma">{-# LANGUAGE LambdaCase            #-}</span><span>
+</span><span id="line-6"></span><span class="hs-pragma">{-# LANGUAGE MultiParamTypeClasses #-}</span><span>
+</span><span id="line-7"></span><span class="hs-pragma">{-# LANGUAGE PatternSynonyms       #-}</span><span>
+</span><span id="line-8"></span><span class="hs-pragma">{-# LANGUAGE ScopedTypeVariables   #-}</span><span>
+</span><span id="line-9"></span><span class="hs-pragma">{-# LANGUAGE UndecidableInstances  #-}</span><span>
+</span><span id="line-10"></span><span class="hs-comment">-- The Eval instance is an orphan on purpose: it belongs with the language's</span><span>
+</span><span id="line-11"></span><span class="hs-comment">-- dynamics, next to the reference normaliser.</span><span>
+</span><span id="line-12"></span><span class="hs-pragma">{-# OPTIONS_GHC -Wno-orphans #-}</span><span>
+</span><span id="line-13"></span><span class="hs-comment">-- | The lambda-let demonstration language: the untyped lambda calculus with</span><span>
+</span><span id="line-14"></span><span class="hs-comment">-- @let@. The syntax is generated in &quot;LambdaLet.Generated&quot;; this module adds</span><span>
+</span><span id="line-15"></span><span class="hs-comment">-- pattern synonyms over it, the 'Eval' instance, and a substitution-based</span><span>
+</span><span id="line-16"></span><span class="hs-comment">-- reference normaliser. Example terms are in &quot;LambdaLet.Examples&quot;.</span><span>
+</span><span id="line-17"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="LambdaLet.html"><span class="hs-identifier">LambdaLet</span></a></span><span>
+</span><span id="line-18"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier">LambdaLet</span></a></span><span>
+</span><span id="line-19"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><span class="hs-identifier">Var</span></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.html#App"><span class="hs-identifier">App</span></a></span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.html#Lam"><span class="hs-identifier">Lam</span></a></span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.html#Let"><span class="hs-identifier">Let</span></a></span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.html#Value"><span class="hs-identifier">Value</span></a></span><span>
+</span><span id="line-24"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.html#eval"><span class="hs-identifier">eval</span></a></span><span>
+</span><span id="line-25"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.html#nf"><span class="hs-identifier">nf</span></a></span><span>
+</span><span id="line-26"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.html#whnf"><span class="hs-identifier">whnf</span></a></span><span>
+</span><span id="line-27"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.html#nfSubst"><span class="hs-identifier">nfSubst</span></a></span><span>
+</span><span id="line-28"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.html#whnfSubst"><span class="hs-identifier">whnfSubst</span></a></span><span>
+</span><span id="line-29"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-30"></span><span>
+</span><span id="line-31"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-32"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span>
+</span><span id="line-33"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Bifunctor</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">bimap</span></span><span class="hs-special">)</span><span>
+</span><span id="line-34"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Eval</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">HasDefinitions</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">HasHeads</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-35"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">NbE</span></span><span>
+</span><span id="line-36"></span><span>
+</span><span id="line-37"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html"><span class="hs-identifier">LambdaLet.Generated</span></a></span><span>
+</span><span id="line-38"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFPattern"><span class="hs-identifier">FFPattern</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaLet.Generated.html#FFPatternVar"><span class="hs-identifier">FFPatternVar</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-39"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFTerm"><span class="hs-identifier">FFTerm</span></a></span><span>
+</span><span id="line-40"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#TermSig"><span class="hs-identifier">TermSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaLet.Generated.html#AppSig"><span class="hs-identifier">AppSig</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#LamSig"><span class="hs-identifier">LamSig</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#LetSig"><span class="hs-identifier">LetSig</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-41"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFApp"><span class="hs-identifier">FFApp</span></a></span><span>
+</span><span id="line-42"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFLam"><span class="hs-identifier">FFLam</span></a></span><span>
+</span><span id="line-43"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFLet"><span class="hs-identifier">FFLet</span></a></span><span>
+</span><span id="line-44"></span><span>  </span><span class="hs-special">)</span><span>
+</span><span id="line-45"></span><span>
+</span><span id="line-46"></span><span class="annot"><span class="hs-comment">-- | Scope-safe lambda-let terms in scope @n@.</span></span><span>
+</span><span id="line-47"></span><span class="hs-keyword">type</span><span> </span><span id="LambdaLet"><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-var">LambdaLet</span></a></span></span><span> </span><span id="local-6989586621679079873"><span class="annot"><a href="#local-6989586621679079873"><span class="hs-identifier hs-type">n</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFTerm"><span class="hs-identifier hs-type">FFTerm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079873"><span class="hs-identifier hs-type">n</span></a></span><span>
+</span><span id="line-48"></span><span>
+</span><span id="line-49"></span><span class="hs-comment">-- Specialise the generic loop to this signature, as in &quot;LambdaPi&quot;.</span><span>
+</span><span id="line-50"></span><span class="hs-pragma">{-# SPECIALIZE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.nf</span></span><span> </span><span class="hs-pragma">::</span><span> </span><span id="local-6989586621679079875"><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679079875"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">=&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679079875"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.NoContext</span></span><span> </span><span class="annot"><a href="#local-6989586621679079875"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-pragma hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079875"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-pragma hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079875"><span class="hs-pragma hs-type">n</span></a></span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-51"></span><span class="hs-pragma">{-# SPECIALIZE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.eval</span></span><span> </span><span class="hs-pragma">::</span><span>
+</span><span id="line-52"></span><span>      </span><span id="local-6989586621679079877"><span id="local-6989586621679079878"><span class="hs-pragma">(</span><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679079877"><span class="hs-pragma hs-type">o</span></a></span><span class="hs-pragma">,</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679079878"><span class="hs-pragma hs-type">i</span></a></span><span class="hs-pragma">)</span><span> </span><span class="hs-pragma">=&gt;</span><span>
+</span><span id="line-53"></span><span>      </span><span class="annot"><span class="hs-pragma hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679079877"><span class="hs-pragma hs-type">o</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span>
+</span><span id="line-54"></span><span>      </span><span class="annot"><span class="hs-pragma hs-type">NbE.NoContext</span></span><span> </span><span class="annot"><a href="#local-6989586621679079877"><span class="hs-pragma hs-type">o</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span>
+</span><span id="line-55"></span><span>      </span><span class="annot"><span class="hs-pragma hs-type">Substitution</span></span><span> </span><span class="hs-pragma">(</span><span class="annot"><span class="hs-pragma hs-type">NbE.Value</span></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFPattern"><span class="hs-pragma hs-type">FFPattern</span></a></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#TermSig"><span class="hs-pragma hs-type">TermSig</span></a></span><span class="hs-pragma">)</span><span> </span><span class="annot"><a href="#local-6989586621679079878"><span class="hs-pragma hs-type">i</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079877"><span class="hs-pragma hs-type">o</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span>
+</span><span id="line-56"></span><span>      </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-pragma hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079878"><span class="hs-pragma hs-type">i</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span>
+</span><span id="line-57"></span><span>      </span><span class="annot"><span class="hs-pragma hs-type">NbE.Value</span></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFPattern"><span class="hs-pragma hs-type">FFPattern</span></a></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#TermSig"><span class="hs-pragma hs-type">TermSig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079877"><span class="hs-pragma hs-type">o</span></a></span></span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-58"></span><span class="hs-pragma">{-# SPECIALIZE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.quote</span></span><span> </span><span class="hs-pragma">::</span><span>
+</span><span id="line-59"></span><span>      </span><span id="local-6989586621679079880"><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679079880"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">=&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679079880"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.NoContext</span></span><span> </span><span class="annot"><a href="#local-6989586621679079880"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.Value</span></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFPattern"><span class="hs-pragma hs-type">FFPattern</span></a></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#TermSig"><span class="hs-pragma hs-type">TermSig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079880"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-pragma hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079880"><span class="hs-pragma hs-type">n</span></a></span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-60"></span><span>
+</span><span id="line-61"></span><span class="annot"><span class="hs-comment">-- | Application.</span></span><span>
+</span><span id="line-62"></span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.html#App"><span class="hs-identifier hs-type">App</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span id="local-6989586621679079669"><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079669"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079669"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079669"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-63"></span><span class="hs-keyword">pattern</span><span> </span><span id="App"><span id="%24mApp"><span id="%24bApp"><span class="annot"><span class="annottext">$mApp :: forall {r} {n :: S}.
+LambdaLet n
+-&gt; (LambdaLet n -&gt; LambdaLet n -&gt; r) -&gt; ((# #) -&gt; r) -&gt; r
+$bApp :: forall (n :: S). LambdaLet n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#App"><span class="hs-identifier hs-var hs-var hs-var">App</span></a></span></span></span></span><span> </span><span class="annot"><a href="#local-6989586621679079883"><span class="hs-identifier hs-type">fun</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079884"><span class="hs-identifier hs-type">arg</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFApp"><span class="hs-identifier hs-type">FFApp</span></a></span><span> </span><span id="local-6989586621679079883"><span class="annot"><a href="#local-6989586621679079883"><span class="hs-identifier hs-var">fun</span></a></span></span><span> </span><span id="local-6989586621679079884"><span class="annot"><a href="#local-6989586621679079884"><span class="hs-identifier hs-var">arg</span></a></span></span><span>
+</span><span id="line-64"></span><span>
+</span><span id="line-65"></span><span class="annot"><span class="hs-comment">-- | Lambda abstraction; the binder is a plain 'NameBinder'.</span></span><span>
+</span><span id="line-66"></span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.html#Lam"><span class="hs-identifier hs-type">Lam</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span id="local-6989586621679079674"><span id="local-6989586621679079675"><span class="annot"><span class="hs-identifier hs-type">NameBinder</span></span><span> </span><span class="annot"><a href="#local-6989586621679079674"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079675"><span class="hs-identifier hs-type">l</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079675"><span class="hs-identifier hs-type">l</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079674"><span class="hs-identifier hs-type">n</span></a></span></span></span><span>
+</span><span id="line-67"></span><span class="hs-keyword">pattern</span><span> </span><span id="Lam"><span id="%24mLam"><span id="%24bLam"><span class="annot"><span class="annottext">$mLam :: forall {r} {n :: S}.
+LambdaLet n
+-&gt; (forall {l :: S}. NameBinder n l -&gt; LambdaLet l -&gt; r)
+-&gt; ((# #) -&gt; r)
+-&gt; r
+$bLam :: forall (n :: S) (l :: S).
+NameBinder n l -&gt; LambdaLet l -&gt; LambdaLet n
+</span><a href="LambdaLet.html#Lam"><span class="hs-identifier hs-var hs-var hs-var">Lam</span></a></span></span></span></span><span> </span><span class="annot"><a href="#local-6989586621679079887"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079888"><span class="hs-identifier hs-type">body</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFLam"><span class="hs-identifier hs-type">FFLam</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaLet.Generated.html#FFPatternVar"><span class="hs-identifier hs-type">FFPatternVar</span></a></span><span> </span><span id="local-6989586621679079887"><span class="annot"><a href="#local-6989586621679079887"><span class="hs-identifier hs-var">binder</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679079888"><span class="annot"><a href="#local-6989586621679079888"><span class="hs-identifier hs-var">body</span></a></span></span><span>
+</span><span id="line-68"></span><span>
+</span><span id="line-69"></span><span class="annot"><span class="hs-comment">-- | @let x = e in body@; the bound expression lives in the outer scope.</span></span><span>
+</span><span id="line-70"></span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="LambdaLet.html#Let"><span class="hs-identifier hs-type">Let</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span id="local-6989586621679079688"><span id="local-6989586621679079689"><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079688"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">NameBinder</span></span><span> </span><span class="annot"><a href="#local-6989586621679079688"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079689"><span class="hs-identifier hs-type">l</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079689"><span class="hs-identifier hs-type">l</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079688"><span class="hs-identifier hs-type">n</span></a></span></span></span><span>
+</span><span id="line-71"></span><span class="hs-keyword">pattern</span><span> </span><span id="Let"><span id="%24mLet"><span id="%24bLet"><span class="annot"><span class="annottext">$mLet :: forall {r} {n :: S}.
+LambdaLet n
+-&gt; (forall {l :: S}.
+    LambdaLet n -&gt; NameBinder n l -&gt; LambdaLet l -&gt; r)
+-&gt; ((# #) -&gt; r)
+-&gt; r
+$bLet :: forall (n :: S) (l :: S).
+LambdaLet n -&gt; NameBinder n l -&gt; LambdaLet l -&gt; LambdaLet n
+</span><a href="LambdaLet.html#Let"><span class="hs-identifier hs-var hs-var hs-var">Let</span></a></span></span></span></span><span> </span><span class="annot"><a href="#local-6989586621679079891"><span class="hs-identifier hs-type">e</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079892"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079893"><span class="hs-identifier hs-type">body</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFLet"><span class="hs-identifier hs-type">FFLet</span></a></span><span> </span><span id="local-6989586621679079891"><span class="annot"><a href="#local-6989586621679079891"><span class="hs-identifier hs-var">e</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaLet.Generated.html#FFPatternVar"><span class="hs-identifier hs-type">FFPatternVar</span></a></span><span> </span><span id="local-6989586621679079892"><span class="annot"><a href="#local-6989586621679079892"><span class="hs-identifier hs-var">binder</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679079893"><span class="annot"><a href="#local-6989586621679079893"><span class="hs-identifier hs-var">body</span></a></span></span><span>
+</span><span id="line-72"></span><span>
+</span><span id="line-73"></span><span class="hs-pragma">{-# COMPLETE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Var</span></span><span class="hs-pragma">,</span><span> </span><span class="annot"><a href="LambdaLet.html#App"><span class="hs-pragma hs-type">App</span></a></span><span class="hs-pragma">,</span><span> </span><span class="annot"><a href="LambdaLet.html#Lam"><span class="hs-pragma hs-type">Lam</span></a></span><span class="hs-pragma">,</span><span> </span><span class="annot"><a href="LambdaLet.html#Let"><span class="hs-pragma hs-type">Let</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-74"></span><span>
+</span><span id="line-75"></span><span class="annot"><span class="hs-comment">-- | Semantic values of lambda-let.</span></span><span>
+</span><span id="line-76"></span><span class="hs-keyword">type</span><span> </span><span id="Value"><span class="annot"><a href="LambdaLet.html#Value"><span class="hs-identifier hs-var">Value</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">NbE.Value</span></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFPattern"><span class="hs-identifier hs-type">FFPattern</span></a></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#TermSig"><span class="hs-identifier hs-type">TermSig</span></a></span><span>
+</span><span id="line-77"></span><span>
+</span><span id="line-78"></span><span class="annot"><span class="hs-comment">-- | The heads: the function of an application.</span></span><span>
+</span><span id="line-79"></span><span class="hs-keyword">instance</span><span> </span><span class="annot"><span class="hs-identifier hs-type">HasHeads</span></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#TermSig"><span class="hs-identifier hs-type">TermSig</span></a></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-80"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">headsWith</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-81"></span><span>  </span><span id="local-6989586621679079902"><span class="annot"><span class="annottext">headsWith :: forall b d a. (b -&gt; d) -&gt; (b -&gt; d) -&gt; TermSig a b -&gt; TermSig a d
+</span><span class="hs-identifier hs-var hs-var hs-var">headsWith</span></span></span><span> </span><span id="local-6989586621679079903"><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679079903"><span class="hs-identifier hs-var">hd</span></a></span></span><span> </span><span id="local-6989586621679079904"><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679079904"><span class="hs-identifier hs-var">other</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-82"></span><span>    </span><span class="annot"><a href="LambdaLet.Generated.html#AppSig"><span class="hs-identifier hs-type">AppSig</span></a></span><span> </span><span id="local-6989586621679079905"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679079905"><span class="hs-identifier hs-var">fun</span></a></span></span><span> </span><span id="local-6989586621679079906"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679079906"><span class="hs-identifier hs-var">arg</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; d -&gt; TermSig a d
+forall term scope. term -&gt; term -&gt; TermSig scope term
+</span><a href="LambdaLet.Generated.html#AppSig"><span class="hs-identifier hs-var">AppSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679079903"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679079905"><span class="hs-identifier hs-var">fun</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679079904"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679079906"><span class="hs-identifier hs-var">arg</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-83"></span><span>    </span><span id="local-6989586621679079907"><span class="annot"><span class="annottext">TermSig a b
+</span><a href="#local-6989586621679079907"><span class="hs-identifier hs-var">node</span></a></span></span><span>           </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">(a -&gt; a) -&gt; (b -&gt; d) -&gt; TermSig a b -&gt; TermSig a d
+forall a b c d. (a -&gt; b) -&gt; (c -&gt; d) -&gt; TermSig a c -&gt; TermSig b d
+forall (p :: * -&gt; * -&gt; *) a b c d.
+Bifunctor p =&gt;
+(a -&gt; b) -&gt; (c -&gt; d) -&gt; p a c -&gt; p b d
+</span><span class="hs-identifier hs-var">bimap</span></span><span> </span><span class="annot"><span class="annottext">a -&gt; a
+forall a. a -&gt; a
+</span><span class="hs-identifier hs-var">id</span></span><span> </span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679079904"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">TermSig a b
+</span><a href="#local-6989586621679079907"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-84"></span><span>
+</span><span id="line-85"></span><span class="hs-comment">-- | Two elimination rules. Application is &#946;, as in &quot;LambdaPi&quot;. @let@ always</span><span>
+</span><span id="line-86"></span><span class="hs-comment">-- reduces: the body is evaluated under the environment extended with the</span><span>
+</span><span id="line-87"></span><span class="hs-comment">-- bound expression, exactly as &#946; enters a lambda body, so no @let@ survives</span><span>
+</span><span id="line-88"></span><span class="hs-comment">-- into a value and readback needs no case for it. The bound expression is a</span><span>
+</span><span id="line-89"></span><span class="hs-comment">-- thunk in the environment: evaluated at most once, shared by every use, and</span><span>
+</span><span id="line-90"></span><span class="hs-comment">-- never if unused. The reference 'nfSubst' substitutes it unevaluated into every</span><span>
+</span><span id="line-91"></span><span class="hs-comment">-- occurrence instead.</span><span>
+</span><span id="line-92"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679079781"><span id="local-6989586621679079919"><span id="local-6989586621679079924"><span id="local-6989586621679079928"><span id="local-6989586621679079932"><span id="local-6989586621679079937"><span id="local-6989586621679079940"><span id="local-6989586621679079946"><span id="local-6989586621679079955"><span id="local-6989586621679079962"><span id="local-6989586621679079969"><span id="local-6989586621679079976"><span id="local-6989586621679079983"><span id="local-6989586621679079988"><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Sinkable</span></span><span> </span><span class="annot"><a href="#local-6989586621679079781"><span class="hs-identifier hs-type">ctx</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">HasDefinitions</span></span><span> </span><span class="annot"><a href="#local-6989586621679079781"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFPattern"><span class="hs-identifier hs-type">FFPattern</span></a></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#TermSig"><span class="hs-identifier hs-type">TermSig</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Eval</span></span><span> </span><span class="annot"><a href="#local-6989586621679079781"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#FFPattern"><span class="hs-identifier hs-type">FFPattern</span></a></span><span> </span><span class="annot"><a href="LambdaLet.Generated.html#TermSig"><span class="hs-identifier hs-type">TermSig</span></a></span></span></span></span></span></span></span></span></span></span></span></span></span></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-93"></span><span>  </span><span class="hs-pragma">{-# INLINABLE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">evalSig</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-94"></span><span>  </span><span id="local-6989586621679080013"><span class="annot"><span class="annottext">evalSig :: forall (o :: S) (i :: S).
+(Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value FFPattern TermSig) i o
+-&gt; TermSig
+     (ScopedAST FFPattern TermSig i) (AST FFPattern TermSig i)
+-&gt; Value FFPattern TermSig o
+</span><span class="hs-identifier hs-var hs-var hs-var">evalSig</span></span></span><span> </span><span id="local-6989586621679080014"><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080014"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679080015"><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679080015"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679080016"><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080016"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-95"></span><span>    </span><span class="annot"><a href="LambdaLet.Generated.html#AppSig"><span class="hs-identifier hs-type">AppSig</span></a></span><span> </span><span id="local-6989586621679080017"><span class="annot"><span class="annottext">AST FFPattern TermSig i
+</span><a href="#local-6989586621679080017"><span class="hs-identifier hs-var">fun</span></a></span></span><span> </span><span id="local-6989586621679080018"><span class="annot"><span class="annottext">AST FFPattern TermSig i
+</span><a href="#local-6989586621679080018"><span class="hs-identifier hs-var">arg</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-96"></span><span>      </span><span class="annot"><span class="annottext">Value FFPattern TermSig o
+-&gt; (Whnf FFPattern TermSig o -&gt; Value FFPattern TermSig o)
+-&gt; Value FFPattern TermSig o
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.eliminate</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value FFPattern TermSig) i o
+-&gt; AST FFPattern TermSig i
+-&gt; Value FFPattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080014"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679080015"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080016"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST FFPattern TermSig i
+</span><a href="#local-6989586621679080017"><span class="hs-identifier hs-var">fun</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((Whnf FFPattern TermSig o -&gt; Value FFPattern TermSig o)
+ -&gt; Value FFPattern TermSig o)
+-&gt; (Whnf FFPattern TermSig o -&gt; Value FFPattern TermSig o)
+-&gt; Value FFPattern TermSig o
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-97"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.VSuspended</span></span><span> </span><span id="local-6989586621679080022"><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080022"><span class="hs-identifier hs-var">env'</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaLet.Generated.html#LamSig"><span class="hs-identifier hs-type">LamSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaLet.Generated.html#FFPatternVar"><span class="hs-identifier hs-type">FFPatternVar</span></a></span><span> </span><span id="local-6989586621679080027"><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679080027"><span class="hs-identifier hs-var">binder</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679080028"><span class="annot"><span class="annottext">AST FFPattern TermSig l
+</span><a href="#local-6989586621679080028"><span class="hs-identifier hs-var">body</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-98"></span><span>          </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">NameBinder i l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679080027"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-99"></span><span>            </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value FFPattern TermSig) l o
+-&gt; AST FFPattern TermSig l
+-&gt; Value FFPattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080014"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679080015"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+-&gt; NameBinder i l
+-&gt; Value FFPattern TermSig o
+-&gt; Substitution (Value FFPattern TermSig) l o
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080022"><span class="hs-identifier hs-var">env'</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679080027"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value FFPattern TermSig) i o
+-&gt; AST FFPattern TermSig i
+-&gt; Value FFPattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080014"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679080015"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080016"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST FFPattern TermSig i
+</span><a href="#local-6989586621679080018"><span class="hs-identifier hs-var">arg</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AST FFPattern TermSig l
+</span><a href="#local-6989586621679080028"><span class="hs-identifier hs-var">body</span></a></span><span>
+</span><span id="line-100"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.Stuck</span></span><span> </span><span id="local-6989586621679080040"><span class="annot"><span class="annottext">Value FFPattern TermSig o
+</span><a href="#local-6989586621679080040"><span class="hs-identifier hs-var">fun'</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TermSig Void (Value FFPattern TermSig o)
+-&gt; Value FFPattern TermSig o
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+sig Void (Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vnode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value FFPattern TermSig o
+-&gt; Value FFPattern TermSig o
+-&gt; TermSig Void (Value FFPattern TermSig o)
+forall term scope. term -&gt; term -&gt; TermSig scope term
+</span><a href="LambdaLet.Generated.html#AppSig"><span class="hs-identifier hs-var">AppSig</span></a></span><span> </span><span class="annot"><span class="annottext">Value FFPattern TermSig o
+</span><a href="#local-6989586621679080040"><span class="hs-identifier hs-var">fun'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value FFPattern TermSig) i o
+-&gt; AST FFPattern TermSig i
+-&gt; Value FFPattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080014"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679080015"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080016"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST FFPattern TermSig i
+</span><a href="#local-6989586621679080018"><span class="hs-identifier hs-var">arg</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-101"></span><span>    </span><span class="annot"><a href="LambdaLet.Generated.html#LetSig"><span class="hs-identifier hs-type">LetSig</span></a></span><span> </span><span id="local-6989586621679080042"><span class="annot"><span class="annottext">AST FFPattern TermSig i
+</span><a href="#local-6989586621679080042"><span class="hs-identifier hs-var">e</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaLet.Generated.html#FFPatternVar"><span class="hs-identifier hs-type">FFPatternVar</span></a></span><span> </span><span id="local-6989586621679080045"><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679080045"><span class="hs-identifier hs-var">binder</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679080046"><span class="annot"><span class="annottext">AST FFPattern TermSig l
+</span><a href="#local-6989586621679080046"><span class="hs-identifier hs-var">body</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-102"></span><span>      </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">NameBinder i l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679080045"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-103"></span><span>        </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value FFPattern TermSig) l o
+-&gt; AST FFPattern TermSig l
+-&gt; Value FFPattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080014"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679080015"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+-&gt; NameBinder i l
+-&gt; Value FFPattern TermSig o
+-&gt; Substitution (Value FFPattern TermSig) l o
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080016"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679080045"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value FFPattern TermSig) i o
+-&gt; AST FFPattern TermSig i
+-&gt; Value FFPattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080014"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679080015"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080016"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST FFPattern TermSig i
+</span><a href="#local-6989586621679080042"><span class="hs-identifier hs-var">e</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AST FFPattern TermSig l
+</span><a href="#local-6989586621679080046"><span class="hs-identifier hs-var">body</span></a></span><span>
+</span><span id="line-104"></span><span>    </span><span id="local-6989586621679080054"><span class="annot"><span class="annottext">TermSig (ScopedAST FFPattern TermSig i) (AST FFPattern TermSig i)
+</span><a href="#local-6989586621679080054"><span class="hs-identifier hs-var">node</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value FFPattern TermSig) i o
+-&gt; TermSig
+     (ScopedAST FFPattern TermSig i) (AST FFPattern TermSig i)
+-&gt; Value FFPattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; sig (ScopedAST binder sig i) (AST binder sig i)
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.evalNode</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080014"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679080015"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value FFPattern TermSig) i o
+</span><a href="#local-6989586621679080016"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">TermSig (ScopedAST FFPattern TermSig i) (AST FFPattern TermSig i)
+</span><a href="#local-6989586621679080054"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-105"></span><span>
+</span><span id="line-106"></span><span class="annot"><span class="hs-comment">-- | Evaluation in a scope, with no other context.</span></span><span>
+</span><span id="line-107"></span><span id="local-6989586621679079816"><span id="local-6989586621679079817"><span class="annot"><a href="LambdaLet.html#eval"><span class="hs-identifier hs-type">eval</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679079816"><span class="hs-identifier hs-type">o</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679079817"><span class="hs-identifier hs-type">i</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679079816"><span class="hs-identifier hs-type">o</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Substitution</span></span><span> </span><span class="annot"><a href="LambdaLet.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079817"><span class="hs-identifier hs-type">i</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079816"><span class="hs-identifier hs-type">o</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079817"><span class="hs-identifier hs-type">i</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079816"><span class="hs-identifier hs-type">o</span></a></span></span></span><span>
+</span><span id="line-108"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="LambdaLet.html#eval"><span class="hs-pragma hs-type">eval</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-109"></span><span id="eval"><span class="annot"><span class="annottext">eval :: forall (o :: S) (i :: S).
+(Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; Substitution (Value FFPattern TermSig) i o
+-&gt; LambdaLet i
+-&gt; Value o
+</span><a href="LambdaLet.html#eval"><span class="hs-identifier hs-var hs-var">eval</span></a></span></span><span> </span><span id="local-6989586621679080065"><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080065"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; NoContext o
+-&gt; Substitution (Value FFPattern TermSig) i o
+-&gt; AST FFPattern TermSig i
+-&gt; Value FFPattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679080065"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">NoContext o
+forall (n :: S). NoContext n
+</span><span class="hs-identifier hs-var">NbE.NoContext</span></span><span>
+</span><span id="line-110"></span><span>
+</span><span id="line-111"></span><span class="annot"><span class="hs-comment">-- | Normal form in a scope, with no other context.</span></span><span>
+</span><span id="line-112"></span><span id="local-6989586621679079825"><span class="annot"><a href="LambdaLet.html#nf"><span class="hs-identifier hs-type">nf</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679079825"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679079825"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079825"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679079825"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-113"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="LambdaLet.html#nf"><span class="hs-pragma hs-type">nf</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-114"></span><span id="nf"><span class="annot"><span class="annottext">nf :: forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#nf"><span class="hs-identifier hs-var hs-var">nf</span></a></span></span><span> </span><span id="local-6989586621679080074"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080074"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n
+-&gt; NoContext n
+-&gt; AST FFPattern TermSig n
+-&gt; AST FFPattern TermSig n
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+(Eval ctx binder sig, Distinct n, CoSinkable binder) =&gt;
+Scope n -&gt; ctx n -&gt; AST binder sig n -&gt; AST binder sig n
+</span><span class="hs-identifier hs-var">NbE.nf</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080074"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">NoContext n
+forall (n :: S). NoContext n
+</span><span class="hs-identifier hs-var">NbE.NoContext</span></span><span>
+</span><span id="line-115"></span><span>
+</span><span id="line-116"></span><span class="annot"><span class="hs-comment">-- | Weak-head normal form in a scope, with no other context.</span></span><span>
+</span><span id="line-117"></span><span id="local-6989586621679080075"><span class="annot"><a href="LambdaLet.html#whnf"><span class="hs-identifier hs-type">whnf</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679080075"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679080075"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679080075"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679080075"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-118"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="LambdaLet.html#whnf"><span class="hs-pragma hs-type">whnf</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-119"></span><span id="whnf"><span class="annot"><span class="annottext">whnf :: forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#whnf"><span class="hs-identifier hs-var hs-var">whnf</span></a></span></span><span> </span><span id="local-6989586621679080084"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080084"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n
+-&gt; NoContext n
+-&gt; AST FFPattern TermSig n
+-&gt; AST FFPattern TermSig n
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+(Eval ctx binder sig, Distinct n, CoSinkable binder,
+ SinkableK binder) =&gt;
+Scope n -&gt; ctx n -&gt; AST binder sig n -&gt; AST binder sig n
+</span><span class="hs-identifier hs-var">NbE.whnf</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080084"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">NoContext n
+forall (n :: S). NoContext n
+</span><span class="hs-identifier hs-var">NbE.NoContext</span></span><span>
+</span><span id="line-120"></span><span>
+</span><span id="line-121"></span><span class="hs-comment">-- | Weak-head normal form by substitution; @let@ substitutes its bound</span><span>
+</span><span id="line-122"></span><span class="hs-comment">-- expression unevaluated.</span><span>
+</span><span id="line-123"></span><span id="local-6989586621679080086"><span class="annot"><a href="LambdaLet.html#whnfSubst"><span class="hs-identifier hs-type">whnfSubst</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679080086"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679080086"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679080086"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679080086"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-124"></span><span id="whnfSubst"><span class="annot"><span class="annottext">whnfSubst :: forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#whnfSubst"><span class="hs-identifier hs-var hs-var">whnfSubst</span></a></span></span><span> </span><span id="local-6989586621679080089"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080089"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-125"></span><span>  </span><span class="annot"><a href="LambdaLet.html#App"><span class="hs-identifier hs-type">App</span></a></span><span> </span><span id="local-6989586621679080090"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080090"><span class="hs-identifier hs-var">fun</span></a></span></span><span> </span><span id="local-6989586621679080091"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080091"><span class="hs-identifier hs-var">arg</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-126"></span><span>    </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#whnfSubst"><span class="hs-identifier hs-var">whnfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080089"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080090"><span class="hs-identifier hs-var">fun</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-127"></span><span>      </span><span class="annot"><a href="LambdaLet.html#Lam"><span class="hs-identifier hs-type">Lam</span></a></span><span> </span><span id="local-6989586621679080099"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080099"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span id="local-6989586621679080100"><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080100"><span class="hs-identifier hs-var">body</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-128"></span><span>        </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621679080101"><span class="annot"><span class="annottext">subst :: Substitution (AST FFPattern TermSig) l n
+</span><a href="#local-6989586621679080101"><span class="hs-identifier hs-var hs-var">subst</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) n n
+-&gt; NameBinder n l
+-&gt; LambdaLet n
+-&gt; Substitution (AST FFPattern TermSig) l n
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) n n
+forall (e :: S -&gt; *) (i :: S). InjectName e =&gt; Substitution e i i
+</span><span class="hs-identifier hs-var">identitySubst</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080099"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080091"><span class="hs-identifier hs-var">arg</span></a></span><span>
+</span><span id="line-129"></span><span>        </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#whnfSubst"><span class="hs-identifier hs-var">whnfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080089"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n
+-&gt; Substitution (AST FFPattern TermSig) l n
+-&gt; LambdaLet l
+-&gt; LambdaLet n
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (o :: S)
+       (i :: S).
+(Bifunctor sig, Distinct o, CoSinkable binder, SinkableK binder) =&gt;
+Scope o
+-&gt; Substitution (AST binder sig) i o
+-&gt; AST binder sig i
+-&gt; AST binder sig o
+</span><span class="hs-identifier hs-var">substitute</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080089"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) l n
+</span><a href="#local-6989586621679080101"><span class="hs-identifier hs-var">subst</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080100"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-130"></span><span>      </span><span id="local-6989586621679080104"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080104"><span class="hs-identifier hs-var">fun'</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">LambdaLet n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S). LambdaLet n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#App"><span class="hs-identifier hs-var">App</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080104"><span class="hs-identifier hs-var">fun'</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080091"><span class="hs-identifier hs-var">arg</span></a></span><span>
+</span><span id="line-131"></span><span>  </span><span class="annot"><a href="LambdaLet.html#Let"><span class="hs-identifier hs-type">Let</span></a></span><span> </span><span id="local-6989586621679080111"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080111"><span class="hs-identifier hs-var">e</span></a></span></span><span> </span><span id="local-6989586621679080112"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080112"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span id="local-6989586621679080113"><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080113"><span class="hs-identifier hs-var">body</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-132"></span><span>    </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621679080114"><span class="annot"><span class="annottext">subst :: Substitution (AST FFPattern TermSig) l n
+</span><a href="#local-6989586621679080114"><span class="hs-identifier hs-var hs-var">subst</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) n n
+-&gt; NameBinder n l
+-&gt; LambdaLet n
+-&gt; Substitution (AST FFPattern TermSig) l n
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) n n
+forall (e :: S -&gt; *) (i :: S). InjectName e =&gt; Substitution e i i
+</span><span class="hs-identifier hs-var">identitySubst</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080112"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080111"><span class="hs-identifier hs-var">e</span></a></span><span>
+</span><span id="line-133"></span><span>    </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#whnfSubst"><span class="hs-identifier hs-var">whnfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080089"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n
+-&gt; Substitution (AST FFPattern TermSig) l n
+-&gt; LambdaLet l
+-&gt; LambdaLet n
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (o :: S)
+       (i :: S).
+(Bifunctor sig, Distinct o, CoSinkable binder, SinkableK binder) =&gt;
+Scope o
+-&gt; Substitution (AST binder sig) i o
+-&gt; AST binder sig i
+-&gt; AST binder sig o
+</span><span class="hs-identifier hs-var">substitute</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080089"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) l n
+</span><a href="#local-6989586621679080114"><span class="hs-identifier hs-var">subst</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080113"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-134"></span><span>  </span><span id="local-6989586621679080115"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080115"><span class="hs-identifier hs-var">t</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080115"><span class="hs-identifier hs-var">t</span></a></span><span>
+</span><span id="line-135"></span><span>
+</span><span id="line-136"></span><span class="hs-comment">-- | Normal form by substitution. No @let@ survives here either, so the two</span><span>
+</span><span id="line-137"></span><span class="hs-comment">-- normalisers must agree up to &#945;.</span><span>
+</span><span id="line-138"></span><span id="local-6989586621679080116"><span class="annot"><a href="LambdaLet.html#nfSubst"><span class="hs-identifier hs-type">nfSubst</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679080116"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679080116"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679080116"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679080116"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-139"></span><span id="nfSubst"><span class="annot"><span class="annottext">nfSubst :: forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#nfSubst"><span class="hs-identifier hs-var hs-var">nfSubst</span></a></span></span><span> </span><span id="local-6989586621679080121"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-140"></span><span>  </span><span class="annot"><a href="LambdaLet.html#Lam"><span class="hs-identifier hs-type">Lam</span></a></span><span> </span><span id="local-6989586621679080124"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080124"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span id="local-6989586621679080125"><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080125"><span class="hs-identifier hs-var">body</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-141"></span><span>    </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">NameBinder n l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080124"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-142"></span><span>      </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-143"></span><span>        </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621679080128"><span class="annot"><span class="annottext">scope' :: Scope l
+</span><a href="#local-6989586621679080128"><span class="hs-identifier hs-var hs-var">scope'</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">NameBinder n l -&gt; Scope n -&gt; Scope l
+forall (n :: S) (l :: S). NameBinder n l -&gt; Scope n -&gt; Scope l
+</span><span class="hs-identifier hs-var">extendScope</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080124"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span><span>
+</span><span id="line-144"></span><span>        </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">NameBinder n l -&gt; LambdaLet l -&gt; LambdaLet n
+forall (n :: S) (l :: S).
+NameBinder n l -&gt; LambdaLet l -&gt; LambdaLet n
+</span><a href="LambdaLet.html#Lam"><span class="hs-identifier hs-var">Lam</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080124"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l -&gt; LambdaLet l -&gt; LambdaLet l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#nfSubst"><span class="hs-identifier hs-var">nfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621679080128"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080125"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-145"></span><span>  </span><span class="annot"><a href="LambdaLet.html#App"><span class="hs-identifier hs-type">App</span></a></span><span> </span><span id="local-6989586621679080130"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080130"><span class="hs-identifier hs-var">fun</span></a></span></span><span> </span><span id="local-6989586621679080131"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080131"><span class="hs-identifier hs-var">arg</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-146"></span><span>    </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#whnfSubst"><span class="hs-identifier hs-var">whnfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080130"><span class="hs-identifier hs-var">fun</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-147"></span><span>      </span><span class="annot"><a href="LambdaLet.html#Lam"><span class="hs-identifier hs-type">Lam</span></a></span><span> </span><span id="local-6989586621679080138"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080138"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span id="local-6989586621679080139"><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080139"><span class="hs-identifier hs-var">body</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-148"></span><span>        </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621679080140"><span class="annot"><span class="annottext">subst :: Substitution (AST FFPattern TermSig) l n
+</span><a href="#local-6989586621679080140"><span class="hs-identifier hs-var hs-var">subst</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) n n
+-&gt; NameBinder n l
+-&gt; LambdaLet n
+-&gt; Substitution (AST FFPattern TermSig) l n
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) n n
+forall (e :: S -&gt; *) (i :: S). InjectName e =&gt; Substitution e i i
+</span><span class="hs-identifier hs-var">identitySubst</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080138"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080131"><span class="hs-identifier hs-var">arg</span></a></span><span>
+</span><span id="line-149"></span><span>        </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#nfSubst"><span class="hs-identifier hs-var">nfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n
+-&gt; Substitution (AST FFPattern TermSig) l n
+-&gt; LambdaLet l
+-&gt; LambdaLet n
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (o :: S)
+       (i :: S).
+(Bifunctor sig, Distinct o, CoSinkable binder, SinkableK binder) =&gt;
+Scope o
+-&gt; Substitution (AST binder sig) i o
+-&gt; AST binder sig i
+-&gt; AST binder sig o
+</span><span class="hs-identifier hs-var">substitute</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) l n
+</span><a href="#local-6989586621679080140"><span class="hs-identifier hs-var">subst</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080139"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-150"></span><span>      </span><span id="local-6989586621679080141"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080141"><span class="hs-identifier hs-var">fun'</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">LambdaLet n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S). LambdaLet n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#App"><span class="hs-identifier hs-var">App</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#nfSubst"><span class="hs-identifier hs-var">nfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080141"><span class="hs-identifier hs-var">fun'</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#nfSubst"><span class="hs-identifier hs-var">nfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080131"><span class="hs-identifier hs-var">arg</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-151"></span><span>  </span><span class="annot"><a href="LambdaLet.html#Let"><span class="hs-identifier hs-type">Let</span></a></span><span> </span><span id="local-6989586621679080148"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080148"><span class="hs-identifier hs-var">e</span></a></span></span><span> </span><span id="local-6989586621679080149"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080149"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span id="local-6989586621679080150"><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080150"><span class="hs-identifier hs-var">body</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-152"></span><span>    </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621679080151"><span class="annot"><span class="annottext">subst :: Substitution (AST FFPattern TermSig) l n
+</span><a href="#local-6989586621679080151"><span class="hs-identifier hs-var hs-var">subst</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) n n
+-&gt; NameBinder n l
+-&gt; LambdaLet n
+-&gt; Substitution (AST FFPattern TermSig) l n
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) n n
+forall (e :: S -&gt; *) (i :: S). InjectName e =&gt; Substitution e i i
+</span><span class="hs-identifier hs-var">identitySubst</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679080149"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080148"><span class="hs-identifier hs-var">e</span></a></span><span>
+</span><span id="line-153"></span><span>    </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; LambdaLet n -&gt; LambdaLet n
+</span><a href="LambdaLet.html#nfSubst"><span class="hs-identifier hs-var">nfSubst</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n
+-&gt; Substitution (AST FFPattern TermSig) l n
+-&gt; LambdaLet l
+-&gt; LambdaLet n
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (o :: S)
+       (i :: S).
+(Bifunctor sig, Distinct o, CoSinkable binder, SinkableK binder) =&gt;
+Scope o
+-&gt; Substitution (AST binder sig) i o
+-&gt; AST binder sig i
+-&gt; AST binder sig o
+</span><span class="hs-identifier hs-var">substitute</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679080121"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (AST FFPattern TermSig) l n
+</span><a href="#local-6989586621679080151"><span class="hs-identifier hs-var">subst</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaLet l
+</span><a href="#local-6989586621679080150"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-154"></span><span>  </span><span id="local-6989586621679080152"><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080152"><span class="hs-identifier hs-var">t</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">LambdaLet n
+</span><a href="#local-6989586621679080152"><span class="hs-identifier hs-var">t</span></a></span><span>
+</span><span id="line-155"></span></pre></body></html>

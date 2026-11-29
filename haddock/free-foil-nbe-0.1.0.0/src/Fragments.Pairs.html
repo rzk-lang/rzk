@@ -1,0 +1,440 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds             #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE DeriveFunctor         #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE DeriveGeneric         #-}</span><span>
+</span><span id="line-4"></span><span class="hs-pragma">{-# LANGUAGE FlexibleContexts      #-}</span><span>
+</span><span id="line-5"></span><span class="hs-pragma">{-# LANGUAGE FlexibleInstances     #-}</span><span>
+</span><span id="line-6"></span><span class="hs-pragma">{-# LANGUAGE GADTs                 #-}</span><span>
+</span><span id="line-7"></span><span class="hs-pragma">{-# LANGUAGE LambdaCase            #-}</span><span>
+</span><span id="line-8"></span><span class="hs-pragma">{-# LANGUAGE MultiParamTypeClasses #-}</span><span>
+</span><span id="line-9"></span><span class="hs-pragma">{-# LANGUAGE TemplateHaskell       #-}</span><span>
+</span><span id="line-10"></span><span class="hs-pragma">{-# LANGUAGE TypeFamilies          #-}</span><span>
+</span><span id="line-11"></span><span class="hs-comment">-- | The fragment of pairs: a pair former, the two projections and @split@,</span><span>
+</span><span id="line-12"></span><span class="hs-comment">-- whose pattern binds both components. The rules and the &#951; law of pairs</span><span>
+</span><span id="line-13"></span><span class="hs-comment">-- are those of &quot;Pairs&quot;, written for any language that contains the</span><span>
+</span><span id="line-14"></span><span class="hs-comment">-- fragment:</span><span>
+</span><span id="line-15"></span><span class="hs-comment">-- a projection fires on a pair value and is stuck otherwise; @split@ of a</span><span>
+</span><span id="line-16"></span><span class="hs-comment">-- pair enters its body with both components in the environment, by position</span><span>
+</span><span id="line-17"></span><span class="hs-comment">-- in the pattern, and on anything else it is suspended with its scrutinee</span><span>
+</span><span id="line-18"></span><span class="hs-comment">-- evaluated.</span><span>
+</span><span id="line-19"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Fragments.Pairs.html"><span class="hs-identifier">Fragments.Pairs</span></a></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier">PairF</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Fragments.Pairs.html#fstValue"><span class="hs-identifier">fstValue</span></a></span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Fragments.Pairs.html#sndValue"><span class="hs-identifier">sndValue</span></a></span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-24"></span><span>
+</span><span id="line-25"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.DeepSeq</span></span><span>        </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">NFData</span></span><span class="hs-special">)</span><span>
+</span><span id="line-26"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-27"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span>
+</span><span id="line-28"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Bifunctor</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">bimap</span></span><span class="hs-special">)</span><span>
+</span><span id="line-29"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Bifunctor.TH</span></span><span>       </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">deriveBifoldable</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">deriveBifunctor</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">deriveBitraversable</span></span><span class="hs-special">)</span><span>
+</span><span id="line-30"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.ZipMatchK.TH</span></span><span>       </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">deriveZipMatchK</span></span><span class="hs-special">)</span><span>
+</span><span id="line-31"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">GHC.Generics</span></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Generic</span></span><span class="hs-special">)</span><span>
+</span><span id="line-32"></span><span>
+</span><span id="line-33"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE</span></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">EtaTerm</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">HasHeads</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">Value</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">Value'</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">eliminate</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">eval</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">evalNode</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">vnode</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">vsuspended</span></span><span class="hs-special">)</span><span>
+</span><span id="line-34"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE.Sum</span></span><span>
+</span><span id="line-35"></span><span>
+</span><span id="line-36"></span><span class="annot"><span class="hs-comment">-- | Pairs: @(t, u)@, @fst t@, @snd t@ and @split t as (x, y) in u@.</span></span><span>
+</span><span id="line-37"></span><span class="hs-keyword">data</span><span> </span><span id="PairF"><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-var">PairF</span></a></span></span><span> </span><span id="local-6989586621679076989"><span class="annot"><a href="#local-6989586621679076989"><span class="hs-identifier hs-type">scope</span></a></span></span><span> </span><span id="local-6989586621679076988"><span class="annot"><a href="#local-6989586621679076988"><span class="hs-identifier hs-type">term</span></a></span></span><span>
+</span><span id="line-38"></span><span>  </span><span class="hs-glyph">=</span><span> </span><span id="PairF"><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-var">PairF</span></a></span></span><span> </span><span class="annot"><a href="#local-6989586621679076988"><span class="hs-identifier hs-type">term</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076988"><span class="hs-identifier hs-type">term</span></a></span><span>
+</span><span id="line-39"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="FstF"><span class="annot"><a href="Fragments.Pairs.html#FstF"><span class="hs-identifier hs-var">FstF</span></a></span></span><span> </span><span class="annot"><a href="#local-6989586621679076988"><span class="hs-identifier hs-type">term</span></a></span><span>
+</span><span id="line-40"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="SndF"><span class="annot"><a href="Fragments.Pairs.html#SndF"><span class="hs-identifier hs-var">SndF</span></a></span></span><span> </span><span class="annot"><a href="#local-6989586621679076988"><span class="hs-identifier hs-type">term</span></a></span><span>
+</span><span id="line-41"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="SplitF"><span class="annot"><a href="Fragments.Pairs.html#SplitF"><span class="hs-identifier hs-var">SplitF</span></a></span></span><span> </span><span class="annot"><a href="#local-6989586621679076988"><span class="hs-identifier hs-type">term</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076989"><span class="hs-identifier hs-type">scope</span></a></span><span>
+</span><span id="line-42"></span><span>  </span><span class="hs-keyword">deriving</span><span> </span><span class="hs-special">(</span><span id="local-6989586621679077276"><span id="local-6989586621679077278"><span class="annot"><span class="annottext">(forall a b. (a -&gt; b) -&gt; PairF scope a -&gt; PairF scope b)
+-&gt; (forall a b. a -&gt; PairF scope b -&gt; PairF scope a)
+-&gt; Functor (PairF scope)
+forall a b. a -&gt; PairF scope b -&gt; PairF scope a
+forall a b. (a -&gt; b) -&gt; PairF scope a -&gt; PairF scope b
+forall scope a b. a -&gt; PairF scope b -&gt; PairF scope a
+forall scope a b. (a -&gt; b) -&gt; PairF scope a -&gt; PairF scope b
+forall (f :: * -&gt; *).
+(forall a b. (a -&gt; b) -&gt; f a -&gt; f b)
+-&gt; (forall a b. a -&gt; f b -&gt; f a) -&gt; Functor f
+$cfmap :: forall scope a b. (a -&gt; b) -&gt; PairF scope a -&gt; PairF scope b
+fmap :: forall a b. (a -&gt; b) -&gt; PairF scope a -&gt; PairF scope b
+$c&lt;$ :: forall scope a b. a -&gt; PairF scope b -&gt; PairF scope a
+&lt;$ :: forall a b. a -&gt; PairF scope b -&gt; PairF scope a
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Functor</span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621679077283"><span id="local-6989586621679077285"><span class="annot"><span class="annottext">(forall x. PairF scope term -&gt; Rep (PairF scope term) x)
+-&gt; (forall x. Rep (PairF scope term) x -&gt; PairF scope term)
+-&gt; Generic (PairF scope term)
+forall x. Rep (PairF scope term) x -&gt; PairF scope term
+forall x. PairF scope term -&gt; Rep (PairF scope term) x
+forall a.
+(forall x. a -&gt; Rep a x) -&gt; (forall x. Rep a x -&gt; a) -&gt; Generic a
+forall scope term x. Rep (PairF scope term) x -&gt; PairF scope term
+forall scope term x. PairF scope term -&gt; Rep (PairF scope term) x
+$cfrom :: forall scope term x. PairF scope term -&gt; Rep (PairF scope term) x
+from :: forall x. PairF scope term -&gt; Rep (PairF scope term) x
+$cto :: forall scope term x. Rep (PairF scope term) x -&gt; PairF scope term
+to :: forall x. Rep (PairF scope term) x -&gt; PairF scope term
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Generic</span></span></span></span><span class="hs-special">)</span><span>
+</span><span id="line-43"></span><span>
+</span><span id="line-44"></span><span id="local-6989586621679077293"><span id="local-6989586621679077295"><span id="local-6989586621679077299"><span class="hs-identifier">deriveBifunctor</span><span> </span><span class="hs-special">''</span><span class="hs-identifier">PairF</span></span></span></span><span>
+</span><span id="line-45"></span><span id="local-6989586621679077313"><span id="local-6989586621679077319"><span id="local-6989586621679077324"><span id="local-6989586621679077326"><span class="hs-identifier">deriveBifoldable</span><span> </span><span class="hs-special">''</span><span class="hs-identifier">PairF</span></span></span></span></span><span>
+</span><span id="line-46"></span><span id="local-6989586621679077357"><span class="hs-identifier">deriveBitraversable</span><span> </span><span class="hs-special">''</span><span class="hs-identifier">PairF</span></span><span>
+</span><span id="line-47"></span><span>
+</span><span id="line-48"></span><span id="local-6989586621679077386"><span id="local-6989586621679077389"><span class="hs-identifier">deriveZipMatchK</span><span> </span><span class="hs-special">''</span><span class="hs-identifier">PairF</span></span></span><span>
+</span><span id="line-49"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679077120"><span id="local-6989586621679077121"><span id="local-6989586621679077519"><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">NFData</span></span><span> </span><span class="annot"><a href="#local-6989586621679077120"><span class="hs-identifier hs-type">scope</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">NFData</span></span><span> </span><span class="annot"><a href="#local-6989586621679077121"><span class="hs-identifier hs-type">term</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">NFData</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077120"><span class="hs-identifier hs-type">scope</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077121"><span class="hs-identifier hs-type">term</span></a></span><span class="hs-special">)</span></span></span></span><span>
+</span><span id="line-50"></span><span>
+</span><span id="line-51"></span><span class="annot"><span class="hs-comment">-- | The heads: the pair of a projection and of @split@.</span></span><span>
+</span><span id="line-52"></span><span class="hs-keyword">instance</span><span> </span><span class="annot"><span class="hs-identifier hs-type">HasHeads</span></span><span> </span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-53"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">headsWith</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-54"></span><span>  </span><span id="local-6989586621679077551"><span class="annot"><span class="annottext">headsWith :: forall b d a. (b -&gt; d) -&gt; (b -&gt; d) -&gt; PairF a b -&gt; PairF a d
+</span><span class="hs-identifier hs-var hs-var hs-var">headsWith</span></span></span><span> </span><span id="local-6989586621679077552"><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679077552"><span class="hs-identifier hs-var">hd</span></a></span></span><span> </span><span id="local-6989586621679077553"><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679077553"><span class="hs-identifier hs-var">other</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-55"></span><span>    </span><span class="annot"><a href="Fragments.Pairs.html#FstF"><span class="hs-identifier hs-type">FstF</span></a></span><span> </span><span id="local-6989586621679077554"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077554"><span class="hs-identifier hs-var">p</span></a></span></span><span>        </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; PairF a d
+forall scope term. term -&gt; PairF scope term
+</span><a href="Fragments.Pairs.html#FstF"><span class="hs-identifier hs-var">FstF</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679077552"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077554"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-56"></span><span>    </span><span class="annot"><a href="Fragments.Pairs.html#SndF"><span class="hs-identifier hs-type">SndF</span></a></span><span> </span><span id="local-6989586621679077555"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077555"><span class="hs-identifier hs-var">p</span></a></span></span><span>        </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; PairF a d
+forall scope term. term -&gt; PairF scope term
+</span><a href="Fragments.Pairs.html#SndF"><span class="hs-identifier hs-var">SndF</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679077552"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077555"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-57"></span><span>    </span><span class="annot"><a href="Fragments.Pairs.html#SplitF"><span class="hs-identifier hs-type">SplitF</span></a></span><span> </span><span id="local-6989586621679077556"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077556"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span id="local-6989586621679077557"><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621679077557"><span class="hs-identifier hs-var">body</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; a -&gt; PairF a d
+forall scope term. term -&gt; scope -&gt; PairF scope term
+</span><a href="Fragments.Pairs.html#SplitF"><span class="hs-identifier hs-var">SplitF</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679077552"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077556"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621679077557"><span class="hs-identifier hs-var">body</span></a></span><span>
+</span><span id="line-58"></span><span>    </span><span id="local-6989586621679077558"><span class="annot"><span class="annottext">PairF a b
+</span><a href="#local-6989586621679077558"><span class="hs-identifier hs-var">node</span></a></span></span><span>          </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">(a -&gt; a) -&gt; (b -&gt; d) -&gt; PairF a b -&gt; PairF a d
+forall a b c d. (a -&gt; b) -&gt; (c -&gt; d) -&gt; PairF a c -&gt; PairF b d
+forall (p :: * -&gt; * -&gt; *) a b c d.
+Bifunctor p =&gt;
+(a -&gt; b) -&gt; (c -&gt; d) -&gt; p a c -&gt; p b d
+</span><span class="hs-identifier hs-var">bimap</span></span><span> </span><span class="annot"><span class="annottext">a -&gt; a
+forall a. a -&gt; a
+</span><span class="hs-identifier hs-var">id</span></span><span> </span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679077553"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">PairF a b
+</span><a href="#local-6989586621679077558"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-59"></span><span>
+</span><span id="line-60"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679077187"><span id="local-6989586621679077188"><span id="local-6989586621679077571"><span id="local-6989586621679077578"><span id="local-6989586621679077585"><span id="local-6989586621679077592"><span id="local-6989586621679077599"><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Sinkable</span></span><span> </span><span class="annot"><a href="#local-6989586621679077187"><span class="hs-identifier hs-type">ctx</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">CoSinkable</span></span><span> </span><span class="annot"><a href="#local-6989586621679077188"><span class="hs-identifier hs-type">binder</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">EvalF</span></span><span> </span><span class="annot"><a href="#local-6989586621679077187"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077188"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span></span></span></span></span></span></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-61"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">evalF</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-62"></span><span>  </span><span id="local-6989586621679077620"><span class="annot"><span class="annottext">evalF :: forall (sig :: * -&gt; * -&gt; *) (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Inj PairF sig
+-&gt; Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; PairF (ScopedAST binder sig i) (AST binder sig i)
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var hs-var hs-var">evalF</span></span></span><span> </span><span id="local-6989586621679077621"><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077621"><span class="hs-identifier hs-var">pos</span></a></span></span><span> </span><span id="local-6989586621679077622"><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679077622"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679077623"><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679077623"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679077624"><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-63"></span><span>    </span><span class="annot"><a href="Fragments.Pairs.html#FstF"><span class="hs-identifier hs-type">FstF</span></a></span><span> </span><span id="local-6989586621679077625"><span class="annot"><span class="annottext">AST binder sig i
+</span><a href="#local-6989586621679077625"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Inj PairF sig -&gt; Value binder sig o -&gt; Value binder sig o
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+Inj PairF sig -&gt; Value binder sig n -&gt; Value binder sig n
+</span><a href="Fragments.Pairs.html#fstValue"><span class="hs-identifier hs-var">fstValue</span></a></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077621"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679077622"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679077623"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST binder sig i
+</span><a href="#local-6989586621679077625"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-64"></span><span>    </span><span class="annot"><a href="Fragments.Pairs.html#SndF"><span class="hs-identifier hs-type">SndF</span></a></span><span> </span><span id="local-6989586621679077626"><span class="annot"><span class="annottext">AST binder sig i
+</span><a href="#local-6989586621679077626"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Inj PairF sig -&gt; Value binder sig o -&gt; Value binder sig o
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+Inj PairF sig -&gt; Value binder sig n -&gt; Value binder sig n
+</span><a href="Fragments.Pairs.html#sndValue"><span class="hs-identifier hs-var">sndValue</span></a></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077621"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679077622"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679077623"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST binder sig i
+</span><a href="#local-6989586621679077626"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-65"></span><span>    </span><span class="annot"><a href="Fragments.Pairs.html#SplitF"><span class="hs-identifier hs-type">SplitF</span></a></span><span> </span><span id="local-6989586621679077627"><span class="annot"><span class="annottext">AST binder sig i
+</span><a href="#local-6989586621679077627"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span id="local-6989586621679077635"><span class="annot"><span class="annottext">binder i l
+</span><a href="#local-6989586621679077635"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span id="local-6989586621679077636"><span class="annot"><span class="annottext">AST binder sig l
+</span><a href="#local-6989586621679077636"><span class="hs-identifier hs-var">body</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-66"></span><span>      </span><span class="annot"><span class="annottext">Value binder sig o
+-&gt; (Whnf binder sig o -&gt; Value binder sig o) -&gt; Value binder sig o
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">eliminate</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679077622"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679077623"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST binder sig i
+</span><a href="#local-6989586621679077627"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((Whnf binder sig o -&gt; Value binder sig o) -&gt; Value binder sig o)
+-&gt; (Whnf binder sig o -&gt; Value binder sig o) -&gt; Value binder sig o
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-67"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">VNode</span></span><span> </span><span id="local-6989586621679077638"><span class="annot"><span class="annottext">sig Void (Value binder sig o)
+</span><a href="#local-6989586621679077638"><span class="hs-identifier hs-var">node</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span><span> </span><span id="local-6989586621679077639"><span class="annot"><span class="annottext">Value binder sig o
+</span><a href="#local-6989586621679077639"><span class="hs-identifier hs-var">a</span></a></span></span><span> </span><span id="local-6989586621679077640"><span class="annot"><span class="annottext">Value binder sig o
+</span><a href="#local-6989586621679077640"><span class="hs-identifier hs-var">b</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Inj PairF sig -&gt; forall s t. sig s t -&gt; Maybe (PairF s t)
+forall (f :: * -&gt; * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Inj f sig -&gt; forall s t. sig s t -&gt; Maybe (f s t)
+</span><span class="hs-identifier hs-var">prj</span></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077621"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="annot"><span class="annottext">sig Void (Value binder sig o)
+</span><a href="#local-6989586621679077638"><span class="hs-identifier hs-var">node</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-68"></span><span>          </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">binder i l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="annot"><span class="annottext">binder i l
+</span><a href="#local-6989586621679077635"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-69"></span><span>            </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) l o
+-&gt; AST binder sig l
+-&gt; Value binder sig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679077622"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679077623"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+-&gt; binder i l
+-&gt; [Value binder sig o]
+-&gt; Substitution (Value binder sig) l o
+forall (binder :: S -&gt; S -&gt; *) (e :: S -&gt; *) (i :: S) (o :: S)
+       (i' :: S).
+CoSinkable binder =&gt;
+Substitution e i o -&gt; binder i i' -&gt; [e o] -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubstPattern</span></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">binder i l
+</span><a href="#local-6989586621679077635"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">Value binder sig o
+</span><a href="#local-6989586621679077639"><span class="hs-identifier hs-var">a</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Value binder sig o
+</span><a href="#local-6989586621679077640"><span class="hs-identifier hs-var">b</span></a></span><span class="hs-special">]</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AST binder sig l
+</span><a href="#local-6989586621679077636"><span class="hs-identifier hs-var">body</span></a></span><span>
+</span><span id="line-70"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">Stuck</span></span><span> </span><span id="local-6989586621679077651"><span class="annot"><span class="annottext">Value binder sig o
+</span><a href="#local-6989586621679077651"><span class="hs-identifier hs-var">p'</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+-&gt; sig (ScopedAST binder sig i) (Value binder sig o)
+-&gt; Value binder sig o
+forall (i :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+Distinct i =&gt;
+Substitution (Value binder sig) i n
+-&gt; sig (ScopedAST binder sig i) (Value binder sig n)
+-&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">vsuspended</span></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj PairF sig -&gt; forall s t. PairF s t -&gt; sig s t
+forall (f :: * -&gt; * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Inj f sig -&gt; forall s t. f s t -&gt; sig s t
+</span><span class="hs-identifier hs-var">inj</span></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077621"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value binder sig o
+-&gt; ScopedAST binder sig i
+-&gt; PairF (ScopedAST binder sig i) (Value binder sig o)
+forall scope term. term -&gt; scope -&gt; PairF scope term
+</span><a href="Fragments.Pairs.html#SplitF"><span class="hs-identifier hs-var">SplitF</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder sig o
+</span><a href="#local-6989586621679077651"><span class="hs-identifier hs-var">p'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">binder i l -&gt; AST binder sig l -&gt; ScopedAST binder sig i
+forall (binder :: S -&gt; S -&gt; *) (n :: S) (l :: S)
+       (sig :: * -&gt; * -&gt; *).
+binder n l -&gt; AST binder sig l -&gt; ScopedAST binder sig n
+</span><span class="hs-identifier hs-var">ScopedAST</span></span><span> </span><span class="annot"><span class="annottext">binder i l
+</span><a href="#local-6989586621679077635"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="annot"><span class="annottext">AST binder sig l
+</span><a href="#local-6989586621679077636"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-71"></span><span>    </span><span id="local-6989586621679077653"><span class="annot"><span class="annottext">PairF (ScopedAST binder sig i) (AST binder sig i)
+</span><a href="#local-6989586621679077653"><span class="hs-identifier hs-var">node</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; sig (ScopedAST binder sig i) (AST binder sig i)
+-&gt; Value binder sig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; sig (ScopedAST binder sig i) (AST binder sig i)
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">evalNode</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679077622"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679077623"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) i o
+</span><a href="#local-6989586621679077624"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj PairF sig -&gt; forall s t. PairF s t -&gt; sig s t
+forall (f :: * -&gt; * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Inj f sig -&gt; forall s t. f s t -&gt; sig s t
+</span><span class="hs-identifier hs-var">inj</span></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077621"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="annot"><span class="annottext">PairF (ScopedAST binder sig i) (AST binder sig i)
+</span><a href="#local-6989586621679077653"><span class="hs-identifier hs-var">node</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-72"></span><span>
+</span><span id="line-73"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">etaMatchWithF</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-74"></span><span>  </span><span id="local-6989586621679077655"><span class="annot"><span class="annottext">etaMatchWithF :: forall (sig :: * -&gt; * -&gt; *) a (n :: S) c b d.
+Inj PairF sig
+-&gt; (a -&gt; EtaScoped ctx binder sig n -&gt; c)
+-&gt; (b -&gt; EtaTerm ctx binder sig n -&gt; d)
+-&gt; PairF a b
+-&gt; Maybe (PairF c d)
+</span><span class="hs-identifier hs-var hs-var hs-var">etaMatchWithF</span></span></span><span> </span><span id="local-6989586621679077656"><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077656"><span class="hs-identifier hs-var">pos</span></a></span></span><span> </span><span class="annot"><span class="annottext">a -&gt; EtaScoped ctx binder sig n -&gt; c
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679077657"><span class="annot"><span class="annottext">b -&gt; EtaTerm ctx binder sig n -&gt; d
+</span><a href="#local-6989586621679077657"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-75"></span><span>    </span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span><span> </span><span id="local-6989586621679077658"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077658"><span class="hs-identifier hs-var">a</span></a></span></span><span> </span><span id="local-6989586621679077659"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077659"><span class="hs-identifier hs-var">b</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">PairF c d -&gt; Maybe (PairF c d)
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">d -&gt; d -&gt; PairF c d
+forall scope term. term -&gt; term -&gt; PairF scope term
+</span><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-var">PairF</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; EtaTerm ctx binder sig n -&gt; d
+</span><a href="#local-6989586621679077657"><span class="hs-identifier hs-var">term</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077658"><span class="hs-identifier hs-var">a</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">((Eval ctx binder sig, Distinct n) =&gt;
+ Scope n -&gt; ctx n -&gt; Value binder sig n -&gt; Value binder sig n)
+-&gt; EtaTerm ctx binder sig n
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+((Eval ctx binder sig, Distinct n) =&gt;
+ Scope n -&gt; ctx n -&gt; Value binder sig n -&gt; Value binder sig n)
+-&gt; EtaTerm ctx binder sig n
+</span><span class="hs-identifier hs-var">EtaTerm</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">\</span><span class="annot"><span class="annottext">Scope n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">ctx n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj PairF sig -&gt; Value binder sig n -&gt; Value binder sig n
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+Inj PairF sig -&gt; Value binder sig n -&gt; Value binder sig n
+</span><a href="Fragments.Pairs.html#fstValue"><span class="hs-identifier hs-var">fstValue</span></a></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077656"><span class="hs-identifier hs-var">pos</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; EtaTerm ctx binder sig n -&gt; d
+</span><a href="#local-6989586621679077657"><span class="hs-identifier hs-var">term</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679077659"><span class="hs-identifier hs-var">b</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">((Eval ctx binder sig, Distinct n) =&gt;
+ Scope n -&gt; ctx n -&gt; Value binder sig n -&gt; Value binder sig n)
+-&gt; EtaTerm ctx binder sig n
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+((Eval ctx binder sig, Distinct n) =&gt;
+ Scope n -&gt; ctx n -&gt; Value binder sig n -&gt; Value binder sig n)
+-&gt; EtaTerm ctx binder sig n
+</span><span class="hs-identifier hs-var">EtaTerm</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">\</span><span class="annot"><span class="annottext">Scope n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">ctx n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj PairF sig -&gt; Value binder sig n -&gt; Value binder sig n
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+Inj PairF sig -&gt; Value binder sig n -&gt; Value binder sig n
+</span><a href="Fragments.Pairs.html#sndValue"><span class="hs-identifier hs-var">sndValue</span></a></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077656"><span class="hs-identifier hs-var">pos</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-76"></span><span>    </span><span class="annot"><span class="annottext">PairF a b
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Maybe (PairF c d)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-77"></span><span>
+</span><span id="line-78"></span><span class="hs-comment">-- | The first component of a pair value of the fragment; stuck on anything</span><span>
+</span><span id="line-79"></span><span class="hs-comment">-- else.</span><span>
+</span><span id="line-80"></span><span id="local-6989586621679077192"><span id="local-6989586621679077193"><span id="local-6989586621679077194"><span class="annot"><a href="Fragments.Pairs.html#fstValue"><span class="hs-identifier hs-type">fstValue</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Inj</span></span><span> </span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077192"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Value</span></span><span> </span><span class="annot"><a href="#local-6989586621679077193"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077192"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077194"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Value</span></span><span> </span><span class="annot"><a href="#local-6989586621679077193"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077192"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077194"><span class="hs-identifier hs-type">n</span></a></span></span></span></span><span>
+</span><span id="line-81"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="Fragments.Pairs.html#fstValue"><span class="hs-pragma hs-type">fstValue</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-82"></span><span id="fstValue"><span class="annot"><span class="annottext">fstValue :: forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+Inj PairF sig -&gt; Value binder sig n -&gt; Value binder sig n
+</span><a href="Fragments.Pairs.html#fstValue"><span class="hs-identifier hs-var hs-var">fstValue</span></a></span></span><span> </span><span id="local-6989586621679077665"><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077665"><span class="hs-identifier hs-var">pos</span></a></span></span><span> </span><span id="local-6989586621679077666"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077666"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">eliminate</span></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077666"><span class="hs-identifier hs-var">p</span></a></span><span> </span><span class="annot"><span class="annottext">((Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n)
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-83"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">VNode</span></span><span> </span><span id="local-6989586621679077667"><span class="annot"><span class="annottext">sig Void (Value binder sig n)
+</span><a href="#local-6989586621679077667"><span class="hs-identifier hs-var">node</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span><span> </span><span id="local-6989586621679077668"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077668"><span class="hs-identifier hs-var">a</span></a></span></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Inj PairF sig -&gt; forall s t. sig s t -&gt; Maybe (PairF s t)
+forall (f :: * -&gt; * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Inj f sig -&gt; forall s t. sig s t -&gt; Maybe (f s t)
+</span><span class="hs-identifier hs-var">prj</span></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077665"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="annot"><span class="annottext">sig Void (Value binder sig n)
+</span><a href="#local-6989586621679077667"><span class="hs-identifier hs-var">node</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077668"><span class="hs-identifier hs-var">a</span></a></span><span>
+</span><span id="line-84"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Stuck</span></span><span> </span><span id="local-6989586621679077669"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077669"><span class="hs-identifier hs-var">p'</span></a></span></span><span>                                      </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">sig Void (Value binder sig n) -&gt; Value binder sig n
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+sig Void (Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">vnode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj PairF sig -&gt; forall s t. PairF s t -&gt; sig s t
+forall (f :: * -&gt; * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Inj f sig -&gt; forall s t. f s t -&gt; sig s t
+</span><span class="hs-identifier hs-var">inj</span></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077665"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value binder sig n -&gt; PairF Void (Value binder sig n)
+forall scope term. term -&gt; PairF scope term
+</span><a href="Fragments.Pairs.html#FstF"><span class="hs-identifier hs-var">FstF</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077669"><span class="hs-identifier hs-var">p'</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-85"></span><span>
+</span><span id="line-86"></span><span class="hs-comment">-- | The second component of a pair value of the fragment; stuck on anything</span><span>
+</span><span id="line-87"></span><span class="hs-comment">-- else.</span><span>
+</span><span id="line-88"></span><span id="local-6989586621679077670"><span id="local-6989586621679077671"><span id="local-6989586621679077672"><span class="annot"><a href="Fragments.Pairs.html#sndValue"><span class="hs-identifier hs-type">sndValue</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Inj</span></span><span> </span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077670"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Value</span></span><span> </span><span class="annot"><a href="#local-6989586621679077671"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077670"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077672"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Value</span></span><span> </span><span class="annot"><a href="#local-6989586621679077671"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077670"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679077672"><span class="hs-identifier hs-type">n</span></a></span></span></span></span><span>
+</span><span id="line-89"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="Fragments.Pairs.html#sndValue"><span class="hs-pragma hs-type">sndValue</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-90"></span><span id="sndValue"><span class="annot"><span class="annottext">sndValue :: forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+Inj PairF sig -&gt; Value binder sig n -&gt; Value binder sig n
+</span><a href="Fragments.Pairs.html#sndValue"><span class="hs-identifier hs-var hs-var">sndValue</span></a></span></span><span> </span><span id="local-6989586621679077673"><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077673"><span class="hs-identifier hs-var">pos</span></a></span></span><span> </span><span id="local-6989586621679077674"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077674"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">eliminate</span></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077674"><span class="hs-identifier hs-var">p</span></a></span><span> </span><span class="annot"><span class="annottext">((Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n)
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-91"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">VNode</span></span><span> </span><span id="local-6989586621679077675"><span class="annot"><span class="annottext">sig Void (Value binder sig n)
+</span><a href="#local-6989586621679077675"><span class="hs-identifier hs-var">node</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Fragments.Pairs.html#PairF"><span class="hs-identifier hs-type">PairF</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679077676"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077676"><span class="hs-identifier hs-var">b</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Inj PairF sig -&gt; forall s t. sig s t -&gt; Maybe (PairF s t)
+forall (f :: * -&gt; * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Inj f sig -&gt; forall s t. sig s t -&gt; Maybe (f s t)
+</span><span class="hs-identifier hs-var">prj</span></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077673"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="annot"><span class="annottext">sig Void (Value binder sig n)
+</span><a href="#local-6989586621679077675"><span class="hs-identifier hs-var">node</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077676"><span class="hs-identifier hs-var">b</span></a></span><span>
+</span><span id="line-92"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Stuck</span></span><span> </span><span id="local-6989586621679077677"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077677"><span class="hs-identifier hs-var">p'</span></a></span></span><span>                                      </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">sig Void (Value binder sig n) -&gt; Value binder sig n
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+sig Void (Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">vnode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Inj PairF sig -&gt; forall s t. PairF s t -&gt; sig s t
+forall (f :: * -&gt; * -&gt; *) (sig :: * -&gt; * -&gt; *).
+Inj f sig -&gt; forall s t. f s t -&gt; sig s t
+</span><span class="hs-identifier hs-var">inj</span></span><span> </span><span class="annot"><span class="annottext">Inj PairF sig
+</span><a href="#local-6989586621679077673"><span class="hs-identifier hs-var">pos</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value binder sig n -&gt; PairF Void (Value binder sig n)
+forall scope term. term -&gt; PairF scope term
+</span><a href="Fragments.Pairs.html#SndF"><span class="hs-identifier hs-var">SndF</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679077677"><span class="hs-identifier hs-var">p'</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-93"></span></pre></body></html>

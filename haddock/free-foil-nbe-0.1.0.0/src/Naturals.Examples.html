@@ -1,0 +1,396 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds         #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE OverloadedStrings #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE RankNTypes        #-}</span><span>
+</span><span id="line-4"></span><span class="hs-comment">-- | Example naturals terms, each with its normal form. The closed examples</span><span>
+</span><span id="line-5"></span><span class="hs-comment">-- are string literals parsed by &quot;Naturals.Parser&quot;; arithmetic is primitive</span><span>
+</span><span id="line-6"></span><span class="hs-comment">-- recursion, with the inner recursions written out. The open examples name</span><span>
+</span><span id="line-7"></span><span class="hs-comment">-- their free variables and are parsed in a scope by 'withOpenExample'.</span><span>
+</span><span id="line-8"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Naturals.Examples.html"><span class="hs-identifier">Naturals.Examples</span></a></span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><span class="hs-comment">-- * Closed examples</span></span><span>
+</span><span id="line-10"></span><span>    </span><span class="annot"><a href="Naturals.Examples.html#two"><span class="hs-identifier">two</span></a></span><span>
+</span><span id="line-11"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#plusTwoThree"><span class="hs-identifier">plusTwoThree</span></a></span><span>
+</span><span id="line-12"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#multTwoThree"><span class="hs-identifier">multTwoThree</span></a></span><span>
+</span><span id="line-13"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#predThree"><span class="hs-identifier">predThree</span></a></span><span>
+</span><span id="line-14"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#factThree"><span class="hs-identifier">factThree</span></a></span><span>
+</span><span id="line-15"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#zeroBranch"><span class="hs-identifier">zeroBranch</span></a></span><span>
+</span><span id="line-16"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#examples"><span class="hs-identifier">examples</span></a></span><span>
+</span><span id="line-17"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#plusTerm"><span class="hs-identifier">plusTerm</span></a></span><span>
+</span><span id="line-18"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#multTerm"><span class="hs-identifier">multTerm</span></a></span><span>
+</span><span id="line-19"></span><span>    </span><span class="annot"><span class="hs-comment">-- * Open examples</span></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier">OpenExample</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#natrecStuck"><span class="hs-identifier">natrecStuck</span></a></span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#unfoldsOnce"><span class="hs-identifier">unfoldsOnce</span></a></span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#predOfNeutral"><span class="hs-identifier">predOfNeutral</span></a></span><span>
+</span><span id="line-24"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#redexUnderSucBranch"><span class="hs-identifier">redexUnderSucBranch</span></a></span><span>
+</span><span id="line-25"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#redexInZeroBranch"><span class="hs-identifier">redexInZeroBranch</span></a></span><span>
+</span><span id="line-26"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#openExamples"><span class="hs-identifier">openExamples</span></a></span><span>
+</span><span id="line-27"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#withOpenExample"><span class="hs-identifier">withOpenExample</span></a></span><span>
+</span><span id="line-28"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-29"></span><span>
+</span><span id="line-30"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.Map.Strict</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Map</span></span><span>
+</span><span id="line-31"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">fromString</span></span><span class="hs-special">)</span><span>
+</span><span id="line-32"></span><span>
+</span><span id="line-33"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-34"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Naturals.html"><span class="hs-identifier">Naturals</span></a></span><span>
+</span><span id="line-35"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Naturals.Parser.html"><span class="hs-identifier">Naturals.Parser</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Naturals.Parser.html#parseOpen"><span class="hs-identifier">parseOpen</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">withFreeVars</span></span><span class="hs-special">)</span><span>
+</span><span id="line-36"></span><span>
+</span><span id="line-37"></span><span class="annot"><span class="hs-comment">-- | The numeral two; normal already.</span></span><span>
+</span><span id="line-38"></span><span class="annot"><a href="Naturals.Examples.html#two"><span class="hs-identifier hs-type">two</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-39"></span><span id="two"><span class="annot"><span class="annottext">two :: Naturals 'VoidS
+</span><a href="Naturals.Examples.html#two"><span class="hs-identifier hs-var hs-var">two</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><span class="hs-string">&quot;suc (suc zero)&quot;</span></span><span>
+</span><span id="line-40"></span><span>
+</span><span id="line-41"></span><span class="hs-comment">-- | @2 + 3@: recursion on the first summand, the step applies @suc@ to the</span><span>
+</span><span id="line-42"></span><span class="hs-comment">-- recursive result; normalises to five.</span><span>
+</span><span id="line-43"></span><span class="annot"><a href="Naturals.Examples.html#plusTwoThree"><span class="hs-identifier hs-type">plusTwoThree</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-44"></span><span id="plusTwoThree"><span class="annot"><span class="annottext">plusTwoThree :: Naturals 'VoidS
+</span><a href="Naturals.Examples.html#plusTwoThree"><span class="hs-identifier hs-var hs-var">plusTwoThree</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-45"></span><span>  </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><span class="hs-string">&quot;natrec (suc (suc zero)) { zero -&gt; suc (suc (suc zero)) ; suc k, r -&gt; suc r }&quot;</span></span><span>
+</span><span id="line-46"></span><span>
+</span><span id="line-47"></span><span class="hs-comment">-- | @2 * 3@: an inner recursion adds three to the recursive result of the</span><span>
+</span><span id="line-48"></span><span class="hs-comment">-- outer one; normalises to six.</span><span>
+</span><span id="line-49"></span><span class="annot"><a href="Naturals.Examples.html#multTwoThree"><span class="hs-identifier hs-type">multTwoThree</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-50"></span><span id="multTwoThree"><span class="annot"><span class="annottext">multTwoThree :: Naturals 'VoidS
+</span><a href="Naturals.Examples.html#multTwoThree"><span class="hs-identifier hs-var hs-var">multTwoThree</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-51"></span><span>  </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><span class="hs-string">&quot;natrec (suc (suc zero)) { zero -&gt; zero ; \
+  \  suc k, r -&gt; natrec (suc (suc (suc zero))) { zero -&gt; r ; suc k', r' -&gt; suc r' } }&quot;</span></span><span>
+</span><span id="line-53"></span><span>
+</span><span id="line-54"></span><span class="hs-comment">-- | The predecessor: the step returns @k@ and ignores the recursive result;</span><span>
+</span><span id="line-55"></span><span class="hs-comment">-- normalises to two.</span><span>
+</span><span id="line-56"></span><span class="annot"><a href="Naturals.Examples.html#predThree"><span class="hs-identifier hs-type">predThree</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-57"></span><span id="predThree"><span class="annot"><span class="annottext">predThree :: Naturals 'VoidS
+</span><a href="Naturals.Examples.html#predThree"><span class="hs-identifier hs-var hs-var">predThree</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><span class="hs-string">&quot;natrec (suc (suc (suc zero))) { zero -&gt; zero ; suc k, r -&gt; k }&quot;</span></span><span>
+</span><span id="line-58"></span><span>
+</span><span id="line-59"></span><span class="hs-comment">-- | @3!@: the step multiplies @suc k@ by the recursive result, with</span><span>
+</span><span id="line-60"></span><span class="hs-comment">-- multiplication and addition written out; normalises to six.</span><span>
+</span><span id="line-61"></span><span class="annot"><a href="Naturals.Examples.html#factThree"><span class="hs-identifier hs-type">factThree</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-62"></span><span id="factThree"><span class="annot"><span class="annottext">factThree :: Naturals 'VoidS
+</span><a href="Naturals.Examples.html#factThree"><span class="hs-identifier hs-var hs-var">factThree</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-63"></span><span>  </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><span class="hs-string">&quot;natrec (suc (suc (suc zero))) { zero -&gt; suc zero ; \
+  \  suc k, r -&gt; natrec (suc k) { zero -&gt; zero ; \
+  \    suc k', r' -&gt; natrec r { zero -&gt; r' ; suc k'', r'' -&gt; suc r'' } } }&quot;</span></span><span>
+</span><span id="line-66"></span><span>
+</span><span id="line-67"></span><span class="annot"><span class="hs-comment">-- | A recursion on @zero@ takes the zero branch; normalises to one.</span></span><span>
+</span><span id="line-68"></span><span class="annot"><a href="Naturals.Examples.html#zeroBranch"><span class="hs-identifier hs-type">zeroBranch</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-69"></span><span id="zeroBranch"><span class="annot"><span class="annottext">zeroBranch :: Naturals 'VoidS
+</span><a href="Naturals.Examples.html#zeroBranch"><span class="hs-identifier hs-var hs-var">zeroBranch</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><span class="hs-string">&quot;natrec zero { zero -&gt; suc zero ; suc k, r -&gt; r }&quot;</span></span><span>
+</span><span id="line-70"></span><span>
+</span><span id="line-71"></span><span class="annot"><span class="hs-comment">-- | The closed examples with their names and normal forms.</span></span><span>
+</span><span id="line-72"></span><span class="annot"><a href="Naturals.Examples.html#examples"><span class="hs-identifier hs-type">examples</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-73"></span><span id="examples"><span class="annot"><span class="annottext">examples :: [([Char], Naturals 'VoidS, Naturals 'VoidS)]
+</span><a href="Naturals.Examples.html#examples"><span class="hs-identifier hs-var hs-var">examples</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-74"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;two&quot;</span></span><span class="hs-special">,</span><span>          </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><a href="Naturals.Examples.html#two"><span class="hs-identifier hs-var">two</span></a></span><span class="hs-special">,</span><span>          </span><span class="annot"><span class="annottext">Int -&gt; Naturals 'VoidS
+forall (n :: S). Int -&gt; Naturals n
+</span><a href="Naturals.html#numeral"><span class="hs-identifier hs-var">numeral</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">2</span></span><span class="hs-special">)</span><span>
+</span><span id="line-75"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;plusTwoThree&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><a href="Naturals.Examples.html#plusTwoThree"><span class="hs-identifier hs-var">plusTwoThree</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Int -&gt; Naturals 'VoidS
+forall (n :: S). Int -&gt; Naturals n
+</span><a href="Naturals.html#numeral"><span class="hs-identifier hs-var">numeral</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">5</span></span><span class="hs-special">)</span><span>
+</span><span id="line-76"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;multTwoThree&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><a href="Naturals.Examples.html#multTwoThree"><span class="hs-identifier hs-var">multTwoThree</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Int -&gt; Naturals 'VoidS
+forall (n :: S). Int -&gt; Naturals n
+</span><a href="Naturals.html#numeral"><span class="hs-identifier hs-var">numeral</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">6</span></span><span class="hs-special">)</span><span>
+</span><span id="line-77"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;predThree&quot;</span></span><span class="hs-special">,</span><span>    </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><a href="Naturals.Examples.html#predThree"><span class="hs-identifier hs-var">predThree</span></a></span><span class="hs-special">,</span><span>    </span><span class="annot"><span class="annottext">Int -&gt; Naturals 'VoidS
+forall (n :: S). Int -&gt; Naturals n
+</span><a href="Naturals.html#numeral"><span class="hs-identifier hs-var">numeral</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">2</span></span><span class="hs-special">)</span><span>
+</span><span id="line-78"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;factThree&quot;</span></span><span class="hs-special">,</span><span>    </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><a href="Naturals.Examples.html#factThree"><span class="hs-identifier hs-var">factThree</span></a></span><span class="hs-special">,</span><span>    </span><span class="annot"><span class="annottext">Int -&gt; Naturals 'VoidS
+forall (n :: S). Int -&gt; Naturals n
+</span><a href="Naturals.html#numeral"><span class="hs-identifier hs-var">numeral</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">6</span></span><span class="hs-special">)</span><span>
+</span><span id="line-79"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;zeroBranch&quot;</span></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">Naturals 'VoidS
+</span><a href="Naturals.Examples.html#zeroBranch"><span class="hs-identifier hs-var">zeroBranch</span></a></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">Int -&gt; Naturals 'VoidS
+forall (n :: S). Int -&gt; Naturals n
+</span><a href="Naturals.html#numeral"><span class="hs-identifier hs-var">numeral</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">1</span></span><span class="hs-special">)</span><span>
+</span><span id="line-80"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-81"></span><span>
+</span><span id="line-82"></span><span class="annot"><span class="hs-comment">-- | The numeral @k@ as source text.</span></span><span>
+</span><span id="line-83"></span><span class="annot"><a href="Naturals.Examples.html#numeralSource"><span class="hs-identifier hs-type">numeralSource</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span>
+</span><span id="line-84"></span><span id="numeralSource"><span class="annot"><span class="annottext">numeralSource :: Int -&gt; [Char]
+</span><a href="Naturals.Examples.html#numeralSource"><span class="hs-identifier hs-var hs-var">numeralSource</span></a></span></span><span> </span><span id="local-6989586621679081280"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081280"><span class="hs-identifier hs-var">k</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">[[Char]] -&gt; [Char]
+forall (t :: * -&gt; *) a. Foldable t =&gt; t [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">concat</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int -&gt; [Char] -&gt; [[Char]]
+forall a. Int -&gt; a -&gt; [a]
+</span><span class="hs-identifier hs-var">replicate</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081280"><span class="hs-identifier hs-var">k</span></a></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;suc (&quot;</span></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;zero&quot;</span></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">Int -&gt; Char -&gt; [Char]
+forall a. Int -&gt; a -&gt; [a]
+</span><span class="hs-identifier hs-var">replicate</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081280"><span class="hs-identifier hs-var">k</span></a></span><span> </span><span class="annot"><span class="annottext">Char
+</span><span class="hs-char">')'</span></span><span>
+</span><span id="line-85"></span><span>
+</span><span id="line-86"></span><span class="annot"><span class="hs-comment">-- | @m + n@ by recursion on @m@.</span></span><span>
+</span><span id="line-87"></span><span class="annot"><a href="Naturals.Examples.html#plusTerm"><span class="hs-identifier hs-type">plusTerm</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-88"></span><span id="plusTerm"><span class="annot"><span class="annottext">plusTerm :: Int -&gt; Int -&gt; Naturals 'VoidS
+</span><a href="Naturals.Examples.html#plusTerm"><span class="hs-identifier hs-var hs-var">plusTerm</span></a></span></span><span> </span><span id="local-6989586621679081283"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081283"><span class="hs-identifier hs-var">m</span></a></span></span><span> </span><span id="local-6989586621679081284"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081284"><span class="hs-identifier hs-var">n</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-89"></span><span>  </span><span class="annot"><span class="annottext">[Char] -&gt; Naturals 'VoidS
+forall a. IsString a =&gt; [Char] -&gt; a
+</span><span class="hs-identifier hs-var">fromString</span></span><span> </span><span class="annot"><span class="annottext">([Char] -&gt; Naturals 'VoidS) -&gt; [Char] -&gt; Naturals 'VoidS
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span>
+</span><span id="line-90"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec &quot;</span></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">Int -&gt; [Char]
+</span><a href="Naturals.Examples.html#numeralSource"><span class="hs-identifier hs-var">numeralSource</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081283"><span class="hs-identifier hs-var">m</span></a></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot; { zero -&gt; &quot;</span></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">Int -&gt; [Char]
+</span><a href="Naturals.Examples.html#numeralSource"><span class="hs-identifier hs-var">numeralSource</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081284"><span class="hs-identifier hs-var">n</span></a></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot; ; suc k, r -&gt; suc r }&quot;</span></span><span>
+</span><span id="line-91"></span><span>
+</span><span id="line-92"></span><span class="annot"><span class="hs-comment">-- | @m * n@ by recursion on @m@, adding @n@ to the recursive result.</span></span><span>
+</span><span id="line-93"></span><span class="annot"><a href="Naturals.Examples.html#multTerm"><span class="hs-identifier hs-type">multTerm</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-94"></span><span id="multTerm"><span class="annot"><span class="annottext">multTerm :: Int -&gt; Int -&gt; Naturals 'VoidS
+</span><a href="Naturals.Examples.html#multTerm"><span class="hs-identifier hs-var hs-var">multTerm</span></a></span></span><span> </span><span id="local-6989586621679081285"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081285"><span class="hs-identifier hs-var">m</span></a></span></span><span> </span><span id="local-6989586621679081286"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081286"><span class="hs-identifier hs-var">n</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-95"></span><span>  </span><span class="annot"><span class="annottext">[Char] -&gt; Naturals 'VoidS
+forall a. IsString a =&gt; [Char] -&gt; a
+</span><span class="hs-identifier hs-var">fromString</span></span><span> </span><span class="annot"><span class="annottext">([Char] -&gt; Naturals 'VoidS) -&gt; [Char] -&gt; Naturals 'VoidS
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span>
+</span><span id="line-96"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec &quot;</span></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">Int -&gt; [Char]
+</span><a href="Naturals.Examples.html#numeralSource"><span class="hs-identifier hs-var">numeralSource</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081285"><span class="hs-identifier hs-var">m</span></a></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot; { zero -&gt; zero ; suc k, r -&gt; natrec &quot;</span></span><span>
+</span><span id="line-97"></span><span>      </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">Int -&gt; [Char]
+</span><a href="Naturals.Examples.html#numeralSource"><span class="hs-identifier hs-var">numeralSource</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679081286"><span class="hs-identifier hs-var">n</span></a></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot; { zero -&gt; r ; suc k', r' -&gt; suc r' } }&quot;</span></span><span>
+</span><span id="line-98"></span><span>
+</span><span id="line-99"></span><span class="hs-comment">-- | An example with free variables: their names, outermost first, then the</span><span>
+</span><span id="line-100"></span><span class="hs-comment">-- term and its normal form, as strings.</span><span>
+</span><span id="line-101"></span><span class="hs-keyword">data</span><span> </span><span id="OpenExample"><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-var">OpenExample</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="OpenExample"><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-var">OpenExample</span></a></span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">]</span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span>
+</span><span id="line-102"></span><span>
+</span><span id="line-103"></span><span class="annot"><span class="hs-comment">-- | A recursion on a variable is stuck and is its own normal form.</span></span><span>
+</span><span id="line-104"></span><span class="annot"><a href="Naturals.Examples.html#natrecStuck"><span class="hs-identifier hs-type">natrecStuck</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-type">OpenExample</span></a></span><span>
+</span><span id="line-105"></span><span id="natrecStuck"><span class="annot"><span class="annottext">natrecStuck :: OpenExample
+</span><a href="Naturals.Examples.html#natrecStuck"><span class="hs-identifier hs-var hs-var">natrecStuck</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-106"></span><span>  </span><span class="annot"><span class="annottext">[[Char]] -&gt; [Char] -&gt; [Char] -&gt; OpenExample
+</span><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-var">OpenExample</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;a&quot;</span></span><span class="hs-special">]</span><span>
+</span><span id="line-107"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec a { zero -&gt; zero ; suc k, r -&gt; suc r }&quot;</span></span><span>
+</span><span id="line-108"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec a { zero -&gt; zero ; suc k, r -&gt; suc r }&quot;</span></span><span>
+</span><span id="line-109"></span><span>
+</span><span id="line-110"></span><span class="annot"><span class="hs-comment">-- | A recursion on @suc a@ unfolds once and is then stuck on @a@.</span></span><span>
+</span><span id="line-111"></span><span class="annot"><a href="Naturals.Examples.html#unfoldsOnce"><span class="hs-identifier hs-type">unfoldsOnce</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-type">OpenExample</span></a></span><span>
+</span><span id="line-112"></span><span id="unfoldsOnce"><span class="annot"><span class="annottext">unfoldsOnce :: OpenExample
+</span><a href="Naturals.Examples.html#unfoldsOnce"><span class="hs-identifier hs-var hs-var">unfoldsOnce</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-113"></span><span>  </span><span class="annot"><span class="annottext">[[Char]] -&gt; [Char] -&gt; [Char] -&gt; OpenExample
+</span><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-var">OpenExample</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;a&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;b&quot;</span></span><span class="hs-special">]</span><span>
+</span><span id="line-114"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec (suc a) { zero -&gt; b ; suc k, r -&gt; suc r }&quot;</span></span><span>
+</span><span id="line-115"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;suc (natrec a { zero -&gt; b ; suc k, r -&gt; suc r })&quot;</span></span><span>
+</span><span id="line-116"></span><span>
+</span><span id="line-117"></span><span class="hs-comment">-- | The predecessor of @suc (suc a)@ is @suc a@: the step uses @k@ and the</span><span>
+</span><span id="line-118"></span><span class="hs-comment">-- stuck recursive result is never forced.</span><span>
+</span><span id="line-119"></span><span class="annot"><a href="Naturals.Examples.html#predOfNeutral"><span class="hs-identifier hs-type">predOfNeutral</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-type">OpenExample</span></a></span><span>
+</span><span id="line-120"></span><span id="predOfNeutral"><span class="annot"><span class="annottext">predOfNeutral :: OpenExample
+</span><a href="Naturals.Examples.html#predOfNeutral"><span class="hs-identifier hs-var hs-var">predOfNeutral</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-121"></span><span>  </span><span class="annot"><span class="annottext">[[Char]] -&gt; [Char] -&gt; [Char] -&gt; OpenExample
+</span><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-var">OpenExample</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;a&quot;</span></span><span class="hs-special">]</span><span>
+</span><span id="line-122"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec (suc (suc a)) { zero -&gt; zero ; suc k, r -&gt; k }&quot;</span></span><span>
+</span><span id="line-123"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;suc a&quot;</span></span><span>
+</span><span id="line-124"></span><span>
+</span><span id="line-125"></span><span class="hs-comment">-- | A redex under the two names of a stuck recursion: @nf@ reduces it, while</span><span>
+</span><span id="line-126"></span><span class="hs-comment">-- @whnf@ stops at the binder and leaves it in place.</span><span>
+</span><span id="line-127"></span><span class="annot"><a href="Naturals.Examples.html#redexUnderSucBranch"><span class="hs-identifier hs-type">redexUnderSucBranch</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-type">OpenExample</span></a></span><span>
+</span><span id="line-128"></span><span id="redexUnderSucBranch"><span class="annot"><span class="annottext">redexUnderSucBranch :: OpenExample
+</span><a href="Naturals.Examples.html#redexUnderSucBranch"><span class="hs-identifier hs-var hs-var">redexUnderSucBranch</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-129"></span><span>  </span><span class="annot"><span class="annottext">[[Char]] -&gt; [Char] -&gt; [Char] -&gt; OpenExample
+</span><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-var">OpenExample</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;a&quot;</span></span><span class="hs-special">]</span><span>
+</span><span id="line-130"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec a { zero -&gt; zero ; suc k, r -&gt; natrec zero { zero -&gt; r ; suc k', r' -&gt; k' } }&quot;</span></span><span>
+</span><span id="line-131"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec a { zero -&gt; zero ; suc k, r -&gt; r }&quot;</span></span><span>
+</span><span id="line-132"></span><span>
+</span><span id="line-133"></span><span class="hs-comment">-- | A redex in the zero branch of a stuck recursion. The zero branch is a</span><span>
+</span><span id="line-134"></span><span class="hs-comment">-- term position, so even @whnf@ reduces it.</span><span>
+</span><span id="line-135"></span><span class="annot"><a href="Naturals.Examples.html#redexInZeroBranch"><span class="hs-identifier hs-type">redexInZeroBranch</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-type">OpenExample</span></a></span><span>
+</span><span id="line-136"></span><span id="redexInZeroBranch"><span class="annot"><span class="annottext">redexInZeroBranch :: OpenExample
+</span><a href="Naturals.Examples.html#redexInZeroBranch"><span class="hs-identifier hs-var hs-var">redexInZeroBranch</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-137"></span><span>  </span><span class="annot"><span class="annottext">[[Char]] -&gt; [Char] -&gt; [Char] -&gt; OpenExample
+</span><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-var">OpenExample</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;a&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;b&quot;</span></span><span class="hs-special">]</span><span>
+</span><span id="line-138"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec a { zero -&gt; natrec (suc zero) { zero -&gt; zero ; suc k, r -&gt; b } ; suc k, r -&gt; r }&quot;</span></span><span>
+</span><span id="line-139"></span><span>    </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrec a { zero -&gt; b ; suc k, r -&gt; r }&quot;</span></span><span>
+</span><span id="line-140"></span><span>
+</span><span id="line-141"></span><span class="annot"><span class="hs-comment">-- | The open examples with their names.</span></span><span>
+</span><span id="line-142"></span><span class="annot"><a href="Naturals.Examples.html#openExamples"><span class="hs-identifier hs-type">openExamples</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-type">OpenExample</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-143"></span><span id="openExamples"><span class="annot"><span class="annottext">openExamples :: [([Char], OpenExample)]
+</span><a href="Naturals.Examples.html#openExamples"><span class="hs-identifier hs-var hs-var">openExamples</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-144"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;natrecStuck&quot;</span></span><span class="hs-special">,</span><span>         </span><span class="annot"><span class="annottext">OpenExample
+</span><a href="Naturals.Examples.html#natrecStuck"><span class="hs-identifier hs-var">natrecStuck</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-145"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;unfoldsOnce&quot;</span></span><span class="hs-special">,</span><span>         </span><span class="annot"><span class="annottext">OpenExample
+</span><a href="Naturals.Examples.html#unfoldsOnce"><span class="hs-identifier hs-var">unfoldsOnce</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-146"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;predOfNeutral&quot;</span></span><span class="hs-special">,</span><span>       </span><span class="annot"><span class="annottext">OpenExample
+</span><a href="Naturals.Examples.html#predOfNeutral"><span class="hs-identifier hs-var">predOfNeutral</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-147"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;redexUnderSucBranch&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">OpenExample
+</span><a href="Naturals.Examples.html#redexUnderSucBranch"><span class="hs-identifier hs-var">redexUnderSucBranch</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-148"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;redexInZeroBranch&quot;</span></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">OpenExample
+</span><a href="Naturals.Examples.html#redexInZeroBranch"><span class="hs-identifier hs-var">redexInZeroBranch</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-149"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-150"></span><span>
+</span><span id="line-151"></span><span class="hs-comment">-- | Parse an open example in a scope that holds its free variables, and</span><span>
+</span><span id="line-152"></span><span class="hs-comment">-- continue with the scope, the term and its normal form.</span><span>
+</span><span id="line-153"></span><span id="local-6989586621679081216"><span class="annot"><a href="Naturals.Examples.html#withOpenExample"><span class="hs-identifier hs-type">withOpenExample</span></a></span><span>
+</span><span id="line-154"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-type">OpenExample</span></a></span><span>
+</span><span id="line-155"></span><span>  </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="hs-keyword">forall</span><span> </span><span id="local-6989586621679081213"><span class="annot"><a href="#local-6989586621679081213"><span class="hs-identifier hs-type">n</span></a></span></span><span class="hs-operator">.</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679081213"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679081213"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081213"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Naturals.html#Naturals"><span class="hs-identifier hs-type">Naturals</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081213"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679081216"><span class="hs-identifier hs-type">r</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-156"></span><span>  </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679081216"><span class="hs-identifier hs-type">r</span></a></span></span><span>
+</span><span id="line-157"></span><span id="withOpenExample"><span class="annot"><span class="annottext">withOpenExample :: forall r.
+OpenExample
+-&gt; (forall (n :: S).
+    Distinct n =&gt;
+    Scope n -&gt; Naturals n -&gt; Naturals n -&gt; r)
+-&gt; r
+</span><a href="Naturals.Examples.html#withOpenExample"><span class="hs-identifier hs-var hs-var">withOpenExample</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Naturals.Examples.html#OpenExample"><span class="hs-identifier hs-type">OpenExample</span></a></span><span> </span><span id="local-6989586621679081290"><span class="annot"><span class="annottext">[[Char]]
+</span><a href="#local-6989586621679081290"><span class="hs-identifier hs-var">vars</span></a></span></span><span> </span><span id="local-6989586621679081291"><span class="annot"><span class="annottext">[Char]
+</span><a href="#local-6989586621679081291"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span id="local-6989586621679081292"><span class="annot"><span class="annottext">[Char]
+</span><a href="#local-6989586621679081292"><span class="hs-identifier hs-var">normal</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679081293"><span class="annot"><span class="annottext">forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Naturals n -&gt; Naturals n -&gt; r
+</span><a href="#local-6989586621679081293"><span class="hs-identifier hs-var">k</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-158"></span><span>  </span><span class="annot"><span class="annottext">Scope 'VoidS
+-&gt; Map [Char] (Name 'VoidS)
+-&gt; [[Char]]
+-&gt; (forall (l :: S).
+    Distinct l =&gt;
+    Scope l -&gt; Map [Char] (Name l) -&gt; r)
+-&gt; r
+forall (n :: S) r.
+Distinct n =&gt;
+Scope n
+-&gt; Map [Char] (Name n)
+-&gt; [[Char]]
+-&gt; (forall (l :: S).
+    Distinct l =&gt;
+    Scope l -&gt; Map [Char] (Name l) -&gt; r)
+-&gt; r
+</span><span class="hs-identifier hs-var">withFreeVars</span></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+</span><span class="hs-identifier hs-var">emptyScope</span></span><span> </span><span class="annot"><span class="annottext">Map [Char] (Name 'VoidS)
+forall k a. Map k a
+</span><span class="hs-identifier hs-var">Map.empty</span></span><span> </span><span class="annot"><span class="annottext">[[Char]]
+</span><a href="#local-6989586621679081290"><span class="hs-identifier hs-var">vars</span></a></span><span> </span><span class="annot"><span class="annottext">((forall (l :: S).
+  Distinct l =&gt;
+  Scope l -&gt; Map [Char] (Name l) -&gt; r)
+ -&gt; r)
+-&gt; (forall (l :: S).
+    Distinct l =&gt;
+    Scope l -&gt; Map [Char] (Name l) -&gt; r)
+-&gt; r
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621679081300"><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621679081300"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679081301"><span class="annot"><span class="annottext">Map [Char] (Name l)
+</span><a href="#local-6989586621679081301"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-159"></span><span>    </span><span class="annot"><span class="annottext">Scope l -&gt; Naturals l -&gt; Naturals l -&gt; r
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Naturals n -&gt; Naturals n -&gt; r
+</span><a href="#local-6989586621679081293"><span class="hs-identifier hs-var">k</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621679081300"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l -&gt; Map [Char] (Name l) -&gt; [Char] -&gt; Naturals l
+forall {n :: S}.
+Distinct n =&gt;
+Scope n -&gt; Map [Char] (Name n) -&gt; [Char] -&gt; Naturals n
+</span><a href="#local-6989586621679081302"><span class="hs-identifier hs-var">parse</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621679081300"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Map [Char] (Name l)
+</span><a href="#local-6989586621679081301"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><a href="#local-6989586621679081291"><span class="hs-identifier hs-var">term</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l -&gt; Map [Char] (Name l) -&gt; [Char] -&gt; Naturals l
+forall {n :: S}.
+Distinct n =&gt;
+Scope n -&gt; Map [Char] (Name n) -&gt; [Char] -&gt; Naturals n
+</span><a href="#local-6989586621679081302"><span class="hs-identifier hs-var">parse</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621679081300"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Map [Char] (Name l)
+</span><a href="#local-6989586621679081301"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><a href="#local-6989586621679081292"><span class="hs-identifier hs-var">normal</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-160"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-161"></span><span>    </span><span id="local-6989586621679081302"><span class="annot"><span class="annottext">parse :: Scope n -&gt; Map [Char] (Name n) -&gt; [Char] -&gt; Naturals n
+</span><a href="#local-6989586621679081302"><span class="hs-identifier hs-var hs-var">parse</span></a></span></span><span> </span><span id="local-6989586621679081307"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679081307"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679081308"><span class="annot"><span class="annottext">Map [Char] (Name n)
+</span><a href="#local-6989586621679081308"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-162"></span><span>      </span><span class="annot"><span class="annottext">([Char] -&gt; Naturals n)
+-&gt; (Naturals n -&gt; Naturals n)
+-&gt; Either [Char] (Naturals n)
+-&gt; Naturals n
+forall a c b. (a -&gt; c) -&gt; (b -&gt; c) -&gt; Either a b -&gt; c
+</span><span class="hs-identifier hs-var">either</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char] -&gt; Naturals n
+forall a. HasCallStack =&gt; [Char] -&gt; a
+</span><span class="hs-identifier hs-var">error</span></span><span> </span><span class="annot"><span class="annottext">([Char] -&gt; Naturals n)
+-&gt; ([Char] -&gt; [Char]) -&gt; [Char] -&gt; Naturals n
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;Naturals.Examples: &quot;</span></span><span> </span><span class="annot"><span class="annottext">[Char] -&gt; [Char] -&gt; [Char]
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Naturals n -&gt; Naturals n
+forall a. a -&gt; a
+</span><span class="hs-identifier hs-var">id</span></span><span> </span><span class="annot"><span class="annottext">(Either [Char] (Naturals n) -&gt; Naturals n)
+-&gt; ([Char] -&gt; Either [Char] (Naturals n)) -&gt; [Char] -&gt; Naturals n
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+-&gt; Map [Char] (Name n) -&gt; [Char] -&gt; Either [Char] (Naturals n)
+forall (n :: S).
+Distinct n =&gt;
+Scope n
+-&gt; Map [Char] (Name n) -&gt; [Char] -&gt; Either [Char] (Naturals n)
+</span><a href="Naturals.Parser.html#parseOpen"><span class="hs-identifier hs-var">parseOpen</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679081307"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Map [Char] (Name n)
+</span><a href="#local-6989586621679081308"><span class="hs-identifier hs-var">env</span></a></span><span>
+</span><span id="line-163"></span></pre></body></html>

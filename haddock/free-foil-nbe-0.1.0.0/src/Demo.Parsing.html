@@ -1,0 +1,180 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE RankNTypes #-}</span><span>
+</span><span id="line-2"></span><span class="hs-comment">-- | Parsing shared by the demonstration languages: a BNFC parser followed by</span><span>
+</span><span id="line-3"></span><span class="hs-comment">-- free-foil's generated scope resolution, in a scope whose free variables</span><span>
+</span><span id="line-4"></span><span class="hs-comment">-- have names.</span><span>
+</span><span id="line-5"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Demo.Parsing.html"><span class="hs-identifier">Demo.Parsing</span></a></span><span>
+</span><span id="line-6"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Demo.Parsing.html#resolveWith"><span class="hs-identifier">resolveWith</span></a></span><span>
+</span><span id="line-7"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Demo.Parsing.html#parseWith"><span class="hs-identifier">parseWith</span></a></span><span>
+</span><span id="line-8"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Demo.Parsing.html#withFreeVars"><span class="hs-identifier">withFreeVars</span></a></span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-10"></span><span>
+</span><span id="line-11"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Map.Strict</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Map</span></span><span class="hs-special">)</span><span>
+</span><span id="line-12"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.Map.Strict</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Map</span></span><span>
+</span><span id="line-13"></span><span>
+</span><span id="line-14"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-15"></span><span>
+</span><span id="line-16"></span><span class="hs-comment">-- | Resolve a raw term in a scope with free-foil's generated conversion,</span><span>
+</span><span id="line-17"></span><span class="hs-comment">-- given the names of the free variables. Each grammar generates its own</span><span>
+</span><span id="line-18"></span><span class="hs-comment">-- identifier type, so its constructor comes as an argument.</span><span>
+</span><span id="line-19"></span><span id="local-6989586621679036623"><span id="local-6989586621679036624"><span id="local-6989586621679036628"><span id="local-6989586621679036629"><span class="annot"><a href="Demo.Parsing.html#resolveWith"><span class="hs-identifier hs-type">resolveWith</span></a></span><span> </span><span class="hs-glyph">::</span><span>
+</span><span id="line-20"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Ord</span></span><span> </span><span class="annot"><a href="#local-6989586621679036623"><span class="hs-identifier hs-type">ident</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679036624"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><a href="#local-6989586621679036623"><span class="hs-identifier hs-type">ident</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679036624"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036628"><span class="hs-identifier hs-type">raw</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036629"><span class="hs-identifier hs-type">ast</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036623"><span class="hs-identifier hs-type">ident</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-23"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679036624"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679036624"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036628"><span class="hs-identifier hs-type">raw</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036629"><span class="hs-identifier hs-type">ast</span></a></span></span></span></span></span><span>
+</span><span id="line-24"></span><span id="resolveWith"><span class="annot"><span class="annottext">resolveWith :: forall ident (n :: S) raw ast.
+Ord ident =&gt;
+(Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast)
+-&gt; (String -&gt; ident)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; raw
+-&gt; ast
+</span><a href="Demo.Parsing.html#resolveWith"><span class="hs-identifier hs-var hs-var">resolveWith</span></a></span></span><span> </span><span id="local-6989586621679036699"><span class="annot"><span class="annottext">Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast
+</span><a href="#local-6989586621679036699"><span class="hs-identifier hs-var">toAST</span></a></span></span><span> </span><span id="local-6989586621679036700"><span class="annot"><span class="annottext">String -&gt; ident
+</span><a href="#local-6989586621679036700"><span class="hs-identifier hs-var">ident</span></a></span></span><span> </span><span id="local-6989586621679036701"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036701"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679036702"><span class="annot"><span class="annottext">Map String (Name n)
+</span><a href="#local-6989586621679036702"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast
+</span><a href="#local-6989586621679036699"><span class="hs-identifier hs-var">toAST</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036701"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">(String -&gt; ident) -&gt; Map String (Name n) -&gt; Map ident (Name n)
+forall k2 k1 a. Ord k2 =&gt; (k1 -&gt; k2) -&gt; Map k1 a -&gt; Map k2 a
+</span><span class="hs-identifier hs-var">Map.mapKeys</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ident
+</span><a href="#local-6989586621679036700"><span class="hs-identifier hs-var">ident</span></a></span><span> </span><span class="annot"><span class="annottext">Map String (Name n)
+</span><a href="#local-6989586621679036702"><span class="hs-identifier hs-var">env</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-25"></span><span>
+</span><span id="line-26"></span><span class="annot"><span class="hs-comment">-- | Parse a string and resolve it in a scope.</span></span><span>
+</span><span id="line-27"></span><span id="local-6989586621679036637"><span id="local-6989586621679036638"><span id="local-6989586621679036639"><span id="local-6989586621679036640"><span class="annot"><a href="Demo.Parsing.html#parseWith"><span class="hs-identifier hs-type">parseWith</span></a></span><span> </span><span class="hs-glyph">::</span><span>
+</span><span id="line-28"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Ord</span></span><span> </span><span class="annot"><a href="#local-6989586621679036637"><span class="hs-identifier hs-type">ident</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span>
+</span><span id="line-29"></span><span>  </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><a href="#local-6989586621679036638"><span class="hs-identifier hs-type">raw</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-30"></span><span>  </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679036639"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><a href="#local-6989586621679036637"><span class="hs-identifier hs-type">ident</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679036639"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036638"><span class="hs-identifier hs-type">raw</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036640"><span class="hs-identifier hs-type">ast</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-31"></span><span>  </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036637"><span class="hs-identifier hs-type">ident</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-32"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679036639"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679036639"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="annot"><a href="#local-6989586621679036640"><span class="hs-identifier hs-type">ast</span></a></span></span></span></span></span><span>
+</span><span id="line-33"></span><span id="parseWith"><span class="annot"><span class="annottext">parseWith :: forall ident raw (n :: S) ast.
+Ord ident =&gt;
+(String -&gt; Either String raw)
+-&gt; (Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast)
+-&gt; (String -&gt; ident)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; String
+-&gt; Either String ast
+</span><a href="Demo.Parsing.html#parseWith"><span class="hs-identifier hs-var hs-var">parseWith</span></a></span></span><span> </span><span id="local-6989586621679036708"><span class="annot"><span class="annottext">String -&gt; Either String raw
+</span><a href="#local-6989586621679036708"><span class="hs-identifier hs-var">parse</span></a></span></span><span> </span><span id="local-6989586621679036709"><span class="annot"><span class="annottext">Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast
+</span><a href="#local-6989586621679036709"><span class="hs-identifier hs-var">toAST</span></a></span></span><span> </span><span id="local-6989586621679036710"><span class="annot"><span class="annottext">String -&gt; ident
+</span><a href="#local-6989586621679036710"><span class="hs-identifier hs-var">ident</span></a></span></span><span> </span><span id="local-6989586621679036711"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036711"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679036712"><span class="annot"><span class="annottext">Map String (Name n)
+</span><a href="#local-6989586621679036712"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span id="local-6989586621679036713"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621679036713"><span class="hs-identifier hs-var">s</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast)
+-&gt; (String -&gt; ident)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; raw
+-&gt; ast
+forall ident (n :: S) raw ast.
+Ord ident =&gt;
+(Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast)
+-&gt; (String -&gt; ident)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; raw
+-&gt; ast
+</span><a href="Demo.Parsing.html#resolveWith"><span class="hs-identifier hs-var">resolveWith</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast
+</span><a href="#local-6989586621679036709"><span class="hs-identifier hs-var">toAST</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; ident
+</span><a href="#local-6989586621679036710"><span class="hs-identifier hs-var">ident</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036711"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Map String (Name n)
+</span><a href="#local-6989586621679036712"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">(raw -&gt; ast) -&gt; Either String raw -&gt; Either String ast
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; Either String raw
+</span><a href="#local-6989586621679036708"><span class="hs-identifier hs-var">parse</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621679036713"><span class="hs-identifier hs-var">s</span></a></span><span>
+</span><span id="line-34"></span><span>
+</span><span id="line-35"></span><span class="hs-comment">-- | Run a continuation in the scope extended with fresh names for the given</span><span>
+</span><span id="line-36"></span><span class="hs-comment">-- variables; later names shadow earlier ones.</span><span>
+</span><span id="line-37"></span><span id="local-6989586621679036649"><span id="local-6989586621679036652"><span class="annot"><a href="Demo.Parsing.html#withFreeVars"><span class="hs-identifier hs-type">withFreeVars</span></a></span><span>
+</span><span id="line-38"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679036649"><span class="hs-identifier hs-type">n</span></a></span><span>
+</span><span id="line-39"></span><span>  </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679036649"><span class="hs-identifier hs-type">n</span></a></span><span>
+</span><span id="line-40"></span><span>  </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679036649"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-41"></span><span>  </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">]</span><span>
+</span><span id="line-42"></span><span>  </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="hs-keyword">forall</span><span> </span><span id="local-6989586621679036651"><span class="annot"><a href="#local-6989586621679036651"><span class="hs-identifier hs-type">l</span></a></span></span><span class="hs-operator">.</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679036651"><span class="hs-identifier hs-type">l</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679036651"><span class="hs-identifier hs-type">l</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679036651"><span class="hs-identifier hs-type">l</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036652"><span class="hs-identifier hs-type">r</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-43"></span><span>  </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="#local-6989586621679036652"><span class="hs-identifier hs-type">r</span></a></span></span></span><span>
+</span><span id="line-44"></span><span id="withFreeVars"><span class="annot"><span class="annottext">withFreeVars :: forall (n :: S) r.
+Distinct n =&gt;
+Scope n
+-&gt; Map String (Name n)
+-&gt; [String]
+-&gt; (forall (l :: S).
+    Distinct l =&gt;
+    Scope l -&gt; Map String (Name l) -&gt; r)
+-&gt; r
+</span><a href="Demo.Parsing.html#withFreeVars"><span class="hs-identifier hs-var hs-var">withFreeVars</span></a></span></span><span> </span><span id="local-6989586621679036718"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036718"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679036719"><span class="annot"><span class="annottext">Map String (Name n)
+</span><a href="#local-6989586621679036719"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span id="local-6989586621679036720"><span class="annot"><span class="annottext">forall (l :: S). Distinct l =&gt; Scope l -&gt; Map String (Name l) -&gt; r
+</span><a href="#local-6989586621679036720"><span class="hs-identifier hs-var">k</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Map String (Name n) -&gt; r
+forall (l :: S). Distinct l =&gt; Scope l -&gt; Map String (Name l) -&gt; r
+</span><a href="#local-6989586621679036720"><span class="hs-identifier hs-var">k</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036718"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Map String (Name n)
+</span><a href="#local-6989586621679036719"><span class="hs-identifier hs-var">env</span></a></span><span>
+</span><span id="line-45"></span><span class="annot"><a href="Demo.Parsing.html#withFreeVars"><span class="hs-identifier hs-var">withFreeVars</span></a></span><span> </span><span id="local-6989586621679036721"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036721"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679036722"><span class="annot"><span class="annottext">Map String (Name n)
+</span><a href="#local-6989586621679036722"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-special">(</span><span id="local-6989586621679036723"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621679036723"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span class="annot"><span class="hs-glyph hs-type">:</span></span><span> </span><span id="local-6989586621679036724"><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621679036724"><span class="hs-identifier hs-var">xs</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679036725"><span class="annot"><span class="annottext">forall (l :: S). Distinct l =&gt; Scope l -&gt; Map String (Name l) -&gt; r
+</span><a href="#local-6989586621679036725"><span class="hs-identifier hs-var">k</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-46"></span><span>  </span><span class="annot"><span class="annottext">Scope n -&gt; (forall (l :: S). DExt n l =&gt; NameBinder n l -&gt; r) -&gt; r
+forall (n :: S) r.
+Distinct n =&gt;
+Scope n -&gt; (forall (l :: S). DExt n l =&gt; NameBinder n l -&gt; r) -&gt; r
+</span><span class="hs-identifier hs-var">withFresh</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036721"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">((forall (l :: S). DExt n l =&gt; NameBinder n l -&gt; r) -&gt; r)
+-&gt; (forall (l :: S). DExt n l =&gt; NameBinder n l -&gt; r) -&gt; r
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621679036735"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679036735"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-47"></span><span>    </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">NameBinder n l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679036735"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-48"></span><span>      </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-49"></span><span>        </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621679036751"><span class="annot"><span class="annottext">env' :: Map String (Name l)
+</span><a href="#local-6989586621679036751"><span class="hs-identifier hs-var hs-var">env'</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">String -&gt; Name l -&gt; Map String (Name l) -&gt; Map String (Name l)
+forall k a. Ord k =&gt; k -&gt; a -&gt; Map k a -&gt; Map k a
+</span><span class="hs-identifier hs-var">Map.insert</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621679036723"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder n l -&gt; Name l
+forall (n :: S) (l :: S). NameBinder n l -&gt; Name l
+</span><span class="hs-identifier hs-var">nameOf</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679036735"><span class="hs-identifier hs-var">binder</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">(Name n -&gt; Name l) -&gt; Map String (Name n) -&gt; Map String (Name l)
+forall a b k. (a -&gt; b) -&gt; Map k a -&gt; Map k b
+</span><span class="hs-identifier hs-var">Map.map</span></span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Name l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">sink</span></span><span> </span><span class="annot"><span class="annottext">Map String (Name n)
+</span><a href="#local-6989586621679036722"><span class="hs-identifier hs-var">env</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-50"></span><span>        </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">Scope l
+-&gt; Map String (Name l)
+-&gt; [String]
+-&gt; (forall (l :: S).
+    Distinct l =&gt;
+    Scope l -&gt; Map String (Name l) -&gt; r)
+-&gt; r
+forall (n :: S) r.
+Distinct n =&gt;
+Scope n
+-&gt; Map String (Name n)
+-&gt; [String]
+-&gt; (forall (l :: S).
+    Distinct l =&gt;
+    Scope l -&gt; Map String (Name l) -&gt; r)
+-&gt; r
+</span><a href="Demo.Parsing.html#withFreeVars"><span class="hs-identifier hs-var">withFreeVars</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder n l -&gt; Scope n -&gt; Scope l
+forall (n :: S) (l :: S). NameBinder n l -&gt; Scope n -&gt; Scope l
+</span><span class="hs-identifier hs-var">extendScope</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679036735"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679036721"><span class="hs-identifier hs-var">scope</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Map String (Name l)
+</span><a href="#local-6989586621679036751"><span class="hs-identifier hs-var">env'</span></a></span><span> </span><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621679036724"><span class="hs-identifier hs-var">xs</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l -&gt; Map String (Name l) -&gt; r
+forall (l :: S). Distinct l =&gt; Scope l -&gt; Map String (Name l) -&gt; r
+</span><a href="#local-6989586621679036725"><span class="hs-identifier hs-var">k</span></a></span><span>
+</span><span id="line-51"></span></pre></body></html>

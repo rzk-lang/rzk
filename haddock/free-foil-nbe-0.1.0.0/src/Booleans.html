@@ -1,0 +1,285 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds             #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE DeriveFunctor         #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE FlexibleContexts      #-}</span><span>
+</span><span id="line-4"></span><span class="hs-pragma">{-# LANGUAGE FlexibleInstances     #-}</span><span>
+</span><span id="line-5"></span><span class="hs-pragma">{-# LANGUAGE GADTs                 #-}</span><span>
+</span><span id="line-6"></span><span class="hs-pragma">{-# LANGUAGE LambdaCase            #-}</span><span>
+</span><span id="line-7"></span><span class="hs-pragma">{-# LANGUAGE MultiParamTypeClasses #-}</span><span>
+</span><span id="line-8"></span><span class="hs-pragma">{-# LANGUAGE PatternSynonyms       #-}</span><span>
+</span><span id="line-9"></span><span class="hs-pragma">{-# LANGUAGE TemplateHaskell       #-}</span><span>
+</span><span id="line-10"></span><span class="hs-pragma">{-# LANGUAGE TypeFamilies          #-}</span><span>
+</span><span id="line-11"></span><span class="hs-pragma">{-# LANGUAGE UndecidableInstances  #-}</span><span>
+</span><span id="line-12"></span><span class="hs-comment">-- | Booleans with @if@: a second object language, without binders, showing</span><span>
+</span><span id="line-13"></span><span class="hs-comment">-- that the core is generic in the signature. The language is this signature</span><span>
+</span><span id="line-14"></span><span class="hs-comment">-- plus one 'Eval' instance; evaluation and normalisation are inherited.</span><span>
+</span><span id="line-15"></span><span class="hs-comment">-- Example terms are in &quot;Booleans.Examples&quot;.</span><span>
+</span><span id="line-16"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Booleans.html"><span class="hs-identifier">Booleans</span></a></span><span>
+</span><span id="line-17"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Booleans.html#BoolSig"><span class="hs-identifier">BoolSig</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-18"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier">BoolTm</span></a></span><span>
+</span><span id="line-19"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Booleans.html#TT"><span class="hs-identifier">TT</span></a></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Booleans.html#FF"><span class="hs-identifier">FF</span></a></span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Booleans.html#If"><span class="hs-identifier">If</span></a></span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Booleans.html#nf"><span class="hs-identifier">nf</span></a></span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-24"></span><span>
+</span><span id="line-25"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-26"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span>
+</span><span id="line-27"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Bifunctor</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">bimap</span></span><span class="hs-special">)</span><span>
+</span><span id="line-28"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Bifunctor.TH</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">deriveBifoldable</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">deriveBifunctor</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">deriveBitraversable</span></span><span class="hs-special">)</span><span>
+</span><span id="line-29"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.ZipMatchK.TH</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">deriveZipMatchK</span></span><span class="hs-special">)</span><span>
+</span><span id="line-30"></span><span>
+</span><span id="line-31"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Eval</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">evalSig</span></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">HasDefinitions</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">HasHeads</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">Value'</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Stuck</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">VNode</span></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">eliminate</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">eval</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">evalNode</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">vnode</span></span><span class="hs-special">)</span><span>
+</span><span id="line-32"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">NbE</span></span><span>
+</span><span id="line-33"></span><span>
+</span><span id="line-34"></span><span class="annot"><span class="hs-comment">-- | Two introduction forms and one eliminator; no scoped positions.</span></span><span>
+</span><span id="line-35"></span><span class="hs-keyword">data</span><span> </span><span id="BoolSig"><span class="annot"><a href="Booleans.html#BoolSig"><span class="hs-identifier hs-var">BoolSig</span></a></span></span><span> </span><span id="local-6989586621679081188"><span class="annot"><a href="#local-6989586621679081188"><span class="hs-identifier hs-type">scope</span></a></span></span><span> </span><span id="local-6989586621679081189"><span class="annot"><a href="#local-6989586621679081189"><span class="hs-identifier hs-type">term</span></a></span></span><span>
+</span><span id="line-36"></span><span>  </span><span class="hs-glyph">=</span><span> </span><span id="TrueSig"><span class="annot"><a href="Booleans.html#TrueSig"><span class="hs-identifier hs-var">TrueSig</span></a></span></span><span>
+</span><span id="line-37"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="FalseSig"><span class="annot"><a href="Booleans.html#FalseSig"><span class="hs-identifier hs-var">FalseSig</span></a></span></span><span>
+</span><span id="line-38"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="IfSig"><span class="annot"><a href="Booleans.html#IfSig"><span class="hs-identifier hs-var">IfSig</span></a></span></span><span> </span><span class="annot"><a href="#local-6989586621679081189"><span class="hs-identifier hs-type">term</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081189"><span class="hs-identifier hs-type">term</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081189"><span class="hs-identifier hs-type">term</span></a></span><span>
+</span><span id="line-39"></span><span>  </span><span class="hs-keyword">deriving</span><span> </span><span class="hs-special">(</span><span id="local-6989586621679081449"><span id="local-6989586621679081451"><span class="annot"><span class="annottext">(forall a b. (a -&gt; b) -&gt; BoolSig scope a -&gt; BoolSig scope b)
+-&gt; (forall a b. a -&gt; BoolSig scope b -&gt; BoolSig scope a)
+-&gt; Functor (BoolSig scope)
+forall a b. a -&gt; BoolSig scope b -&gt; BoolSig scope a
+forall a b. (a -&gt; b) -&gt; BoolSig scope a -&gt; BoolSig scope b
+forall scope a b. a -&gt; BoolSig scope b -&gt; BoolSig scope a
+forall scope a b. (a -&gt; b) -&gt; BoolSig scope a -&gt; BoolSig scope b
+forall (f :: * -&gt; *).
+(forall a b. (a -&gt; b) -&gt; f a -&gt; f b)
+-&gt; (forall a b. a -&gt; f b -&gt; f a) -&gt; Functor f
+$cfmap :: forall scope a b. (a -&gt; b) -&gt; BoolSig scope a -&gt; BoolSig scope b
+fmap :: forall a b. (a -&gt; b) -&gt; BoolSig scope a -&gt; BoolSig scope b
+$c&lt;$ :: forall scope a b. a -&gt; BoolSig scope b -&gt; BoolSig scope a
+&lt;$ :: forall a b. a -&gt; BoolSig scope b -&gt; BoolSig scope a
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Functor</span></span></span></span><span class="hs-special">)</span><span>
+</span><span id="line-40"></span><span>
+</span><span id="line-41"></span><span id="local-6989586621679081458"><span id="local-6989586621679081460"><span id="local-6989586621679081464"><span class="hs-identifier">deriveBifunctor</span><span> </span><span class="hs-special">''</span><span class="hs-identifier">BoolSig</span></span></span></span><span>
+</span><span id="line-42"></span><span id="local-6989586621679081475"><span id="local-6989586621679081481"><span id="local-6989586621679081488"><span id="local-6989586621679081490"><span class="hs-identifier">deriveBifoldable</span><span> </span><span class="hs-special">''</span><span class="hs-identifier">BoolSig</span></span></span></span></span><span>
+</span><span id="line-43"></span><span id="local-6989586621679081515"><span class="hs-identifier">deriveBitraversable</span><span> </span><span class="hs-special">''</span><span class="hs-identifier">BoolSig</span></span><span>
+</span><span id="line-44"></span><span>
+</span><span id="line-45"></span><span class="annot"><span class="hs-comment">-- | Node comparison for 'alphaEquiv'; the generic instance suffices here.</span></span><span>
+</span><span id="line-46"></span><span id="local-6989586621679081537"><span id="local-6989586621679081540"><span class="hs-identifier">deriveZipMatchK</span><span> </span><span class="hs-special">''</span><span class="hs-identifier">BoolSig</span></span></span><span>
+</span><span id="line-47"></span><span>
+</span><span id="line-48"></span><span class="annot"><span class="hs-comment">-- | Boolean terms. The binder type is never used.</span></span><span>
+</span><span id="line-49"></span><span class="hs-keyword">type</span><span> </span><span id="BoolTm"><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-var">BoolTm</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">AST</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">NameBinder</span></span><span> </span><span class="annot"><a href="Booleans.html#BoolSig"><span class="hs-identifier hs-type">BoolSig</span></a></span><span>
+</span><span id="line-50"></span><span>
+</span><span id="line-51"></span><span class="annot"><span class="hs-comment">-- | @true@.</span></span><span>
+</span><span id="line-52"></span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Booleans.html#TT"><span class="hs-identifier hs-type">TT</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span id="local-6989586621679081303"><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081303"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-53"></span><span class="hs-keyword">pattern</span><span> </span><span id="TT"><span id="%24mTT"><span id="%24bTT"><span class="annot"><span class="annottext">$mTT :: forall {r} {n :: S}. BoolTm n -&gt; ((# #) -&gt; r) -&gt; ((# #) -&gt; r) -&gt; r
+$bTT :: forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var hs-var hs-var">TT</span></a></span></span></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Node</span></span><span> </span><span class="annot"><a href="Booleans.html#TrueSig"><span class="hs-identifier hs-type">TrueSig</span></a></span><span>
+</span><span id="line-54"></span><span>
+</span><span id="line-55"></span><span class="annot"><span class="hs-comment">-- | @false@.</span></span><span>
+</span><span id="line-56"></span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Booleans.html#FF"><span class="hs-identifier hs-type">FF</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span id="local-6989586621679081314"><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081314"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-57"></span><span class="hs-keyword">pattern</span><span> </span><span id="FF"><span id="%24mFF"><span id="%24bFF"><span class="annot"><span class="annottext">$mFF :: forall {r} {n :: S}. BoolTm n -&gt; ((# #) -&gt; r) -&gt; ((# #) -&gt; r) -&gt; r
+$bFF :: forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var hs-var hs-var">FF</span></a></span></span></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Node</span></span><span> </span><span class="annot"><a href="Booleans.html#FalseSig"><span class="hs-identifier hs-type">FalseSig</span></a></span><span>
+</span><span id="line-58"></span><span>
+</span><span id="line-59"></span><span class="annot"><span class="hs-comment">-- | @if c then t else f@.</span></span><span>
+</span><span id="line-60"></span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Booleans.html#If"><span class="hs-identifier hs-type">If</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span id="local-6989586621679081317"><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081317"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081317"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081317"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081317"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-61"></span><span class="hs-keyword">pattern</span><span> </span><span id="If"><span id="%24mIf"><span id="%24bIf"><span class="annot"><span class="annottext">$mIf :: forall {r} {n :: S}.
+BoolTm n
+-&gt; (BoolTm n -&gt; BoolTm n -&gt; BoolTm n -&gt; r) -&gt; ((# #) -&gt; r) -&gt; r
+$bIf :: forall (n :: S). BoolTm n -&gt; BoolTm n -&gt; BoolTm n -&gt; BoolTm n
+</span><a href="Booleans.html#If"><span class="hs-identifier hs-var hs-var hs-var">If</span></a></span></span></span></span><span> </span><span class="annot"><a href="#local-6989586621679081661"><span class="hs-identifier hs-type">c</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081662"><span class="hs-identifier hs-type">t</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081663"><span class="hs-identifier hs-type">f</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Node</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Booleans.html#IfSig"><span class="hs-identifier hs-type">IfSig</span></a></span><span> </span><span id="local-6989586621679081661"><span class="annot"><a href="#local-6989586621679081661"><span class="hs-identifier hs-var">c</span></a></span></span><span> </span><span id="local-6989586621679081662"><span class="annot"><a href="#local-6989586621679081662"><span class="hs-identifier hs-var">t</span></a></span></span><span> </span><span id="local-6989586621679081663"><span class="annot"><a href="#local-6989586621679081663"><span class="hs-identifier hs-var">f</span></a></span></span><span class="hs-special">)</span><span>
+</span><span id="line-62"></span><span>
+</span><span id="line-63"></span><span class="annot"><span class="hs-comment">-- | The heads: the condition of @if@.</span></span><span>
+</span><span id="line-64"></span><span class="hs-keyword">instance</span><span> </span><span class="annot"><span class="hs-identifier hs-type">HasHeads</span></span><span> </span><span class="annot"><a href="Booleans.html#BoolSig"><span class="hs-identifier hs-type">BoolSig</span></a></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-65"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">headsWith</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-66"></span><span>  </span><span id="local-6989586621679081671"><span class="annot"><span class="annottext">headsWith :: forall b d a. (b -&gt; d) -&gt; (b -&gt; d) -&gt; BoolSig a b -&gt; BoolSig a d
+</span><span class="hs-identifier hs-var hs-var hs-var">headsWith</span></span></span><span> </span><span id="local-6989586621679081672"><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679081672"><span class="hs-identifier hs-var">hd</span></a></span></span><span> </span><span id="local-6989586621679081673"><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679081673"><span class="hs-identifier hs-var">other</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-67"></span><span>    </span><span class="annot"><a href="Booleans.html#IfSig"><span class="hs-identifier hs-type">IfSig</span></a></span><span> </span><span id="local-6989586621679081674"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679081674"><span class="hs-identifier hs-var">cond</span></a></span></span><span> </span><span id="local-6989586621679081675"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679081675"><span class="hs-identifier hs-var">t</span></a></span></span><span> </span><span id="local-6989586621679081676"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679081676"><span class="hs-identifier hs-var">f</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; d -&gt; d -&gt; BoolSig a d
+forall scope term. term -&gt; term -&gt; term -&gt; BoolSig scope term
+</span><a href="Booleans.html#IfSig"><span class="hs-identifier hs-var">IfSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679081672"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679081674"><span class="hs-identifier hs-var">cond</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679081673"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679081675"><span class="hs-identifier hs-var">t</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679081673"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679081676"><span class="hs-identifier hs-var">f</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-68"></span><span>    </span><span id="local-6989586621679081677"><span class="annot"><span class="annottext">BoolSig a b
+</span><a href="#local-6989586621679081677"><span class="hs-identifier hs-var">node</span></a></span></span><span>           </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">(a -&gt; a) -&gt; (b -&gt; d) -&gt; BoolSig a b -&gt; BoolSig a d
+forall a b c d. (a -&gt; b) -&gt; (c -&gt; d) -&gt; BoolSig a c -&gt; BoolSig b d
+forall (p :: * -&gt; * -&gt; *) a b c d.
+Bifunctor p =&gt;
+(a -&gt; b) -&gt; (c -&gt; d) -&gt; p a c -&gt; p b d
+</span><span class="hs-identifier hs-var">bimap</span></span><span> </span><span class="annot"><span class="annottext">a -&gt; a
+forall a. a -&gt; a
+</span><span class="hs-identifier hs-var">id</span></span><span> </span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679081673"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">BoolSig a b
+</span><a href="#local-6989586621679081677"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-69"></span><span>
+</span><span id="line-70"></span><span class="hs-comment">-- | The one elimination rule: a canonical condition selects a branch, a</span><span>
+</span><span id="line-71"></span><span class="hs-comment">-- neutral condition leaves the @if@ stuck.</span><span>
+</span><span id="line-72"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679081392"><span id="local-6989586621679081688"><span id="local-6989586621679081693"><span id="local-6989586621679081697"><span id="local-6989586621679081701"><span id="local-6989586621679081706"><span id="local-6989586621679081709"><span id="local-6989586621679081715"><span id="local-6989586621679081723"><span id="local-6989586621679081730"><span id="local-6989586621679081737"><span id="local-6989586621679081744"><span id="local-6989586621679081751"><span id="local-6989586621679081756"><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Sinkable</span></span><span> </span><span class="annot"><a href="#local-6989586621679081392"><span class="hs-identifier hs-type">ctx</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">HasDefinitions</span></span><span> </span><span class="annot"><a href="#local-6989586621679081392"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">NameBinder</span></span><span> </span><span class="annot"><a href="Booleans.html#BoolSig"><span class="hs-identifier hs-type">BoolSig</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Eval</span></span><span> </span><span class="annot"><a href="#local-6989586621679081392"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">NameBinder</span></span><span> </span><span class="annot"><a href="Booleans.html#BoolSig"><span class="hs-identifier hs-type">BoolSig</span></a></span></span></span></span></span></span></span></span></span></span></span></span></span></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-73"></span><span>  </span><span class="hs-pragma">{-# INLINABLE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">evalSig</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-74"></span><span>  </span><span id="local-6989586621679081789"><span class="annot"><span class="annottext">evalSig :: forall (o :: S) (i :: S).
+(Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value NameBinder BoolSig) i o
+-&gt; BoolSig
+     (ScopedAST NameBinder BoolSig i) (AST NameBinder BoolSig i)
+-&gt; Value NameBinder BoolSig o
+</span><span class="hs-identifier hs-var hs-var hs-var">evalSig</span></span></span><span> </span><span id="local-6989586621679081790"><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679081790"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679081791"><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679081791"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679081792"><span class="annot"><span class="annottext">Substitution (Value NameBinder BoolSig) i o
+</span><a href="#local-6989586621679081792"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-75"></span><span>    </span><span class="annot"><a href="Booleans.html#IfSig"><span class="hs-identifier hs-type">IfSig</span></a></span><span> </span><span id="local-6989586621679081793"><span class="annot"><span class="annottext">AST NameBinder BoolSig i
+</span><a href="#local-6989586621679081793"><span class="hs-identifier hs-var">cond</span></a></span></span><span> </span><span id="local-6989586621679081794"><span class="annot"><span class="annottext">AST NameBinder BoolSig i
+</span><a href="#local-6989586621679081794"><span class="hs-identifier hs-var">t</span></a></span></span><span> </span><span id="local-6989586621679081795"><span class="annot"><span class="annottext">AST NameBinder BoolSig i
+</span><a href="#local-6989586621679081795"><span class="hs-identifier hs-var">f</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value NameBinder BoolSig o
+-&gt; (Whnf NameBinder BoolSig o -&gt; Value NameBinder BoolSig o)
+-&gt; Value NameBinder BoolSig o
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">eliminate</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value NameBinder BoolSig) i o
+-&gt; AST NameBinder BoolSig i
+-&gt; Value NameBinder BoolSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679081790"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679081791"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value NameBinder BoolSig) i o
+</span><a href="#local-6989586621679081792"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST NameBinder BoolSig i
+</span><a href="#local-6989586621679081793"><span class="hs-identifier hs-var">cond</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((Whnf NameBinder BoolSig o -&gt; Value NameBinder BoolSig o)
+ -&gt; Value NameBinder BoolSig o)
+-&gt; (Whnf NameBinder BoolSig o -&gt; Value NameBinder BoolSig o)
+-&gt; Value NameBinder BoolSig o
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-76"></span><span>      </span><span class="annot"><span class="hs-identifier hs-type">VNode</span></span><span> </span><span class="annot"><span class="annottext">BoolSig Void (Value NameBinder BoolSig o)
+</span><a href="Booleans.html#TrueSig"><span class="hs-identifier hs-var">TrueSig</span></a></span><span>  </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value NameBinder BoolSig) i o
+-&gt; AST NameBinder BoolSig i
+-&gt; Value NameBinder BoolSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679081790"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679081791"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value NameBinder BoolSig) i o
+</span><a href="#local-6989586621679081792"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST NameBinder BoolSig i
+</span><a href="#local-6989586621679081794"><span class="hs-identifier hs-var">t</span></a></span><span>
+</span><span id="line-77"></span><span>      </span><span class="annot"><span class="hs-identifier hs-type">VNode</span></span><span> </span><span class="annot"><span class="annottext">BoolSig Void (Value NameBinder BoolSig o)
+</span><a href="Booleans.html#FalseSig"><span class="hs-identifier hs-var">FalseSig</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value NameBinder BoolSig) i o
+-&gt; AST NameBinder BoolSig i
+-&gt; Value NameBinder BoolSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679081790"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679081791"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value NameBinder BoolSig) i o
+</span><a href="#local-6989586621679081792"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST NameBinder BoolSig i
+</span><a href="#local-6989586621679081795"><span class="hs-identifier hs-var">f</span></a></span><span>
+</span><span id="line-78"></span><span>      </span><span class="annot"><span class="hs-identifier hs-type">Stuck</span></span><span> </span><span id="local-6989586621679081796"><span class="annot"><span class="annottext">Value NameBinder BoolSig o
+</span><a href="#local-6989586621679081796"><span class="hs-identifier hs-var">cond'</span></a></span></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">BoolSig Void (Value NameBinder BoolSig o)
+-&gt; Value NameBinder BoolSig o
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+sig Void (Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">vnode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value NameBinder BoolSig o
+-&gt; Value NameBinder BoolSig o
+-&gt; Value NameBinder BoolSig o
+-&gt; BoolSig Void (Value NameBinder BoolSig o)
+forall scope term. term -&gt; term -&gt; term -&gt; BoolSig scope term
+</span><a href="Booleans.html#IfSig"><span class="hs-identifier hs-var">IfSig</span></a></span><span> </span><span class="annot"><span class="annottext">Value NameBinder BoolSig o
+</span><a href="#local-6989586621679081796"><span class="hs-identifier hs-var">cond'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value NameBinder BoolSig) i o
+-&gt; AST NameBinder BoolSig i
+-&gt; Value NameBinder BoolSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679081790"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679081791"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value NameBinder BoolSig) i o
+</span><a href="#local-6989586621679081792"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST NameBinder BoolSig i
+</span><a href="#local-6989586621679081794"><span class="hs-identifier hs-var">t</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value NameBinder BoolSig) i o
+-&gt; AST NameBinder BoolSig i
+-&gt; Value NameBinder BoolSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679081790"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679081791"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value NameBinder BoolSig) i o
+</span><a href="#local-6989586621679081792"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST NameBinder BoolSig i
+</span><a href="#local-6989586621679081795"><span class="hs-identifier hs-var">f</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-79"></span><span>    </span><span id="local-6989586621679081797"><span class="annot"><span class="annottext">BoolSig (ScopedAST NameBinder BoolSig i) (AST NameBinder BoolSig i)
+</span><a href="#local-6989586621679081797"><span class="hs-identifier hs-var">node</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution (Value NameBinder BoolSig) i o
+-&gt; BoolSig
+     (ScopedAST NameBinder BoolSig i) (AST NameBinder BoolSig i)
+-&gt; Value NameBinder BoolSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; sig (ScopedAST binder sig i) (AST binder sig i)
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">evalNode</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679081790"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679081791"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value NameBinder BoolSig) i o
+</span><a href="#local-6989586621679081792"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">BoolSig (ScopedAST NameBinder BoolSig i) (AST NameBinder BoolSig i)
+</span><a href="#local-6989586621679081797"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-80"></span><span>
+</span><span id="line-81"></span><span class="annot"><span class="hs-comment">-- | Normal form, inherited from the generic 'NbE.nf'.</span></span><span>
+</span><span id="line-82"></span><span id="local-6989586621679081416"><span class="annot"><a href="Booleans.html#nf"><span class="hs-identifier hs-type">nf</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679081416"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679081416"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081416"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081416"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-83"></span><span id="nf"><span class="annot"><span class="annottext">nf :: forall (n :: S). Distinct n =&gt; Scope n -&gt; BoolTm n -&gt; BoolTm n
+</span><a href="Booleans.html#nf"><span class="hs-identifier hs-var hs-var">nf</span></a></span></span><span> </span><span id="local-6989586621679081808"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679081808"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n
+-&gt; NoContext n
+-&gt; AST NameBinder BoolSig n
+-&gt; AST NameBinder BoolSig n
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+(Eval ctx binder sig, Distinct n, CoSinkable binder) =&gt;
+Scope n -&gt; ctx n -&gt; AST binder sig n -&gt; AST binder sig n
+</span><span class="hs-identifier hs-var">NbE.nf</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679081808"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">NoContext n
+forall (n :: S). NoContext n
+</span><span class="hs-identifier hs-var">NbE.NoContext</span></span><span>
+</span><span id="line-84"></span></pre></body></html>

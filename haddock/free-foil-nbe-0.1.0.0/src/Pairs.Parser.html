@@ -1,0 +1,82 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds         #-}</span><span>
+</span><span id="line-2"></span><span class="hs-comment">-- | Parsing pairs terms from strings: the BNFC-generated lexer and parser</span><span>
+</span><span id="line-3"></span><span class="hs-comment">-- plus free-foil's generated scope resolution, through &quot;Demo.Parsing&quot;.</span><span>
+</span><span id="line-4"></span><span class="hs-comment">-- @(a, b)@ is a pair, @fst t@ and @snd t@ the projections, and</span><span>
+</span><span id="line-5"></span><span class="hs-comment">-- @split p as (x, y) in t@ binds both components. The language has no closed</span><span>
+</span><span id="line-6"></span><span class="hs-comment">-- terms, so there is no 'IsString' instance: 'parseOpen' takes a scope and an</span><span>
+</span><span id="line-7"></span><span class="hs-comment">-- environment for the free variables.</span><span>
+</span><span id="line-8"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Pairs.Parser.html"><span class="hs-identifier">Pairs.Parser</span></a></span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Pairs.Parser.html#parseOpen"><span class="hs-identifier">parseOpen</span></a></span><span>
+</span><span id="line-10"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Pairs.Parser.html#resolve"><span class="hs-identifier">resolve</span></a></span><span>
+</span><span id="line-11"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">withFreeVars</span></span><span>
+</span><span id="line-12"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-13"></span><span>
+</span><span id="line-14"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Map.Strict</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Map</span></span><span class="hs-special">)</span><span>
+</span><span id="line-15"></span><span>
+</span><span id="line-16"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-17"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Demo.Parsing</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">parseWith</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">resolveWith</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">withFreeVars</span></span><span class="hs-special">)</span><span>
+</span><span id="line-18"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Pairs.html"><span class="hs-identifier">Pairs</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Pairs.html#Pairs"><span class="hs-identifier">Pairs</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-19"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Pairs.Generated.html"><span class="hs-identifier">Pairs.Generated</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Pairs.Generated.html#toTerm"><span class="hs-identifier">toTerm</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-20"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Pairs.Syntax.Abs</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Term</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">VarIdent</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-21"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Pairs.Syntax.Par</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">myLexer</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">pTerm</span></span><span class="hs-special">)</span><span>
+</span><span id="line-22"></span><span>
+</span><span id="line-23"></span><span class="hs-comment">-- | Resolve a raw term into scope-safe syntax; a free variable missing from</span><span>
+</span><span id="line-24"></span><span class="hs-comment">-- the environment is an error.</span><span>
+</span><span id="line-25"></span><span id="local-6989586621679081819"><span class="annot"><a href="Pairs.Parser.html#resolve"><span class="hs-identifier hs-type">resolve</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679081819"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679081819"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679081819"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Term</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Pairs.html#Pairs"><span class="hs-identifier hs-type">Pairs</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081819"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-26"></span><span id="resolve"><span class="annot"><span class="annottext">resolve :: forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Map String (Name n) -&gt; Term -&gt; Pairs n
+</span><a href="Pairs.Parser.html#resolve"><span class="hs-identifier hs-var hs-var">resolve</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(Scope n -&gt; Map VarIdent (Name n) -&gt; Term -&gt; Pairs n)
+-&gt; (String -&gt; VarIdent)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; Term
+-&gt; Pairs n
+forall ident (n :: S) raw ast.
+Ord ident =&gt;
+(Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast)
+-&gt; (String -&gt; ident)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; raw
+-&gt; ast
+</span><span class="hs-identifier hs-var">resolveWith</span></span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Map VarIdent (Name n) -&gt; Term -&gt; Pairs n
+forall (o :: S).
+(Distinct o, Ord VarIdent) =&gt;
+Scope o -&gt; Map VarIdent (Name o) -&gt; Term -&gt; FFTerm o
+</span><a href="Pairs.Generated.html#toTerm"><span class="hs-identifier hs-var">toTerm</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; VarIdent
+</span><span class="hs-identifier hs-var">VarIdent</span></span><span>
+</span><span id="line-27"></span><span>
+</span><span id="line-28"></span><span class="annot"><span class="hs-comment">-- | Parse a term in a scope, given the names of the variables in it.</span></span><span>
+</span><span id="line-29"></span><span id="local-6989586621679081834"><span class="annot"><a href="Pairs.Parser.html#parseOpen"><span class="hs-identifier hs-type">parseOpen</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679081834"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679081834"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679081834"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Pairs.html#Pairs"><span class="hs-identifier hs-type">Pairs</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081834"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span></span><span>
+</span><span id="line-30"></span><span id="parseOpen"><span class="annot"><span class="annottext">parseOpen :: forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Map String (Name n) -&gt; String -&gt; Either String (Pairs n)
+</span><a href="Pairs.Parser.html#parseOpen"><span class="hs-identifier hs-var hs-var">parseOpen</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(String -&gt; Either String Term)
+-&gt; (Scope n -&gt; Map VarIdent (Name n) -&gt; Term -&gt; Pairs n)
+-&gt; (String -&gt; VarIdent)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; String
+-&gt; Either String (Pairs n)
+forall ident raw (n :: S) ast.
+Ord ident =&gt;
+(String -&gt; Either String raw)
+-&gt; (Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast)
+-&gt; (String -&gt; ident)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; String
+-&gt; Either String ast
+</span><span class="hs-identifier hs-var">parseWith</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Token] -&gt; Either String Term
+</span><span class="hs-identifier hs-var">pTerm</span></span><span> </span><span class="annot"><span class="annottext">([Token] -&gt; Either String Term)
+-&gt; (String -&gt; [Token]) -&gt; String -&gt; Either String Term
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; [Token]
+</span><span class="hs-identifier hs-var">myLexer</span></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Map VarIdent (Name n) -&gt; Term -&gt; Pairs n
+forall (o :: S).
+(Distinct o, Ord VarIdent) =&gt;
+Scope o -&gt; Map VarIdent (Name o) -&gt; Term -&gt; FFTerm o
+</span><a href="Pairs.Generated.html#toTerm"><span class="hs-identifier hs-var">toTerm</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; VarIdent
+</span><span class="hs-identifier hs-var">VarIdent</span></span><span>
+</span><span id="line-31"></span></pre></body></html>

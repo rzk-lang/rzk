@@ -1,0 +1,99 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds #-}</span><span>
+</span><span id="line-2"></span><span class="hs-comment">-- | Example Boolean terms, each with its normal form. There is no parser, so</span><span>
+</span><span id="line-3"></span><span class="hs-comment">-- they are built from the pattern synonyms of &quot;Booleans&quot;.</span><span>
+</span><span id="line-4"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Booleans.Examples.html"><span class="hs-identifier">Booleans.Examples</span></a></span><span>
+</span><span id="line-5"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Booleans.Examples.html#ifTrue"><span class="hs-identifier">ifTrue</span></a></span><span>
+</span><span id="line-6"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Booleans.Examples.html#ifFalse"><span class="hs-identifier">ifFalse</span></a></span><span>
+</span><span id="line-7"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Booleans.Examples.html#ifNested"><span class="hs-identifier">ifNested</span></a></span><span>
+</span><span id="line-8"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Booleans.Examples.html#ifStuck"><span class="hs-identifier">ifStuck</span></a></span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Booleans.Examples.html#examples"><span class="hs-identifier">examples</span></a></span><span>
+</span><span id="line-10"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-11"></span><span>
+</span><span id="line-12"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-13"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span>
+</span><span id="line-14"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Booleans.html"><span class="hs-identifier">Booleans</span></a></span><span>
+</span><span id="line-15"></span><span>
+</span><span id="line-16"></span><span class="annot"><span class="hs-comment">-- | @if true then true else false@; normalises to @true@.</span></span><span>
+</span><span id="line-17"></span><span class="annot"><a href="Booleans.Examples.html#ifTrue"><span class="hs-identifier hs-type">ifTrue</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-18"></span><span id="ifTrue"><span class="annot"><span class="annottext">ifTrue :: BoolTm 'VoidS
+</span><a href="Booleans.Examples.html#ifTrue"><span class="hs-identifier hs-var hs-var">ifTrue</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS -&gt; BoolTm 'VoidS -&gt; BoolTm 'VoidS -&gt; BoolTm 'VoidS
+forall (n :: S). BoolTm n -&gt; BoolTm n -&gt; BoolTm n -&gt; BoolTm n
+</span><a href="Booleans.html#If"><span class="hs-identifier hs-var">If</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var">TT</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var">TT</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var">FF</span></a></span><span>
+</span><span id="line-19"></span><span>
+</span><span id="line-20"></span><span class="annot"><span class="hs-comment">-- | @if false then true else false@; normalises to @false@.</span></span><span>
+</span><span id="line-21"></span><span class="annot"><a href="Booleans.Examples.html#ifFalse"><span class="hs-identifier hs-type">ifFalse</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-22"></span><span id="ifFalse"><span class="annot"><span class="annottext">ifFalse :: BoolTm 'VoidS
+</span><a href="Booleans.Examples.html#ifFalse"><span class="hs-identifier hs-var hs-var">ifFalse</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS -&gt; BoolTm 'VoidS -&gt; BoolTm 'VoidS -&gt; BoolTm 'VoidS
+forall (n :: S). BoolTm n -&gt; BoolTm n -&gt; BoolTm n -&gt; BoolTm n
+</span><a href="Booleans.html#If"><span class="hs-identifier hs-var">If</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var">FF</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var">TT</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var">FF</span></a></span><span>
+</span><span id="line-23"></span><span>
+</span><span id="line-24"></span><span class="hs-comment">-- | The condition is an @if@ itself and is evaluated first; normalises to</span><span>
+</span><span id="line-25"></span><span class="hs-comment">-- @false@.</span><span>
+</span><span id="line-26"></span><span class="annot"><a href="Booleans.Examples.html#ifNested"><span class="hs-identifier hs-type">ifNested</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-27"></span><span id="ifNested"><span class="annot"><span class="annottext">ifNested :: BoolTm 'VoidS
+</span><a href="Booleans.Examples.html#ifNested"><span class="hs-identifier hs-var hs-var">ifNested</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS -&gt; BoolTm 'VoidS -&gt; BoolTm 'VoidS -&gt; BoolTm 'VoidS
+forall (n :: S). BoolTm n -&gt; BoolTm n -&gt; BoolTm n -&gt; BoolTm n
+</span><a href="Booleans.html#If"><span class="hs-identifier hs-var">If</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">BoolTm 'VoidS -&gt; BoolTm 'VoidS -&gt; BoolTm 'VoidS -&gt; BoolTm 'VoidS
+forall (n :: S). BoolTm n -&gt; BoolTm n -&gt; BoolTm n -&gt; BoolTm n
+</span><a href="Booleans.html#If"><span class="hs-identifier hs-var">If</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var">TT</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var">FF</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var">TT</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var">TT</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var">FF</span></a></span><span>
+</span><span id="line-28"></span><span>
+</span><span id="line-29"></span><span class="hs-comment">-- | @if x then true else false@ for a variable @x@ in scope: the @if@ is</span><span>
+</span><span id="line-30"></span><span class="hs-comment">-- stuck on the neutral condition and is its own normal form.</span><span>
+</span><span id="line-31"></span><span id="local-6989586621679081815"><span class="annot"><a href="Booleans.Examples.html#ifStuck"><span class="hs-identifier hs-type">ifStuck</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679081815"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679081815"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-32"></span><span id="ifStuck"><span class="annot"><span class="annottext">ifStuck :: forall (n :: S). Name n -&gt; BoolTm n
+</span><a href="Booleans.Examples.html#ifStuck"><span class="hs-identifier hs-var hs-var">ifStuck</span></a></span></span><span> </span><span id="local-6989586621679081830"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679081830"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">BoolTm n -&gt; BoolTm n -&gt; BoolTm n -&gt; BoolTm n
+forall (n :: S). BoolTm n -&gt; BoolTm n -&gt; BoolTm n -&gt; BoolTm n
+</span><a href="Booleans.html#If"><span class="hs-identifier hs-var">If</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name n -&gt; BoolTm n
+forall (n :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *).
+Name n -&gt; AST binder sig n
+</span><span class="hs-identifier hs-var">Var</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679081830"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">BoolTm n
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var">TT</span></a></span><span> </span><span class="annot"><span class="annottext">BoolTm n
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var">FF</span></a></span><span>
+</span><span id="line-33"></span><span>
+</span><span id="line-34"></span><span class="annot"><span class="hs-comment">-- | The closed examples with their names and normal forms.</span></span><span>
+</span><span id="line-35"></span><span class="annot"><a href="Booleans.Examples.html#examples"><span class="hs-identifier hs-type">examples</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Booleans.html#BoolTm"><span class="hs-identifier hs-type">BoolTm</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-36"></span><span id="examples"><span class="annot"><span class="annottext">examples :: [(String, BoolTm 'VoidS, BoolTm 'VoidS)]
+</span><a href="Booleans.Examples.html#examples"><span class="hs-identifier hs-var hs-var">examples</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-37"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;ifTrue&quot;</span></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+</span><a href="Booleans.Examples.html#ifTrue"><span class="hs-identifier hs-var">ifTrue</span></a></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#TT"><span class="hs-identifier hs-var">TT</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-38"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;ifFalse&quot;</span></span><span class="hs-special">,</span><span>  </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+</span><a href="Booleans.Examples.html#ifFalse"><span class="hs-identifier hs-var">ifFalse</span></a></span><span class="hs-special">,</span><span>  </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var">FF</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-39"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;ifNested&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+</span><a href="Booleans.Examples.html#ifNested"><span class="hs-identifier hs-var">ifNested</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">BoolTm 'VoidS
+forall (n :: S). BoolTm n
+</span><a href="Booleans.html#FF"><span class="hs-identifier hs-var">FF</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-40"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-41"></span></pre></body></html>

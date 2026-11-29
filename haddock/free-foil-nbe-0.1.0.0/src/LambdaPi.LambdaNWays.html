@@ -1,0 +1,380 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds           #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE DeriveGeneric       #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE FlexibleContexts    #-}</span><span>
+</span><span id="line-4"></span><span class="hs-pragma">{-# LANGUAGE LambdaCase          #-}</span><span>
+</span><span id="line-5"></span><span class="hs-pragma">{-# LANGUAGE RankNTypes          #-}</span><span>
+</span><span id="line-6"></span><span class="hs-pragma">{-# LANGUAGE ScopedTypeVariables #-}</span><span>
+</span><span id="line-7"></span><span class="hs-comment">-- | Bridge to Weirich's @lambda-n-ways@ benchmark harness, in Karina</span><span>
+</span><span id="line-8"></span><span class="hs-comment">-- Tyulebaeva's fork with foil entries. The harness works over an untyped</span><span>
+</span><span id="line-9"></span><span class="hs-comment">-- named lambda calculus @LC IdInt@. 'LC' and 'IdInt' mirror the</span><span>
+</span><span id="line-10"></span><span class="hs-comment">-- harness's types so that the bridge is testable here; the harness under</span><span>
+</span><span id="line-11"></span><span class="hs-comment">-- @bench/lambda-n-ways@ maps them onto the real ones.</span><span>
+</span><span id="line-12"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html"><span class="hs-identifier">LambdaPi.LambdaNWays</span></a></span><span>
+</span><span id="line-13"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier">IdInt</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-14"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier">LC</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-15"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#fromLC"><span class="hs-identifier">fromLC</span></a></span><span>
+</span><span id="line-16"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier">toLC</span></a></span><span>
+</span><span id="line-17"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#nfGeneric"><span class="hs-identifier">nfGeneric</span></a></span><span>
+</span><span id="line-18"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#nfMono"><span class="hs-identifier">nfMono</span></a></span><span>
+</span><span id="line-19"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#nfSubst"><span class="hs-identifier">nfSubst</span></a></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#aeq"><span class="hs-identifier">aeq</span></a></span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-22"></span><span>
+</span><span id="line-23"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.DeepSeq</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">NFData</span></span><span class="hs-special">)</span><span>
+</span><span id="line-24"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.IntMap</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">IntMap</span></span><span class="hs-special">)</span><span>
+</span><span id="line-25"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.IntMap</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">IntMap</span></span><span>
+</span><span id="line-26"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">GHC.Generics</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Generic</span></span><span class="hs-special">)</span><span>
+</span><span id="line-27"></span><span>
+</span><span id="line-28"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-29"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">alphaEquiv</span></span><span class="hs-special">)</span><span>
+</span><span id="line-30"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">LambdaPi</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">LP</span></span><span>
+</span><span id="line-31"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><a href="LambdaPi.Monomorphic.html"><span class="hs-identifier">LambdaPi.Monomorphic</span></a></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Mono</span></span><span>
+</span><span id="line-32"></span><span>
+</span><span id="line-33"></span><span class="annot"><span class="hs-comment">-- | Integer variable identifiers.</span></span><span>
+</span><span id="line-34"></span><span class="hs-keyword">newtype</span><span> </span><span id="IdInt"><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-var">IdInt</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="IdInt"><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-var">IdInt</span></a></span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span>
+</span><span id="line-35"></span><span>  </span><span class="hs-keyword">deriving</span><span> </span><span class="hs-special">(</span><span id="local-6989586621679067011"><span id="local-6989586621679067016"><span class="annot"><span class="annottext">IdInt -&gt; IdInt -&gt; Bool
+(IdInt -&gt; IdInt -&gt; Bool) -&gt; (IdInt -&gt; IdInt -&gt; Bool) -&gt; Eq IdInt
+forall a. (a -&gt; a -&gt; Bool) -&gt; (a -&gt; a -&gt; Bool) -&gt; Eq a
+$c== :: IdInt -&gt; IdInt -&gt; Bool
+== :: IdInt -&gt; IdInt -&gt; Bool
+$c/= :: IdInt -&gt; IdInt -&gt; Bool
+/= :: IdInt -&gt; IdInt -&gt; Bool
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Eq</span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621679067025"><span id="local-6989586621679067030"><span id="local-6989586621679067034"><span id="local-6989586621679067038"><span id="local-6989586621679067042"><span id="local-6989586621679067046"><span id="local-6989586621679067050"><span class="annot"><span class="annottext">Eq IdInt
+Eq IdInt =&gt;
+(IdInt -&gt; IdInt -&gt; Ordering)
+-&gt; (IdInt -&gt; IdInt -&gt; Bool)
+-&gt; (IdInt -&gt; IdInt -&gt; Bool)
+-&gt; (IdInt -&gt; IdInt -&gt; Bool)
+-&gt; (IdInt -&gt; IdInt -&gt; Bool)
+-&gt; (IdInt -&gt; IdInt -&gt; IdInt)
+-&gt; (IdInt -&gt; IdInt -&gt; IdInt)
+-&gt; Ord IdInt
+IdInt -&gt; IdInt -&gt; Bool
+IdInt -&gt; IdInt -&gt; Ordering
+IdInt -&gt; IdInt -&gt; IdInt
+forall a.
+Eq a =&gt;
+(a -&gt; a -&gt; Ordering)
+-&gt; (a -&gt; a -&gt; Bool)
+-&gt; (a -&gt; a -&gt; Bool)
+-&gt; (a -&gt; a -&gt; Bool)
+-&gt; (a -&gt; a -&gt; Bool)
+-&gt; (a -&gt; a -&gt; a)
+-&gt; (a -&gt; a -&gt; a)
+-&gt; Ord a
+$ccompare :: IdInt -&gt; IdInt -&gt; Ordering
+compare :: IdInt -&gt; IdInt -&gt; Ordering
+$c&lt; :: IdInt -&gt; IdInt -&gt; Bool
+&lt; :: IdInt -&gt; IdInt -&gt; Bool
+$c&lt;= :: IdInt -&gt; IdInt -&gt; Bool
+&lt;= :: IdInt -&gt; IdInt -&gt; Bool
+$c&gt; :: IdInt -&gt; IdInt -&gt; Bool
+&gt; :: IdInt -&gt; IdInt -&gt; Bool
+$c&gt;= :: IdInt -&gt; IdInt -&gt; Bool
+&gt;= :: IdInt -&gt; IdInt -&gt; Bool
+$cmax :: IdInt -&gt; IdInt -&gt; IdInt
+max :: IdInt -&gt; IdInt -&gt; IdInt
+$cmin :: IdInt -&gt; IdInt -&gt; IdInt
+min :: IdInt -&gt; IdInt -&gt; IdInt
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var">Ord</span></span></span></span></span></span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621679067062"><span id="local-6989586621679067067"><span id="local-6989586621679067071"><span class="annot"><span class="annottext">Int -&gt; IdInt -&gt; ShowS
+[IdInt] -&gt; ShowS
+IdInt -&gt; String
+(Int -&gt; IdInt -&gt; ShowS)
+-&gt; (IdInt -&gt; String) -&gt; ([IdInt] -&gt; ShowS) -&gt; Show IdInt
+forall a.
+(Int -&gt; a -&gt; ShowS) -&gt; (a -&gt; String) -&gt; ([a] -&gt; ShowS) -&gt; Show a
+$cshowsPrec :: Int -&gt; IdInt -&gt; ShowS
+showsPrec :: Int -&gt; IdInt -&gt; ShowS
+$cshow :: IdInt -&gt; String
+show :: IdInt -&gt; String
+$cshowList :: [IdInt] -&gt; ShowS
+showList :: [IdInt] -&gt; ShowS
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var">Show</span></span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621679067076"><span id="local-6989586621679067078"><span class="annot"><span class="annottext">(forall x. IdInt -&gt; Rep IdInt x)
+-&gt; (forall x. Rep IdInt x -&gt; IdInt) -&gt; Generic IdInt
+forall x. Rep IdInt x -&gt; IdInt
+forall x. IdInt -&gt; Rep IdInt x
+forall a.
+(forall x. a -&gt; Rep a x) -&gt; (forall x. Rep a x -&gt; a) -&gt; Generic a
+$cfrom :: forall x. IdInt -&gt; Rep IdInt x
+from :: forall x. IdInt -&gt; Rep IdInt x
+$cto :: forall x. Rep IdInt x -&gt; IdInt
+to :: forall x. Rep IdInt x -&gt; IdInt
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Generic</span></span></span></span><span class="hs-special">)</span><span>
+</span><span id="line-36"></span><span>
+</span><span id="line-37"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679067084"><span class="annot"><span class="hs-identifier hs-type">NFData</span></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span></span><span>
+</span><span id="line-38"></span><span>
+</span><span id="line-39"></span><span class="annot"><span class="hs-comment">-- | Untyped named lambda terms.</span></span><span>
+</span><span id="line-40"></span><span class="hs-keyword">data</span><span> </span><span id="LC"><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-var">LC</span></a></span></span><span> </span><span id="local-6989586621679066981"><span class="annot"><a href="#local-6989586621679066981"><span class="hs-identifier hs-type">v</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="Var"><span class="annot"><a href="LambdaPi.LambdaNWays.html#Var"><span class="hs-identifier hs-var">Var</span></a></span></span><span> </span><span class="annot"><a href="#local-6989586621679066981"><span class="hs-identifier hs-type">v</span></a></span><span> </span><span class="hs-glyph">|</span><span> </span><span id="Lam"><span class="annot"><a href="LambdaPi.LambdaNWays.html#Lam"><span class="hs-identifier hs-var">Lam</span></a></span></span><span> </span><span class="annot"><a href="#local-6989586621679066981"><span class="hs-identifier hs-type">v</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679066981"><span class="hs-identifier hs-type">v</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">|</span><span> </span><span id="App"><span class="annot"><a href="LambdaPi.LambdaNWays.html#App"><span class="hs-identifier hs-var">App</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679066981"><span class="hs-identifier hs-type">v</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679066981"><span class="hs-identifier hs-type">v</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-41"></span><span>  </span><span class="hs-keyword">deriving</span><span> </span><span class="hs-special">(</span><span id="local-6989586621679067103"><span id="local-6989586621679067114"><span class="annot"><span class="annottext">LC v -&gt; LC v -&gt; Bool
+(LC v -&gt; LC v -&gt; Bool) -&gt; (LC v -&gt; LC v -&gt; Bool) -&gt; Eq (LC v)
+forall v. Eq v =&gt; LC v -&gt; LC v -&gt; Bool
+forall a. (a -&gt; a -&gt; Bool) -&gt; (a -&gt; a -&gt; Bool) -&gt; Eq a
+$c== :: forall v. Eq v =&gt; LC v -&gt; LC v -&gt; Bool
+== :: LC v -&gt; LC v -&gt; Bool
+$c/= :: forall v. Eq v =&gt; LC v -&gt; LC v -&gt; Bool
+/= :: LC v -&gt; LC v -&gt; Bool
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Eq</span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621679067118"><span id="local-6989586621679067129"><span id="local-6989586621679067132"><span class="annot"><span class="annottext">Int -&gt; LC v -&gt; ShowS
+[LC v] -&gt; ShowS
+LC v -&gt; String
+(Int -&gt; LC v -&gt; ShowS)
+-&gt; (LC v -&gt; String) -&gt; ([LC v] -&gt; ShowS) -&gt; Show (LC v)
+forall v. Show v =&gt; Int -&gt; LC v -&gt; ShowS
+forall v. Show v =&gt; [LC v] -&gt; ShowS
+forall v. Show v =&gt; LC v -&gt; String
+forall a.
+(Int -&gt; a -&gt; ShowS) -&gt; (a -&gt; String) -&gt; ([a] -&gt; ShowS) -&gt; Show a
+$cshowsPrec :: forall v. Show v =&gt; Int -&gt; LC v -&gt; ShowS
+showsPrec :: Int -&gt; LC v -&gt; ShowS
+$cshow :: forall v. Show v =&gt; LC v -&gt; String
+show :: LC v -&gt; String
+$cshowList :: forall v. Show v =&gt; [LC v] -&gt; ShowS
+showList :: [LC v] -&gt; ShowS
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var">Show</span></span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621679067135"><span id="local-6989586621679067137"><span class="annot"><span class="annottext">(forall x. LC v -&gt; Rep (LC v) x)
+-&gt; (forall x. Rep (LC v) x -&gt; LC v) -&gt; Generic (LC v)
+forall x. Rep (LC v) x -&gt; LC v
+forall x. LC v -&gt; Rep (LC v) x
+forall a.
+(forall x. a -&gt; Rep a x) -&gt; (forall x. Rep a x -&gt; a) -&gt; Generic a
+forall v x. Rep (LC v) x -&gt; LC v
+forall v x. LC v -&gt; Rep (LC v) x
+$cfrom :: forall v x. LC v -&gt; Rep (LC v) x
+from :: forall x. LC v -&gt; Rep (LC v) x
+$cto :: forall v x. Rep (LC v) x -&gt; LC v
+to :: forall x. Rep (LC v) x -&gt; LC v
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Generic</span></span></span></span><span class="hs-special">)</span><span>
+</span><span id="line-42"></span><span>
+</span><span id="line-43"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679066922"><span id="local-6989586621679067141"><span class="annot"><span class="hs-identifier hs-type">NFData</span></span><span> </span><span class="annot"><a href="#local-6989586621679066922"><span class="hs-identifier hs-type">v</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">NFData</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679066922"><span class="hs-identifier hs-type">v</span></a></span><span class="hs-special">)</span></span></span><span>
+</span><span id="line-44"></span><span>
+</span><span id="line-45"></span><span class="annot"><span class="hs-comment">-- | Convert a closed named term into scope-safe lambda-pi syntax.</span></span><span>
+</span><span id="line-46"></span><span class="annot"><a href="LambdaPi.LambdaNWays.html#fromLC"><span class="hs-identifier hs-type">fromLC</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">LP.LambdaPi</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-47"></span><span id="fromLC"><span class="annot"><span class="annottext">fromLC :: LC IdInt -&gt; LambdaPi 'VoidS
+</span><a href="LambdaPi.LambdaNWays.html#fromLC"><span class="hs-identifier hs-var hs-var">fromLC</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS -&gt; IntMap (Name 'VoidS) -&gt; LC IdInt -&gt; LambdaPi 'VoidS
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; IntMap (Name n) -&gt; LC IdInt -&gt; LambdaPi n
+</span><a href="#local-6989586621679067160"><span class="hs-identifier hs-var">go</span></a></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+</span><span class="hs-identifier hs-var">emptyScope</span></span><span> </span><span class="annot"><span class="annottext">IntMap (Name 'VoidS)
+forall a. IntMap a
+</span><span class="hs-identifier hs-var">IntMap.empty</span></span><span>
+</span><span id="line-48"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-49"></span><span>    </span><span id="local-6989586621679066928"><span class="annot"><a href="#local-6989586621679067160"><span class="hs-identifier hs-type">go</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679066928"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679066928"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IntMap</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679066928"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">LP.LambdaPi</span></span><span> </span><span class="annot"><a href="#local-6989586621679066928"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-50"></span><span>    </span><span id="local-6989586621679067160"><span class="annot"><span class="annottext">go :: forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; IntMap (Name n) -&gt; LC IdInt -&gt; LambdaPi n
+</span><a href="#local-6989586621679067160"><span class="hs-identifier hs-var hs-var">go</span></a></span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679067170"><span class="annot"><span class="annottext">IntMap (Name n)
+</span><a href="#local-6989586621679067170"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#Var"><span class="hs-identifier hs-type">Var</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span id="local-6989586621679067171"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679067171"><span class="hs-identifier hs-var">i</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-51"></span><span>      </span><span class="annot"><span class="annottext">LambdaPi n
+-&gt; (Name n -&gt; LambdaPi n) -&gt; Maybe (Name n) -&gt; LambdaPi n
+forall b a. b -&gt; (a -&gt; b) -&gt; Maybe a -&gt; b
+</span><span class="hs-identifier hs-var">maybe</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; LambdaPi n
+forall a. HasCallStack =&gt; String -&gt; a
+</span><span class="hs-identifier hs-var">error</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;fromLC: free variable &quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span> </span><span class="annot"><span class="annottext">Int -&gt; String
+forall a. Show a =&gt; a -&gt; String
+</span><span class="hs-identifier hs-var">show</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679067171"><span class="hs-identifier hs-var">i</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Name n -&gt; LambdaPi n
+forall (n :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *).
+Name n -&gt; AST binder sig n
+</span><span class="hs-identifier hs-var">LP.Var</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int -&gt; IntMap (Name n) -&gt; Maybe (Name n)
+forall a. Int -&gt; IntMap a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">IntMap.lookup</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679067171"><span class="hs-identifier hs-var">i</span></a></span><span> </span><span class="annot"><span class="annottext">IntMap (Name n)
+</span><a href="#local-6989586621679067170"><span class="hs-identifier hs-var">env</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-52"></span><span>    </span><span class="annot"><a href="#local-6989586621679067160"><span class="hs-identifier hs-var">go</span></a></span><span> </span><span id="local-6989586621679067177"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679067177"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679067178"><span class="annot"><span class="annottext">IntMap (Name n)
+</span><a href="#local-6989586621679067178"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#App"><span class="hs-identifier hs-type">App</span></a></span><span> </span><span id="local-6989586621679067179"><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067179"><span class="hs-identifier hs-var">f</span></a></span></span><span> </span><span id="local-6989586621679067180"><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067180"><span class="hs-identifier hs-var">a</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-53"></span><span>      </span><span class="annot"><span class="annottext">LambdaPi n -&gt; LambdaPi n -&gt; LambdaPi n
+forall (n :: S). LambdaPi n -&gt; LambdaPi n -&gt; LambdaPi n
+</span><span class="hs-identifier hs-var">LP.App</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n -&gt; IntMap (Name n) -&gt; LC IdInt -&gt; LambdaPi n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; IntMap (Name n) -&gt; LC IdInt -&gt; LambdaPi n
+</span><a href="#local-6989586621679067160"><span class="hs-identifier hs-var">go</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679067177"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">IntMap (Name n)
+</span><a href="#local-6989586621679067178"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067179"><span class="hs-identifier hs-var">f</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n -&gt; IntMap (Name n) -&gt; LC IdInt -&gt; LambdaPi n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; IntMap (Name n) -&gt; LC IdInt -&gt; LambdaPi n
+</span><a href="#local-6989586621679067160"><span class="hs-identifier hs-var">go</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679067177"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">IntMap (Name n)
+</span><a href="#local-6989586621679067178"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067180"><span class="hs-identifier hs-var">a</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-54"></span><span>    </span><span class="annot"><a href="#local-6989586621679067160"><span class="hs-identifier hs-var">go</span></a></span><span> </span><span id="local-6989586621679067182"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679067182"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679067183"><span class="annot"><span class="annottext">IntMap (Name n)
+</span><a href="#local-6989586621679067183"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#Lam"><span class="hs-identifier hs-type">Lam</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span id="local-6989586621679067184"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679067184"><span class="hs-identifier hs-var">i</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679067185"><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067185"><span class="hs-identifier hs-var">body</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-55"></span><span>      </span><span class="annot"><span class="annottext">Scope n
+-&gt; (forall (l :: S). DExt n l =&gt; NameBinder n l -&gt; LambdaPi n)
+-&gt; LambdaPi n
+forall (n :: S) r.
+Distinct n =&gt;
+Scope n -&gt; (forall (l :: S). DExt n l =&gt; NameBinder n l -&gt; r) -&gt; r
+</span><span class="hs-identifier hs-var">withFresh</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679067182"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">((forall (l :: S). DExt n l =&gt; NameBinder n l -&gt; LambdaPi n)
+ -&gt; LambdaPi n)
+-&gt; (forall (l :: S). DExt n l =&gt; NameBinder n l -&gt; LambdaPi n)
+-&gt; LambdaPi n
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621679067195"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679067195"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-56"></span><span>        </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">NameBinder n l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679067195"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-57"></span><span>          </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-58"></span><span>            </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621679067209"><span class="annot"><span class="annottext">env' :: IntMap (Name l)
+</span><a href="#local-6989586621679067209"><span class="hs-identifier hs-var hs-var">env'</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Int -&gt; Name l -&gt; IntMap (Name l) -&gt; IntMap (Name l)
+forall a. Int -&gt; a -&gt; IntMap a -&gt; IntMap a
+</span><span class="hs-identifier hs-var">IntMap.insert</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679067184"><span class="hs-identifier hs-var">i</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder n l -&gt; Name l
+forall (n :: S) (l :: S). NameBinder n l -&gt; Name l
+</span><span class="hs-identifier hs-var">nameOf</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679067195"><span class="hs-identifier hs-var">binder</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">(Name n -&gt; Name l) -&gt; IntMap (Name n) -&gt; IntMap (Name l)
+forall a b. (a -&gt; b) -&gt; IntMap a -&gt; IntMap b
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-identifier hs-var">fmap</span></span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Name l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">sink</span></span><span> </span><span class="annot"><span class="annottext">IntMap (Name n)
+</span><a href="#local-6989586621679067183"><span class="hs-identifier hs-var">env</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-59"></span><span>            </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">NameBinder n l -&gt; LambdaPi l -&gt; LambdaPi n
+forall (n :: S) (l :: S).
+NameBinder n l -&gt; LambdaPi l -&gt; LambdaPi n
+</span><span class="hs-identifier hs-var">LP.Lam</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679067195"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l -&gt; IntMap (Name l) -&gt; LC IdInt -&gt; LambdaPi l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; IntMap (Name n) -&gt; LC IdInt -&gt; LambdaPi n
+</span><a href="#local-6989586621679067160"><span class="hs-identifier hs-var">go</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder n l -&gt; Scope n -&gt; Scope l
+forall (n :: S) (l :: S). NameBinder n l -&gt; Scope n -&gt; Scope l
+</span><span class="hs-identifier hs-var">extendScope</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679067195"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679067182"><span class="hs-identifier hs-var">scope</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">IntMap (Name l)
+</span><a href="#local-6989586621679067209"><span class="hs-identifier hs-var">env'</span></a></span><span> </span><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067185"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-60"></span><span>
+</span><span id="line-61"></span><span class="hs-comment">-- | Convert scope-safe syntax back to a named term, naming variables by their</span><span>
+</span><span id="line-62"></span><span class="hs-comment">-- foil identifiers. @Pi@ is outside the untyped fragment and is an error.</span><span>
+</span><span id="line-63"></span><span id="local-6989586621679066979"><span class="annot"><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier hs-type">toLC</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">LP.LambdaPi</span></span><span> </span><span class="annot"><a href="#local-6989586621679066979"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span></span><span>
+</span><span id="line-64"></span><span id="toLC"><span class="annot"><span class="annottext">toLC :: forall (n :: S). LambdaPi n -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier hs-var hs-var">toLC</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-65"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">LP.Var</span></span><span> </span><span id="local-6989586621679067215"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679067215"><span class="hs-identifier hs-var">x</span></a></span></span><span>        </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">IdInt -&gt; LC IdInt
+forall v. v -&gt; LC v
+</span><a href="LambdaPi.LambdaNWays.html#Var"><span class="hs-identifier hs-var">Var</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int -&gt; IdInt
+</span><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-var">IdInt</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name n -&gt; Int
+forall (l :: S). Name l -&gt; Int
+</span><span class="hs-identifier hs-var">nameId</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679067215"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-66"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">LP.App</span></span><span> </span><span id="local-6989586621679067217"><span class="annot"><span class="annottext">LambdaPi n
+</span><a href="#local-6989586621679067217"><span class="hs-identifier hs-var">f</span></a></span></span><span> </span><span id="local-6989586621679067218"><span class="annot"><span class="annottext">LambdaPi n
+</span><a href="#local-6989586621679067218"><span class="hs-identifier hs-var">a</span></a></span></span><span>      </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">LC IdInt -&gt; LC IdInt -&gt; LC IdInt
+forall v. LC v -&gt; LC v -&gt; LC v
+</span><a href="LambdaPi.LambdaNWays.html#App"><span class="hs-identifier hs-var">App</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">LambdaPi n -&gt; LC IdInt
+forall (n :: S). LambdaPi n -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier hs-var">toLC</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaPi n
+</span><a href="#local-6989586621679067217"><span class="hs-identifier hs-var">f</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">LambdaPi n -&gt; LC IdInt
+forall (n :: S). LambdaPi n -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier hs-var">toLC</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaPi n
+</span><a href="#local-6989586621679067218"><span class="hs-identifier hs-var">a</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-67"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">LP.Lam</span></span><span> </span><span id="local-6989586621679067219"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679067219"><span class="hs-identifier hs-var">binder</span></a></span></span><span> </span><span id="local-6989586621679067220"><span class="annot"><span class="annottext">LambdaPi l
+</span><a href="#local-6989586621679067220"><span class="hs-identifier hs-var">b</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">IdInt -&gt; LC IdInt -&gt; LC IdInt
+forall v. v -&gt; LC v -&gt; LC v
+</span><a href="LambdaPi.LambdaNWays.html#Lam"><span class="hs-identifier hs-var">Lam</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int -&gt; IdInt
+</span><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-var">IdInt</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name l -&gt; Int
+forall (l :: S). Name l -&gt; Int
+</span><span class="hs-identifier hs-var">nameId</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder n l -&gt; Name l
+forall (n :: S) (l :: S). NameBinder n l -&gt; Name l
+</span><span class="hs-identifier hs-var">nameOf</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679067219"><span class="hs-identifier hs-var">binder</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">LambdaPi l -&gt; LC IdInt
+forall (n :: S). LambdaPi n -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier hs-var">toLC</span></a></span><span> </span><span class="annot"><span class="annottext">LambdaPi l
+</span><a href="#local-6989586621679067220"><span class="hs-identifier hs-var">b</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-68"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">LP.Pi</span></span><span> </span><span class="annot"><span class="annottext">LambdaPi n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">LambdaPi l
+</span><span class="hs-identifier">_</span></span><span>     </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">String -&gt; LC IdInt
+forall a. HasCallStack =&gt; String -&gt; a
+</span><span class="hs-identifier hs-var">error</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;toLC: Pi is outside the untyped lambda fragment&quot;</span></span><span>
+</span><span id="line-69"></span><span>
+</span><span id="line-70"></span><span class="annot"><span class="hs-comment">-- | Normal form by the generic NbE.</span></span><span>
+</span><span id="line-71"></span><span class="annot"><a href="LambdaPi.LambdaNWays.html#nfGeneric"><span class="hs-identifier hs-type">nfGeneric</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span>
+</span><span id="line-72"></span><span id="nfGeneric"><span class="annot"><span class="annottext">nfGeneric :: LC IdInt -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#nfGeneric"><span class="hs-identifier hs-var hs-var">nfGeneric</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaPi 'VoidS -&gt; LC IdInt
+forall (n :: S). LambdaPi n -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier hs-var">toLC</span></a></span><span> </span><span class="annot"><span class="annottext">(LambdaPi 'VoidS -&gt; LC IdInt)
+-&gt; (LC IdInt -&gt; LambdaPi 'VoidS) -&gt; LC IdInt -&gt; LC IdInt
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS -&gt; LambdaPi 'VoidS -&gt; LambdaPi 'VoidS
+forall (n :: S). Distinct n =&gt; Scope n -&gt; LambdaPi n -&gt; LambdaPi n
+</span><span class="hs-identifier hs-var">LP.nf</span></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+</span><span class="hs-identifier hs-var">emptyScope</span></span><span> </span><span class="annot"><span class="annottext">(LambdaPi 'VoidS -&gt; LambdaPi 'VoidS)
+-&gt; (LC IdInt -&gt; LambdaPi 'VoidS) -&gt; LC IdInt -&gt; LambdaPi 'VoidS
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">LC IdInt -&gt; LambdaPi 'VoidS
+</span><a href="LambdaPi.LambdaNWays.html#fromLC"><span class="hs-identifier hs-var">fromLC</span></a></span><span>
+</span><span id="line-73"></span><span>
+</span><span id="line-74"></span><span class="annot"><span class="hs-comment">-- | Normal form by the monomorphic NbE.</span></span><span>
+</span><span id="line-75"></span><span class="annot"><a href="LambdaPi.LambdaNWays.html#nfMono"><span class="hs-identifier hs-type">nfMono</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span>
+</span><span id="line-76"></span><span id="nfMono"><span class="annot"><span class="annottext">nfMono :: LC IdInt -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#nfMono"><span class="hs-identifier hs-var hs-var">nfMono</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaPi 'VoidS -&gt; LC IdInt
+forall (n :: S). LambdaPi n -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier hs-var">toLC</span></a></span><span> </span><span class="annot"><span class="annottext">(LambdaPi 'VoidS -&gt; LC IdInt)
+-&gt; (LC IdInt -&gt; LambdaPi 'VoidS) -&gt; LC IdInt -&gt; LC IdInt
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS -&gt; LambdaPi 'VoidS -&gt; LambdaPi 'VoidS
+forall (n :: S). Distinct n =&gt; Scope n -&gt; LambdaPi n -&gt; LambdaPi n
+</span><a href="LambdaPi.Monomorphic.html#nf"><span class="hs-identifier hs-var">Mono.nf</span></a></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+</span><span class="hs-identifier hs-var">emptyScope</span></span><span> </span><span class="annot"><span class="annottext">(LambdaPi 'VoidS -&gt; LambdaPi 'VoidS)
+-&gt; (LC IdInt -&gt; LambdaPi 'VoidS) -&gt; LC IdInt -&gt; LambdaPi 'VoidS
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">LC IdInt -&gt; LambdaPi 'VoidS
+</span><a href="LambdaPi.LambdaNWays.html#fromLC"><span class="hs-identifier hs-var">fromLC</span></a></span><span>
+</span><span id="line-77"></span><span>
+</span><span id="line-78"></span><span class="annot"><span class="hs-comment">-- | Normal form by the reference substitution normaliser.</span></span><span>
+</span><span id="line-79"></span><span class="annot"><a href="LambdaPi.LambdaNWays.html#nfSubst"><span class="hs-identifier hs-type">nfSubst</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span>
+</span><span id="line-80"></span><span id="nfSubst"><span class="annot"><span class="annottext">nfSubst :: LC IdInt -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#nfSubst"><span class="hs-identifier hs-var hs-var">nfSubst</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaPi 'VoidS -&gt; LC IdInt
+forall (n :: S). LambdaPi n -&gt; LC IdInt
+</span><a href="LambdaPi.LambdaNWays.html#toLC"><span class="hs-identifier hs-var">toLC</span></a></span><span> </span><span class="annot"><span class="annottext">(LambdaPi 'VoidS -&gt; LC IdInt)
+-&gt; (LC IdInt -&gt; LambdaPi 'VoidS) -&gt; LC IdInt -&gt; LC IdInt
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS -&gt; LambdaPi 'VoidS -&gt; LambdaPi 'VoidS
+forall (n :: S). Distinct n =&gt; Scope n -&gt; LambdaPi n -&gt; LambdaPi n
+</span><span class="hs-identifier hs-var">LP.nfSubst</span></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+</span><span class="hs-identifier hs-var">emptyScope</span></span><span> </span><span class="annot"><span class="annottext">(LambdaPi 'VoidS -&gt; LambdaPi 'VoidS)
+-&gt; (LC IdInt -&gt; LambdaPi 'VoidS) -&gt; LC IdInt -&gt; LambdaPi 'VoidS
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">LC IdInt -&gt; LambdaPi 'VoidS
+</span><a href="LambdaPi.LambdaNWays.html#fromLC"><span class="hs-identifier hs-var">fromLC</span></a></span><span>
+</span><span id="line-81"></span><span>
+</span><span id="line-82"></span><span class="annot"><span class="hs-comment">-- | &#945;-equivalence, through the scope-safe terms.</span></span><span>
+</span><span id="line-83"></span><span class="annot"><a href="LambdaPi.LambdaNWays.html#aeq"><span class="hs-identifier hs-type">aeq</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#LC"><span class="hs-identifier hs-type">LC</span></a></span><span> </span><span class="annot"><a href="LambdaPi.LambdaNWays.html#IdInt"><span class="hs-identifier hs-type">IdInt</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Bool</span></span><span>
+</span><span id="line-84"></span><span id="aeq"><span class="annot"><span class="annottext">aeq :: LC IdInt -&gt; LC IdInt -&gt; Bool
+</span><a href="LambdaPi.LambdaNWays.html#aeq"><span class="hs-identifier hs-var hs-var">aeq</span></a></span></span><span> </span><span id="local-6989586621679067228"><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067228"><span class="hs-identifier hs-var">a</span></a></span></span><span> </span><span id="local-6989586621679067229"><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067229"><span class="hs-identifier hs-var">b</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS -&gt; LambdaPi 'VoidS -&gt; LambdaPi 'VoidS -&gt; Bool
+forall (sig :: * -&gt; * -&gt; *) (n :: S) (binder :: S -&gt; S -&gt; *).
+(ZipMatchK sig, Distinct n, UnifiablePattern binder) =&gt;
+Scope n -&gt; AST binder sig n -&gt; AST binder sig n -&gt; Bool
+</span><span class="hs-identifier hs-var">alphaEquiv</span></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+</span><span class="hs-identifier hs-var">emptyScope</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">LC IdInt -&gt; LambdaPi 'VoidS
+</span><a href="LambdaPi.LambdaNWays.html#fromLC"><span class="hs-identifier hs-var">fromLC</span></a></span><span> </span><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067228"><span class="hs-identifier hs-var">a</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">LC IdInt -&gt; LambdaPi 'VoidS
+</span><a href="LambdaPi.LambdaNWays.html#fromLC"><span class="hs-identifier hs-var">fromLC</span></a></span><span> </span><span class="annot"><span class="annottext">LC IdInt
+</span><a href="#local-6989586621679067229"><span class="hs-identifier hs-var">b</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-85"></span></pre></body></html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds         #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE FlexibleInstances #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# OPTIONS_GHC -Wno-orphans #-}</span><span>  </span><span class="hs-comment">-- the IsString instance of a synonym over library types</span><span>
+</span><span id="line-4"></span><span class="hs-comment">-- | Parsing terms of the monolithic language from strings: the</span><span>
+</span><span id="line-5"></span><span class="hs-comment">-- BNFC-generated lexer and parser plus free-foil's generated scope</span><span>
+</span><span id="line-6"></span><span class="hs-comment">-- resolution. The syntax is that of lambda-pi, pairs and naturals together;</span><span>
+</span><span id="line-7"></span><span class="hs-comment">-- a pattern is a name or a pair of names in parentheses, so @split p as</span><span>
+</span><span id="line-8"></span><span class="hs-comment">-- (x, y) in t@ and @natrec n { zero -&gt; z ; suc (k, r) -&gt; s }@. The 'IsString'</span><span>
+</span><span id="line-9"></span><span class="hs-comment">-- instance parses a closed term; 'parseOpen' takes a scope and an</span><span>
+</span><span id="line-10"></span><span class="hs-comment">-- environment for the free variables.</span><span>
+</span><span id="line-11"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Monolith.Parser.html"><span class="hs-identifier">Monolith.Parser</span></a></span><span>
+</span><span id="line-12"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Monolith.Parser.html#parseMonolith"><span class="hs-identifier">parseMonolith</span></a></span><span>
+</span><span id="line-13"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.Parser.html#parseOpen"><span class="hs-identifier">parseOpen</span></a></span><span>
+</span><span id="line-14"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.Parser.html#resolve"><span class="hs-identifier">resolve</span></a></span><span>
+</span><span id="line-15"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">withFreeVars</span></span><span>
+</span><span id="line-16"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-17"></span><span>
+</span><span id="line-18"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">IsString</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-19"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Map.Strict</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Map</span></span><span class="hs-special">)</span><span>
+</span><span id="line-20"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.Map.Strict</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Map</span></span><span>
+</span><span id="line-21"></span><span>
+</span><span id="line-22"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-23"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Demo.Parsing</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">parseWith</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">resolveWith</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">withFreeVars</span></span><span class="hs-special">)</span><span>
+</span><span id="line-24"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Monolith.html"><span class="hs-identifier">Monolith</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier">Monolith</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-25"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Monolith.Generated.html"><span class="hs-identifier">Monolith.Generated</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#toTerm"><span class="hs-identifier">toTerm</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-26"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Monolith.Syntax.Abs</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Term</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">VarIdent</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-27"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Monolith.Syntax.Par</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">myLexer</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">pTerm</span></span><span class="hs-special">)</span><span>
+</span><span id="line-28"></span><span>
+</span><span id="line-29"></span><span class="hs-comment">-- | Resolve a raw term into scope-safe syntax; a free variable missing from</span><span>
+</span><span id="line-30"></span><span class="hs-comment">-- the environment is an error.</span><span>
+</span><span id="line-31"></span><span id="local-6989586621679084424"><span class="annot"><a href="Monolith.Parser.html#resolve"><span class="hs-identifier hs-type">resolve</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084424"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679084424"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679084424"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Term</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084424"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-32"></span><span id="resolve"><span class="annot"><span class="annottext">resolve :: forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Map String (Name n) -&gt; Term -&gt; Monolith n
+</span><a href="Monolith.Parser.html#resolve"><span class="hs-identifier hs-var hs-var">resolve</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(Scope n -&gt; Map VarIdent (Name n) -&gt; Term -&gt; Monolith n)
+-&gt; (String -&gt; VarIdent)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; Term
+-&gt; Monolith n
+forall ident (n :: S) raw ast.
+Ord ident =&gt;
+(Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast)
+-&gt; (String -&gt; ident)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; raw
+-&gt; ast
+</span><span class="hs-identifier hs-var">resolveWith</span></span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Map VarIdent (Name n) -&gt; Term -&gt; Monolith n
+forall (o :: S).
+(Distinct o, Ord VarIdent) =&gt;
+Scope o -&gt; Map VarIdent (Name o) -&gt; Term -&gt; Term o
+</span><a href="Monolith.Generated.html#toTerm"><span class="hs-identifier hs-var">toTerm</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; VarIdent
+</span><span class="hs-identifier hs-var">VarIdent</span></span><span>
+</span><span id="line-33"></span><span>
+</span><span id="line-34"></span><span class="annot"><span class="hs-comment">-- | Parse a term in a scope, given the names of the variables in it.</span></span><span>
+</span><span id="line-35"></span><span id="local-6989586621679084438"><span class="annot"><a href="Monolith.Parser.html#parseOpen"><span class="hs-identifier hs-type">parseOpen</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084438"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679084438"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Map</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621679084438"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084438"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span></span><span>
+</span><span id="line-36"></span><span id="parseOpen"><span class="annot"><span class="annottext">parseOpen :: forall (n :: S).
+Distinct n =&gt;
+Scope n
+-&gt; Map String (Name n) -&gt; String -&gt; Either String (Monolith n)
+</span><a href="Monolith.Parser.html#parseOpen"><span class="hs-identifier hs-var hs-var">parseOpen</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(String -&gt; Either String Term)
+-&gt; (Scope n -&gt; Map VarIdent (Name n) -&gt; Term -&gt; Monolith n)
+-&gt; (String -&gt; VarIdent)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; String
+-&gt; Either String (Monolith n)
+forall ident raw (n :: S) ast.
+Ord ident =&gt;
+(String -&gt; Either String raw)
+-&gt; (Scope n -&gt; Map ident (Name n) -&gt; raw -&gt; ast)
+-&gt; (String -&gt; ident)
+-&gt; Scope n
+-&gt; Map String (Name n)
+-&gt; String
+-&gt; Either String ast
+</span><span class="hs-identifier hs-var">parseWith</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Token] -&gt; Either String Term
+</span><span class="hs-identifier hs-var">pTerm</span></span><span> </span><span class="annot"><span class="annottext">([Token] -&gt; Either String Term)
+-&gt; (String -&gt; [Token]) -&gt; String -&gt; Either String Term
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; [Token]
+</span><span class="hs-identifier hs-var">myLexer</span></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Map VarIdent (Name n) -&gt; Term -&gt; Monolith n
+forall (o :: S).
+(Distinct o, Ord VarIdent) =&gt;
+Scope o -&gt; Map VarIdent (Name o) -&gt; Term -&gt; Term o
+</span><a href="Monolith.Generated.html#toTerm"><span class="hs-identifier hs-var">toTerm</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; VarIdent
+</span><span class="hs-identifier hs-var">VarIdent</span></span><span>
+</span><span id="line-37"></span><span>
+</span><span id="line-38"></span><span class="annot"><span class="hs-comment">-- | Parse a closed term.</span></span><span>
+</span><span id="line-39"></span><span class="annot"><a href="Monolith.Parser.html#parseMonolith"><span class="hs-identifier hs-type">parseMonolith</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span class="hs-special">)</span><span>
+</span><span id="line-40"></span><span id="parseMonolith"><span class="annot"><span class="annottext">parseMonolith :: String -&gt; Either String (Monolith 'VoidS)
+</span><a href="Monolith.Parser.html#parseMonolith"><span class="hs-identifier hs-var hs-var">parseMonolith</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+-&gt; Map String (Name 'VoidS)
+-&gt; String
+-&gt; Either String (Monolith 'VoidS)
+forall (n :: S).
+Distinct n =&gt;
+Scope n
+-&gt; Map String (Name n) -&gt; String -&gt; Either String (Monolith n)
+</span><a href="Monolith.Parser.html#parseOpen"><span class="hs-identifier hs-var">parseOpen</span></a></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+</span><span class="hs-identifier hs-var">emptyScope</span></span><span> </span><span class="annot"><span class="annottext">Map String (Name 'VoidS)
+forall k a. Map k a
+</span><span class="hs-identifier hs-var">Map.empty</span></span><span>
+</span><span id="line-41"></span><span>
+</span><span id="line-42"></span><span class="hs-keyword">instance</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IsString</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-43"></span><span>  </span><span id="local-6989586621679084488"><span class="annot"><span class="annottext">fromString :: String -&gt; Monolith 'VoidS
+</span><span class="hs-identifier hs-var hs-var hs-var">fromString</span></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(String -&gt; Monolith 'VoidS)
+-&gt; (Monolith 'VoidS -&gt; Monolith 'VoidS)
+-&gt; Either String (Monolith 'VoidS)
+-&gt; Monolith 'VoidS
+forall a c b. (a -&gt; c) -&gt; (b -&gt; c) -&gt; Either a b -&gt; c
+</span><span class="hs-identifier hs-var">either</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; Monolith 'VoidS
+forall a. HasCallStack =&gt; String -&gt; a
+</span><span class="hs-identifier hs-var">error</span></span><span> </span><span class="annot"><span class="annottext">(String -&gt; Monolith 'VoidS)
+-&gt; (String -&gt; String) -&gt; String -&gt; Monolith 'VoidS
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;Monolith.Parser: &quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; String
+forall a. [a] -&gt; [a] -&gt; [a]
+</span><span class="hs-operator hs-var">++</span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Monolith 'VoidS -&gt; Monolith 'VoidS
+forall a. a -&gt; a
+</span><span class="hs-identifier hs-var">id</span></span><span> </span><span class="annot"><span class="annottext">(Either String (Monolith 'VoidS) -&gt; Monolith 'VoidS)
+-&gt; (String -&gt; Either String (Monolith 'VoidS))
+-&gt; String
+-&gt; Monolith 'VoidS
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; Either String (Monolith 'VoidS)
+</span><a href="Monolith.Parser.html#parseMonolith"><span class="hs-identifier hs-var">parseMonolith</span></a></span><span>
+</span><span id="line-44"></span></pre></body></html>

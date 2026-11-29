@@ -1,0 +1,1120 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds           #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE FlexibleContexts    #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE GADTs               #-}</span><span>
+</span><span id="line-4"></span><span class="hs-pragma">{-# LANGUAGE LambdaCase          #-}</span><span>
+</span><span id="line-5"></span><span class="hs-pragma">{-# LANGUAGE RankNTypes          #-}</span><span>
+</span><span id="line-6"></span><span class="hs-pragma">{-# LANGUAGE ScopedTypeVariables #-}</span><span>
+</span><span id="line-7"></span><span class="hs-pragma">{-# LANGUAGE PatternSynonyms     #-}</span><span>
+</span><span id="line-8"></span><span class="hs-pragma">{-# LANGUAGE ViewPatterns        #-}</span><span>
+</span><span id="line-9"></span><span class="hs-comment">-- | Subtyping and conversion, in the checker's monad.</span><span>
+</span><span id="line-10"></span><span class="hs-comment">--</span><span>
+</span><span id="line-11"></span><span class="hs-comment">-- The library's conversion decides the common case: two values compared</span><span>
+</span><span id="line-12"></span><span class="hs-comment">-- in the context's variance. Where it answers no, the checker explains the</span><span>
+</span><span id="line-13"></span><span class="hs-comment">-- failure on the heads, with the term whose type is compared where a</span><span>
+</span><span id="line-14"></span><span class="hs-comment">-- restriction needs it: a term of an unrestricted type stands at a</span><span>
+</span><span id="line-15"></span><span class="hs-comment">-- restricted one when it agrees with each face, and a function does so</span><span>
+</span><span id="line-16"></span><span class="hs-comment">-- when its applications do. There is no unification: a mismatch is an</span><span>
+</span><span id="line-17"></span><span class="hs-comment">-- error.</span><span>
+</span><span id="line-18"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html"><span class="hs-identifier">Rzk.Check.Conversion</span></a></span><span>
+</span><span id="line-19"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#subtype"><span class="hs-identifier">subtype</span></a></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#subtypeValues"><span class="hs-identifier">subtypeValues</span></a></span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#convertTerms"><span class="hs-identifier">convertTerms</span></a></span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#convertTypes"><span class="hs-identifier">convertTypes</span></a></span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#holesTolerated"><span class="hs-identifier">holesTolerated</span></a></span><span>
+</span><span id="line-24"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-25"></span><span>
+</span><span id="line-26"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad</span></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">unless</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">when</span></span><span class="hs-special">)</span><span>
+</span><span id="line-27"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>       </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Distinct</span></span><span class="hs-special">)</span><span>
+</span><span id="line-28"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>       </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Foil</span></span><span>
+</span><span id="line-29"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span>  </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">AST</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-30"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE</span></span><span>             </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">NbE</span></span><span>
+</span><span id="line-31"></span><span>
+</span><span id="line-32"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Language.Rzk.Foil.Names.html"><span class="hs-identifier">Language.Rzk.Foil.Names</span></a></span><span>  </span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#TModality"><span class="hs-identifier">TModality</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-33"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Context.html"><span class="hs-identifier">Rzk.Check.Context</span></a></span><span>
+</span><span id="line-34"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Error.html"><span class="hs-identifier">Rzk.Check.Error</span></a></span><span>
+</span><span id="line-35"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Monad.html"><span class="hs-identifier">Rzk.Check.Monad</span></a></span><span>
+</span><span id="line-36"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Syntax.html"><span class="hs-identifier">Rzk.Check.Syntax</span></a></span><span>
+</span><span id="line-37"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Topes.html"><span class="hs-identifier">Rzk.Check.Topes</span></a></span><span>
+</span><span id="line-38"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Value.html"><span class="hs-identifier">Rzk.Check.Value</span></a></span><span>
+</span><span id="line-39"></span><span>
+</span><span id="line-40"></span><span class="hs-comment">-- | Check that the actual type of a term is a subtype of the expected type.</span><span>
+</span><span id="line-41"></span><span class="hs-comment">-- The arguments are the term, its expected type, and its actual inferred type.</span><span>
+</span><span id="line-42"></span><span id="local-6989586621680361972"><span class="annot"><a href="Rzk.Check.Conversion.html#subtype"><span class="hs-identifier hs-type">subtype</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621680361972"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Syntax.html#Core"><span class="hs-identifier hs-type">Core</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361972"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361972"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361972"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Monad.html#Check"><span class="hs-identifier hs-type">Check</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361972"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span></span><span>
+</span><span id="line-43"></span><span id="subtype"><span class="annot"><span class="annottext">subtype :: forall (n :: S).
+Distinct n =&gt;
+Core n -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#subtype"><span class="hs-identifier hs-var hs-var">subtype</span></a></span></span><span> </span><span id="local-6989586621680362137"><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362137"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span id="local-6989586621680362138"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362138"><span class="hs-identifier hs-var">expected</span></a></span></span><span> </span><span id="local-6989586621680362139"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362139"><span class="hs-identifier hs-var">actual</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Core n -&gt; Maybe (Core n)
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362137"><span class="hs-identifier hs-var">term</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Covariant"><span class="hs-identifier hs-var">Covariant</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362138"><span class="hs-identifier hs-var">expected</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362139"><span class="hs-identifier hs-var">actual</span></a></span><span>
+</span><span id="line-44"></span><span>
+</span><span id="line-45"></span><span class="hs-comment">-- | Check that the second type (actual) is a subtype of the first (expected),</span><span>
+</span><span id="line-46"></span><span class="hs-comment">-- with no term at hand.</span><span>
+</span><span id="line-47"></span><span id="local-6989586621680361981"><span class="annot"><a href="Rzk.Check.Conversion.html#subtypeValues"><span class="hs-identifier hs-type">subtypeValues</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621680361981"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361981"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361981"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Monad.html#Check"><span class="hs-identifier hs-type">Check</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361981"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span></span><span>
+</span><span id="line-48"></span><span id="subtypeValues"><span class="annot"><span class="annottext">subtypeValues :: forall (n :: S). Distinct n =&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#subtypeValues"><span class="hs-identifier hs-var hs-var">subtypeValues</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Covariant"><span class="hs-identifier hs-var">Covariant</span></a></span><span>
+</span><span id="line-49"></span><span>
+</span><span id="line-50"></span><span class="annot"><span class="hs-comment">-- | Two types are convertible.</span></span><span>
+</span><span id="line-51"></span><span id="local-6989586621680362144"><span class="annot"><a href="Rzk.Check.Conversion.html#convertTypes"><span class="hs-identifier hs-type">convertTypes</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621680362144"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362144"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362144"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Monad.html#Check"><span class="hs-identifier hs-type">Check</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362144"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span></span><span>
+</span><span id="line-52"></span><span id="convertTypes"><span class="annot"><span class="annottext">convertTypes :: forall (n :: S). Distinct n =&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#convertTypes"><span class="hs-identifier hs-var hs-var">convertTypes</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Invariant"><span class="hs-identifier hs-var">Invariant</span></a></span><span>
+</span><span id="line-53"></span><span>
+</span><span id="line-54"></span><span class="annot"><span class="hs-comment">-- | Two terms are convertible.</span></span><span>
+</span><span id="line-55"></span><span id="local-6989586621680362148"><span class="annot"><a href="Rzk.Check.Conversion.html#convertTerms"><span class="hs-identifier hs-type">convertTerms</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621680362148"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362148"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362148"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Monad.html#Check"><span class="hs-identifier hs-type">Check</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362148"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span></span><span>
+</span><span id="line-56"></span><span id="convertTerms"><span class="annot"><span class="annottext">convertTerms :: forall (n :: S). Distinct n =&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#convertTerms"><span class="hs-identifier hs-var hs-var">convertTerms</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Invariant"><span class="hs-identifier hs-var">Invariant</span></a></span><span>
+</span><span id="line-57"></span><span>
+</span><span id="line-58"></span><span class="hs-comment">-- | In a lenient hole mode, a term that still carries a hole is work in</span><span>
+</span><span id="line-59"></span><span class="hs-comment">-- progress, and a mismatch around it is tolerated.</span><span>
+</span><span id="line-60"></span><span id="local-6989586621680361985"><span class="annot"><a href="Rzk.Check.Conversion.html#holesTolerated"><span class="hs-identifier hs-type">holesTolerated</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Check.Syntax.html#Core"><span class="hs-identifier hs-type">Core</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361985"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Monad.html#Check"><span class="hs-identifier hs-type">Check</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361985"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Bool</span></span></span><span>
+</span><span id="line-61"></span><span id="holesTolerated"><span class="annot"><span class="annottext">holesTolerated :: forall (n :: S). Core n -&gt; Check n Bool
+</span><a href="Rzk.Check.Conversion.html#holesTolerated"><span class="hs-identifier hs-var hs-var">holesTolerated</span></a></span></span><span> </span><span id="local-6989586621680362153"><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362153"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(Context n -&gt; Bool) -&gt; Check n Bool
+forall (n :: S) a. (Context n -&gt; a) -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#asksContext"><span class="hs-identifier hs-var">asksContext</span></a></span><span> </span><span class="annot"><span class="annottext">((Context n -&gt; Bool) -&gt; Check n Bool)
+-&gt; (Context n -&gt; Bool) -&gt; Check n Bool
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621680362155"><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362155"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-62"></span><span>  </span><span class="annot"><span class="annottext">Options -&gt; HoleMode
+</span><a href="Rzk.Check.Context.html#optHoles"><span class="hs-identifier hs-var">optHoles</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Context n -&gt; Options
+forall (n :: S). Context n -&gt; Options
+</span><a href="Rzk.Check.Context.html#ctxOptions"><span class="hs-identifier hs-var">ctxOptions</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362155"><span class="hs-identifier hs-var">ctx</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">HoleMode -&gt; HoleMode -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">HoleMode
+</span><a href="Rzk.Check.Context.html#HolesDeferred"><span class="hs-identifier hs-var">HolesDeferred</span></a></span><span> </span><span class="annot"><span class="annottext">Bool -&gt; Bool -&gt; Bool
+</span><span class="hs-operator hs-var">&amp;&amp;</span></span><span> </span><span class="annot"><span class="annottext">Core n -&gt; Bool
+forall (n :: S). Core n -&gt; Bool
+</span><a href="Rzk.Check.Syntax.html#containsHole"><span class="hs-identifier hs-var">containsHole</span></a></span><span> </span><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362153"><span class="hs-identifier hs-var">term</span></a></span><span>
+</span><span id="line-63"></span><span>
+</span><span id="line-64"></span><span class="hs-comment">-- | Compare expected with actual in the given variance. The optional core term</span><span>
+</span><span id="line-65"></span><span class="hs-comment">-- is the actual term whose type is being compared; it is needed when checking</span><span>
+</span><span id="line-66"></span><span class="hs-comment">-- that an unrestricted term satisfies the faces of a restricted expected type.</span><span>
+</span><span id="line-67"></span><span class="annot"><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-type">compareWith</span></a></span><span>
+</span><span id="line-68"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="hs-keyword">forall</span><span> </span><span id="local-6989586621680361979"><span class="annot"><a href="#local-6989586621680361979"><span class="hs-identifier hs-type">n</span></a></span></span><span class="hs-operator">.</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621680361979"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-69"></span><span>  </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Syntax.html#Core"><span class="hs-identifier hs-type">Core</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361979"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Variance"><span class="hs-identifier hs-type">Variance</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361979"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361979"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Monad.html#Check"><span class="hs-identifier hs-type">Check</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680361979"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span><span>
+</span><span id="line-70"></span><span id="compareWith"><span class="annot"><span class="annottext">compareWith :: forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var hs-var">compareWith</span></a></span></span><span> </span><span id="local-6989586621680362169"><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362169"><span class="hs-identifier hs-var">mterm</span></a></span></span><span> </span><span id="local-6989586621680362170"><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362170"><span class="hs-identifier hs-var">variance</span></a></span></span><span> </span><span id="local-6989586621680362171"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362171"><span class="hs-identifier hs-var">expected</span></a></span></span><span> </span><span id="local-6989586621680362172"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362172"><span class="hs-identifier hs-var">actual</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-71"></span><span>  </span><span class="annot"><span class="annottext">Action n -&gt; Check n () -&gt; Check n ()
+forall (n :: S) a. Distinct n =&gt; Action n -&gt; Check n a -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#performing"><span class="hs-identifier hs-var">performing</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value n -&gt; Value n -&gt; Action n
+forall (n :: S). Value n -&gt; Value n -&gt; Action n
+</span><a href="Rzk.Check.Context.html#ActionConvert"><span class="hs-identifier hs-var">ActionConvert</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362171"><span class="hs-identifier hs-var">expected</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362172"><span class="hs-identifier hs-var">actual</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">(Check n () -&gt; Check n ()) -&gt; Check n () -&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-72"></span><span>    </span><span id="local-6989586621680362175"><span class="annot"><a href="#local-6989586621680362175"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Check n (Context n)
+forall (n :: S). Check n (Context n)
+</span><a href="Rzk.Check.Monad.html#askContext"><span class="hs-identifier hs-var">askContext</span></a></span><span>
+</span><span id="line-73"></span><span>    </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362177"><span class="annot"><a href="#local-6989586621680362177"><span class="hs-identifier hs-var hs-var">topes</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Context n -&gt; TopeContext n
+forall (n :: S). Context n -&gt; TopeContext n
+</span><a href="Rzk.Check.Context.html#ctxTopes"><span class="hs-identifier hs-var">ctxTopes</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362175"><span class="hs-identifier hs-var">ctx</span></a></span><span>
+</span><span id="line-74"></span><span>        </span><span id="local-6989586621680362179"><span class="annot"><a href="#local-6989586621680362179"><span class="hs-identifier hs-var hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Context n -&gt; Scope n
+forall (n :: S). Context n -&gt; Scope n
+</span><a href="Rzk.Check.Context.html#ctxScope"><span class="hs-identifier hs-var">ctxScope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362175"><span class="hs-identifier hs-var">ctx</span></a></span><span>
+</span><span id="line-75"></span><span>        </span><span id="local-6989586621680362181"><span class="annot"><a href="#local-6989586621680362181"><span class="hs-identifier hs-var hs-var">ctx'</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Variance -&gt; Context n -&gt; Context n
+forall (n :: S). Variance -&gt; Context n -&gt; Context n
+</span><a href="Rzk.Check.Context.html#withVariance"><span class="hs-identifier hs-var">withVariance</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362170"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362175"><span class="hs-identifier hs-var">ctx</span></a></span><span>
+</span><span id="line-76"></span><span>        </span><span id="local-6989586621680362183"><span class="annot"><a href="#local-6989586621680362183"><span class="hs-identifier hs-var hs-var">agrees</span></a></span></span><span> </span><span id="local-6989586621680362184"><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362184"><span class="hs-identifier hs-var">c</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Context n -&gt; Value n -&gt; Value n -&gt; Bool
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Value n -&gt; Bool
+</span><a href="Rzk.Check.Value.html#conv"><span class="hs-identifier hs-var">conv</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621680362179"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Variance -&gt; Context n -&gt; Context n
+forall (n :: S). Variance -&gt; Context n -&gt; Context n
+</span><a href="Rzk.Check.Context.html#withVariance"><span class="hs-identifier hs-var">withVariance</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362170"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362184"><span class="hs-identifier hs-var">c</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362171"><span class="hs-identifier hs-var">expected</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362172"><span class="hs-identifier hs-var">actual</span></a></span><span>
+</span><span id="line-77"></span><span>    </span><span class="annot"><span class="hs-identifier hs-type">unless</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Topes.html#entailsBottom"><span class="hs-identifier hs-type">entailsBottom</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362177"><span class="hs-identifier hs-type">topes</span></a></span><span> </span><span class="annot"><span class="hs-operator hs-type">||</span></span><span> </span><span class="annot"><a href="#local-6989586621680362183"><span class="hs-identifier hs-type">agrees</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362181"><span class="hs-identifier hs-type">ctx'</span></a></span><span> </span><span class="annot"><span class="hs-operator hs-type">||</span></span><span> </span><span class="annot"><a href="Rzk.Check.Topes.html#inAlternatives"><span class="hs-identifier hs-type">inAlternatives</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362177"><span class="hs-identifier hs-type">topes</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="#local-6989586621680362183"><span class="hs-identifier hs-type">agrees</span></a></span><span> </span><span class="annot"><span class="hs-operator hs-type">.</span></span><span> </span><span class="annot"><a href="#local-6989586621680362190"><span class="hs-identifier hs-type">withTopes</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362181"><span class="hs-identifier hs-type">ctx'</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="hs-operator hs-type">$</span></span><span>
+</span><span id="line-78"></span><span>      </span><span class="annot"><a href="Rzk.Check.Conversion.html#explain"><span class="hs-identifier hs-type">explain</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362169"><span class="hs-identifier hs-type">mterm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362170"><span class="hs-identifier hs-type">variance</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362171"><span class="hs-identifier hs-type">expected</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362172"><span class="hs-identifier hs-type">actual</span></a></span><span>
+</span><span id="line-79"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-80"></span><span>    </span><span id="local-6989586621680362190"><span class="annot"><span class="annottext">withTopes :: Context n -&gt; TopeContext n -&gt; Context n
+</span><a href="#local-6989586621680362190"><span class="hs-identifier hs-var hs-var">withTopes</span></a></span></span><span> </span><span id="local-6989586621680362192"><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362192"><span class="hs-identifier hs-var">c</span></a></span></span><span> </span><span id="local-6989586621680362193"><span class="annot"><span class="annottext">TopeContext n
+</span><a href="#local-6989586621680362193"><span class="hs-identifier hs-var">t</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362192"><span class="hs-identifier hs-var">c</span></a></span><span> </span><span class="hs-special">{</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#ctxTopes"><span class="hs-identifier hs-var">ctxTopes</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="#local-6989586621680362193"><span class="hs-identifier hs-type">t</span></a></span><span> </span><span class="hs-special">}</span><span>
+</span><span id="line-81"></span><span>
+</span><span id="line-82"></span><span class="hs-comment">-- | Explain a failed value comparison, and perform the checks that need more</span><span>
+</span><span id="line-83"></span><span class="hs-comment">-- than the library's Boolean answer. In particular, an unrestricted actual term</span><span>
+</span><span id="line-84"></span><span class="hs-comment">-- at a restricted expected type must agree with each face, which requires the</span><span>
+</span><span id="line-85"></span><span class="hs-comment">-- actual term. Fresh-domain subtyping and the remaining cases produce more</span><span>
+</span><span id="line-86"></span><span class="hs-comment">-- specific diagnostics. This is not unification.</span><span>
+</span><span id="line-87"></span><span class="annot"><a href="Rzk.Check.Conversion.html#explain"><span class="hs-identifier hs-type">explain</span></a></span><span>
+</span><span id="line-88"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="hs-keyword">forall</span><span> </span><span id="local-6989586621680362194"><span class="annot"><a href="#local-6989586621680362194"><span class="hs-identifier hs-type">n</span></a></span></span><span class="hs-operator">.</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621680362194"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-89"></span><span>  </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Syntax.html#Core"><span class="hs-identifier hs-type">Core</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362194"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Variance"><span class="hs-identifier hs-type">Variance</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362194"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362194"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Monad.html#Check"><span class="hs-identifier hs-type">Check</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362194"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span><span>
+</span><span id="line-90"></span><span id="explain"><span class="annot"><span class="annottext">explain :: forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#explain"><span class="hs-identifier hs-var hs-var">explain</span></a></span></span><span> </span><span id="local-6989586621680362247"><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span></span><span> </span><span id="local-6989586621680362248"><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span></span><span> </span><span id="local-6989586621680362249"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362249"><span class="hs-identifier hs-var">expected</span></a></span></span><span> </span><span id="local-6989586621680362250"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362250"><span class="hs-identifier hs-var">actual</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-91"></span><span>  </span><span id="local-6989586621680362251"><span class="annot"><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Check n (Context n)
+forall (n :: S). Check n (Context n)
+</span><a href="Rzk.Check.Monad.html#askContext"><span class="hs-identifier hs-var">askContext</span></a></span><span>
+</span><span id="line-92"></span><span>  </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362252"><span class="annot"><a href="#local-6989586621680362252"><span class="hs-identifier hs-var hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Context n -&gt; Scope n
+forall (n :: S). Context n -&gt; Scope n
+</span><a href="Rzk.Check.Context.html#ctxScope"><span class="hs-identifier hs-var">ctxScope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span><span>
+</span><span id="line-93"></span><span>  </span><span id="local-6989586621680362253"><span class="annot"><a href="#local-6989586621680362253"><span class="hs-identifier hs-var">tolerated</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="hs-identifier hs-type">maybe</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">pure</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">False</span></span><span class="hs-special">)</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#holesTolerated"><span class="hs-identifier hs-type">holesTolerated</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362247"><span class="hs-identifier hs-type">mterm</span></a></span><span>
+</span><span id="line-94"></span><span>  </span><span class="hs-keyword">if</span><span> </span><span class="annot"><a href="#local-6989586621680362253"><span class="hs-identifier hs-type">tolerated</span></a></span><span> </span><span class="hs-keyword">then</span><span> </span><span class="annot"><span class="hs-identifier hs-type">pure</span></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span><span> </span><span class="hs-keyword">else</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#force"><span class="hs-identifier hs-type">force</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362249"><span class="hs-identifier hs-type">expected</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Value.html#force"><span class="hs-identifier hs-type">force</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362250"><span class="hs-identifier hs-type">actual</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-95"></span><span>    </span><span class="hs-comment">-- both restricted: the underlying types, then the faces of the</span><span>
+</span><span id="line-96"></span><span>    </span><span class="hs-comment">-- supertype covered by those of the subtype, agreeing on overlaps</span><span>
+</span><span id="line-97"></span><span>    </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#VTypeRestricted"><span class="hs-identifier hs-type">VTypeRestricted</span></a></span><span> </span><span id="local-6989586621680362257"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362257"><span class="hs-identifier hs-var">tyE</span></a></span></span><span> </span><span id="local-6989586621680362258"><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362258"><span class="hs-identifier hs-var">rsE</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Value.html#VTypeRestricted"><span class="hs-identifier hs-type">VTypeRestricted</span></a></span><span> </span><span id="local-6989586621680362259"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362259"><span class="hs-identifier hs-var">tyA</span></a></span></span><span> </span><span id="local-6989586621680362260"><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362260"><span class="hs-identifier hs-var">rsA</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-98"></span><span>      </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362257"><span class="hs-identifier hs-var">tyE</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362259"><span class="hs-identifier hs-var">tyA</span></a></span><span>
+</span><span id="line-99"></span><span>      </span><span class="hs-keyword">let</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680362261"><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362261"><span class="hs-identifier hs-var hs-var">superRs</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680362262"><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362262"><span class="hs-identifier hs-var hs-var">subRs</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-100"></span><span>            </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Contravariant"><span class="hs-identifier hs-var">Contravariant</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362260"><span class="hs-identifier hs-var">rsA</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362258"><span class="hs-identifier hs-var">rsE</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-101"></span><span>            </span><span class="annot"><span class="annottext">Variance
+</span><span class="hs-identifier">_</span></span><span>             </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362258"><span class="hs-identifier hs-var">rsE</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362260"><span class="hs-identifier hs-var">rsA</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-102"></span><span>      </span><span class="annot"><span class="annottext">[Check n ()] -&gt; Check n ()
+forall (t :: * -&gt; *) (m :: * -&gt; *) a.
+(Foldable t, Monad m) =&gt;
+t (m a) -&gt; m ()
+</span><span class="hs-identifier hs-var">sequence_</span></span><span>
+</span><span id="line-103"></span><span>        </span><span class="hs-special">[</span><span> </span><span class="annot"><span class="annottext">Tope n -&gt; Check n () -&gt; Check n ()
+forall (n :: S) a. Tope n -&gt; Check n a -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#underTope"><span class="hs-identifier hs-var">underTope</span></a></span><span> </span><span class="annot"><span class="annottext">Tope n
+</span><a href="#local-6989586621680362266"><span class="hs-identifier hs-var">superT</span></a></span><span> </span><span class="annot"><span class="annottext">(Check n () -&gt; Check n ()) -&gt; Check n () -&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-104"></span><span>            </span><span id="local-6989586621680362267"><span class="annot"><a href="#local-6989586621680362267"><span class="hs-identifier hs-var">ctx'</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Check n (Context n)
+forall (n :: S). Check n (Context n)
+</span><a href="Rzk.Check.Monad.html#askContext"><span class="hs-identifier hs-var">askContext</span></a></span><span>
+</span><span id="line-105"></span><span>            </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362268"><span class="annot"><a href="#local-6989586621680362268"><span class="hs-identifier hs-var hs-var">subTopes</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">((Value n, Value n) -&gt; Tope n) -&gt; [(Value n, Value n)] -&gt; [Tope n]
+forall a b. (a -&gt; b) -&gt; [a] -&gt; [b]
+</span><span class="hs-identifier hs-var">map</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+</span><a href="Rzk.Check.Value.html#topeOf"><span class="hs-identifier hs-var">topeOf</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621680362252"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362267"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="annot"><span class="annottext">(Value n -&gt; Tope n)
+-&gt; ((Value n, Value n) -&gt; Value n) -&gt; (Value n, Value n) -&gt; Tope n
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">(Value n, Value n) -&gt; Value n
+forall a b. (a, b) -&gt; a
+</span><span class="hs-identifier hs-var">fst</span></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362262"><span class="hs-identifier hs-var">subRs</span></a></span><span>
+</span><span id="line-106"></span><span>            </span><span class="annot"><span class="hs-identifier hs-type">unless</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Topes.html#entailsUnion"><span class="hs-identifier hs-type">entailsUnion</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Context.html#ctxTopes"><span class="hs-identifier hs-var">ctxTopes</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362267"><span class="hs-identifier hs-type">ctx'</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><a href="#local-6989586621680362268"><span class="hs-identifier hs-type">subTopes</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="hs-operator hs-type">$</span></span><span>
+</span><span id="line-107"></span><span>              </span><span class="annot"><a href="Rzk.Check.Monad.html#issueTypeError"><span class="hs-identifier hs-type">issueTypeError</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Error.html#TypeErrorTopeNotSatisfied"><span class="hs-identifier hs-type">TypeErrorTopeNotSatisfied</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Topes.html#accessibleTopes"><span class="hs-identifier hs-type">accessibleTopes</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Context.html#ctxTopes"><span class="hs-identifier hs-var">ctxTopes</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362267"><span class="hs-identifier hs-type">ctx'</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">foldr</span></span><span> </span><span class="annot"><a href="Rzk.Check.Topes.html#topeOr"><span class="hs-identifier hs-type">topeOr</span></a></span><span> </span><span class="annot"><a href="Rzk.Check.Topes.html#TBot"><span class="hs-identifier hs-type">TBot</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362268"><span class="hs-identifier hs-type">subTopes</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-108"></span><span>            </span><span class="annot"><span class="hs-identifier hs-type">sequence_</span></span><span>
+</span><span id="line-109"></span><span>              </span><span class="hs-special">[</span><span> </span><span class="annot"><a href="Rzk.Check.Monad.html#underTope"><span class="hs-identifier hs-type">underTope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#topeOf"><span class="hs-identifier hs-type">topeOf</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362252"><span class="hs-identifier hs-type">scope</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362267"><span class="hs-identifier hs-type">ctx'</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362278"><span class="hs-identifier hs-type">subTope</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="hs-operator hs-type">$</span></span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#convertTerms"><span class="hs-identifier hs-type">convertTerms</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362279"><span class="hs-identifier hs-type">superTerm</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362280"><span class="hs-identifier hs-type">subTerm</span></a></span><span>
+</span><span id="line-110"></span><span>              </span><span class="hs-glyph">|</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680362278"><span class="annot"><a href="#local-6989586621680362278"><span class="hs-identifier hs-var">subTope</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680362280"><span class="annot"><a href="#local-6989586621680362280"><span class="hs-identifier hs-var">subTerm</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><a href="#local-6989586621680362262"><span class="hs-identifier hs-type">subRs</span></a></span><span> </span><span class="hs-special">]</span><span>
+</span><span id="line-111"></span><span>        </span><span class="hs-glyph">|</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680362281"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362281"><span class="hs-identifier hs-var">superTope</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680362279"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362279"><span class="hs-identifier hs-var">superTerm</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362261"><span class="hs-identifier hs-var">superRs</span></a></span><span>
+</span><span id="line-112"></span><span>        </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362266"><span class="annot"><span class="annottext">superT :: Tope n
+</span><a href="#local-6989586621680362266"><span class="hs-identifier hs-var hs-var">superT</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+</span><a href="Rzk.Check.Value.html#topeOf"><span class="hs-identifier hs-var">topeOf</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621680362252"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362281"><span class="hs-identifier hs-var">superTope</span></a></span><span> </span><span class="hs-special">]</span><span>
+</span><span id="line-113"></span><span>      </span><span class="annot"><span class="annottext">Bool -&gt; Check n () -&gt; Check n ()
+forall (f :: * -&gt; *). Applicative f =&gt; Bool -&gt; f () -&gt; f ()
+</span><span class="hs-identifier hs-var">when</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Variance -&gt; Variance -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Invariant"><span class="hs-identifier hs-var">Invariant</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">(Check n () -&gt; Check n ()) -&gt; Check n () -&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span>
+</span><span id="line-114"></span><span>        </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Covariant"><span class="hs-identifier hs-var">Covariant</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362250"><span class="hs-identifier hs-var">actual</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362249"><span class="hs-identifier hs-var">expected</span></a></span><span>
+</span><span id="line-115"></span><span>    </span><span class="hs-comment">-- the restricted type is the subtype of its underlying type</span><span>
+</span><span id="line-116"></span><span>    </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Whnf n
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Value.html#VTypeRestricted"><span class="hs-identifier hs-type">VTypeRestricted</span></a></span><span> </span><span id="local-6989586621680362282"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362282"><span class="hs-identifier hs-var">tyA</span></a></span></span><span> </span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Variance -&gt; Variance -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Covariant"><span class="hs-identifier hs-var">Covariant</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-117"></span><span>      </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362249"><span class="hs-identifier hs-var">expected</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362282"><span class="hs-identifier hs-var">tyA</span></a></span><span>
+</span><span id="line-118"></span><span>    </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#VTypeRestricted"><span class="hs-identifier hs-type">VTypeRestricted</span></a></span><span> </span><span id="local-6989586621680362283"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362283"><span class="hs-identifier hs-var">tyE</span></a></span></span><span> </span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Whnf n
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Variance -&gt; Variance -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Contravariant"><span class="hs-identifier hs-var">Contravariant</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-119"></span><span>      </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362283"><span class="hs-identifier hs-var">tyE</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362250"><span class="hs-identifier hs-var">actual</span></a></span><span>
+</span><span id="line-120"></span><span>    </span><span class="hs-comment">-- a term of an unrestricted type stands at a restricted one when it</span><span>
+</span><span id="line-121"></span><span>    </span><span class="hs-comment">-- agrees with each face</span><span>
+</span><span id="line-122"></span><span>    </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#VTypeRestricted"><span class="hs-identifier hs-type">VTypeRestricted</span></a></span><span> </span><span id="local-6989586621680362284"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362284"><span class="hs-identifier hs-var">tyE</span></a></span></span><span> </span><span id="local-6989586621680362285"><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362285"><span class="hs-identifier hs-var">rsE</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Whnf n
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362286"><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362286"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Variance -&gt; Variance -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Covariant"><span class="hs-identifier hs-var">Covariant</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-123"></span><span>      </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362284"><span class="hs-identifier hs-var">tyE</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362250"><span class="hs-identifier hs-var">actual</span></a></span><span>
+</span><span id="line-124"></span><span>      </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362287"><span class="annot"><span class="annottext">termV :: Value n
+</span><a href="#local-6989586621680362287"><span class="hs-identifier hs-var hs-var">termV</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n -&gt; Context n -&gt; Core n -&gt; Value n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Core n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#evalCore"><span class="hs-identifier hs-var">evalCore</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621680362252"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362286"><span class="hs-identifier hs-var">term</span></a></span><span>
+</span><span id="line-125"></span><span>      </span><span class="annot"><span class="annottext">[Check n ()] -&gt; Check n ()
+forall (t :: * -&gt; *) (m :: * -&gt; *) a.
+(Foldable t, Monad m) =&gt;
+t (m a) -&gt; m ()
+</span><span class="hs-identifier hs-var">sequence_</span></span><span>
+</span><span id="line-126"></span><span>        </span><span class="hs-special">[</span><span> </span><span class="annot"><span class="annottext">Tope n -&gt; Check n () -&gt; Check n ()
+forall (n :: S) a. Tope n -&gt; Check n a -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#underTope"><span class="hs-identifier hs-var">underTope</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+</span><a href="Rzk.Check.Value.html#topeOf"><span class="hs-identifier hs-var">topeOf</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621680362252"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362289"><span class="hs-identifier hs-var">tope</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">(Check n () -&gt; Check n ()) -&gt; Check n () -&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S). Distinct n =&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#convertTerms"><span class="hs-identifier hs-var">convertTerms</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362290"><span class="hs-identifier hs-var">face</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362287"><span class="hs-identifier hs-var">termV</span></a></span><span>
+</span><span id="line-127"></span><span>        </span><span class="hs-glyph">|</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680362289"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362289"><span class="hs-identifier hs-var">tope</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680362290"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362290"><span class="hs-identifier hs-var">face</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">[(Value n, Value n)]
+</span><a href="#local-6989586621680362285"><span class="hs-identifier hs-var">rsE</span></a></span><span> </span><span class="hs-special">]</span><span>
+</span><span id="line-128"></span><span>    </span><span class="hs-comment">-- two family types: the cubes, then the shapes, covariantly and on</span><span>
+</span><span id="line-129"></span><span>    </span><span class="hs-comment">-- their own</span><span>
+</span><span id="line-130"></span><span>    </span><span class="hs-special">(</span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#VTypeShape"><span class="hs-identifier hs-type">VTypeShape</span></a></span><span> </span><span id="local-6989586621680362292"><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362292"><span class="hs-identifier hs-var">md</span></a></span></span><span> </span><span id="local-6989586621680362293"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362293"><span class="hs-identifier hs-var">cubeE</span></a></span></span><span> </span><span id="local-6989586621680362294"><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362294"><span class="hs-identifier hs-var">mshapeE</span></a></span></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#VTypeShape"><span class="hs-identifier hs-type">VTypeShape</span></a></span><span> </span><span id="local-6989586621680362295"><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362295"><span class="hs-identifier hs-var">md'</span></a></span></span><span> </span><span id="local-6989586621680362296"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362296"><span class="hs-identifier hs-var">cubeA</span></a></span></span><span> </span><span id="local-6989586621680362297"><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362297"><span class="hs-identifier hs-var">mshapeA</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362292"><span class="hs-identifier hs-var">md</span></a></span><span> </span><span class="annot"><span class="annottext">TModality -&gt; TModality -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362295"><span class="hs-identifier hs-var">md'</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-131"></span><span>      </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Variance -&gt; Variance
+</span><a href="Rzk.Check.Context.html#opposite"><span class="hs-identifier hs-var">opposite</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362293"><span class="hs-identifier hs-var">cubeE</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362296"><span class="hs-identifier hs-var">cubeA</span></a></span><span>
+</span><span id="line-132"></span><span>      </span><span class="hs-keyword">case</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362294"><span class="hs-identifier hs-var">mshapeE</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362297"><span class="hs-identifier hs-var">mshapeA</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-133"></span><span>        </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><span class="hs-identifier hs-var">Nothing</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><span class="hs-identifier hs-var">Nothing</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">() -&gt; Check n ()
+forall a. a -&gt; Check n a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span><span>
+</span><span id="line-134"></span><span>        </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362299"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362299"><span class="hs-identifier hs-var">sE</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362300"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362300"><span class="hs-identifier hs-var">sA</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope n
+-&gt; Context n
+-&gt; TModality
+-&gt; Value n
+-&gt; Maybe (Value n)
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+-&gt; Check n ()
+forall (n :: S) r.
+Distinct n =&gt;
+Scope n
+-&gt; Context n
+-&gt; TModality
+-&gt; Value n
+-&gt; Maybe (Value n)
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; r)
+-&gt; r
+</span><a href="Rzk.Check.Value.html#underFreshVar"><span class="hs-identifier hs-var">underFreshVar</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621680362252"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362292"><span class="hs-identifier hs-var">md</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362296"><span class="hs-identifier hs-var">cubeA</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Value n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="annot"><span class="annottext">((forall (l :: S).
+  (DExt n l, Distinct l) =&gt;
+  Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+ -&gt; Check n ())
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+-&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621680362318"><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362318"><span class="hs-identifier hs-var">scope'</span></a></span></span><span> </span><span id="local-6989586621680362319"><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362319"><span class="hs-identifier hs-var">ctx'</span></a></span></span><span> </span><span id="local-6989586621680362320"><span class="annot"><span class="annottext">Name l
+</span><a href="#local-6989586621680362320"><span class="hs-identifier hs-var">name</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-135"></span><span>          </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362321"><span class="annot"><span class="annottext">x :: Value Pattern Sig l
+</span><a href="#local-6989586621680362321"><span class="hs-identifier hs-var hs-var">x</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Name l -&gt; Value Pattern Sig l
+forall (n :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *).
+Name n -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vvar</span></span><span> </span><span class="annot"><span class="annottext">Name l
+</span><a href="#local-6989586621680362320"><span class="hs-identifier hs-var">name</span></a></span><span>
+</span><span id="line-136"></span><span>              </span><span id="local-6989586621680362323"><span class="annot"><span class="annottext">tE :: Tope l
+</span><a href="#local-6989586621680362323"><span class="hs-identifier hs-var hs-var">tE</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope l -&gt; Context l -&gt; Value Pattern Sig l -&gt; Tope l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+</span><a href="Rzk.Check.Value.html#topeOf"><span class="hs-identifier hs-var">topeOf</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362318"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362319"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#appValue"><span class="hs-identifier hs-var">appValue</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362318"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362319"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value n -&gt; Value Pattern Sig l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362299"><span class="hs-identifier hs-var">sE</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362321"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-137"></span><span>              </span><span id="local-6989586621680362326"><span class="annot"><span class="annottext">tA :: Tope l
+</span><a href="#local-6989586621680362326"><span class="hs-identifier hs-var hs-var">tA</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope l -&gt; Context l -&gt; Value Pattern Sig l -&gt; Tope l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+</span><a href="Rzk.Check.Value.html#topeOf"><span class="hs-identifier hs-var">topeOf</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362318"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362319"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#appValue"><span class="hs-identifier hs-var">appValue</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362318"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362319"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value n -&gt; Value Pattern Sig l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362300"><span class="hs-identifier hs-var">sA</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362321"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-138"></span><span>              </span><span id="local-6989586621680362327"><span class="annot"><span class="annottext">topes :: TopeContext l
+</span><a href="#local-6989586621680362327"><span class="hs-identifier hs-var hs-var">topes</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Context l -&gt; TopeContext l
+forall (n :: S). Context n -&gt; TopeContext n
+</span><a href="Rzk.Check.Context.html#ctxTopes"><span class="hs-identifier hs-var">ctxTopes</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362319"><span class="hs-identifier hs-var">ctx'</span></a></span><span>
+</span><span id="line-139"></span><span>              </span><span id="local-6989586621680362328"><span class="annot"><span class="annottext">holds :: Bool
+</span><a href="#local-6989586621680362328"><span class="hs-identifier hs-var hs-var">holds</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-140"></span><span>                </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Covariant"><span class="hs-identifier hs-var">Covariant</span></a></span><span>     </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TopeContext l -&gt; [Tope l] -&gt; Tope l -&gt; Bool
+forall (n :: S). TopeContext n -&gt; [Tope n] -&gt; Tope n -&gt; Bool
+</span><a href="Rzk.Check.Topes.html#topesEntail"><span class="hs-identifier hs-var">topesEntail</span></a></span><span> </span><span class="annot"><span class="annottext">TopeContext l
+</span><a href="#local-6989586621680362327"><span class="hs-identifier hs-var">topes</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362326"><span class="hs-identifier hs-var">tA</span></a></span><span class="hs-special">]</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362323"><span class="hs-identifier hs-var">tE</span></a></span><span>
+</span><span id="line-141"></span><span>                </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Contravariant"><span class="hs-identifier hs-var">Contravariant</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TopeContext l -&gt; [Tope l] -&gt; Tope l -&gt; Bool
+forall (n :: S). TopeContext n -&gt; [Tope n] -&gt; Tope n -&gt; Bool
+</span><a href="Rzk.Check.Topes.html#topesEntail"><span class="hs-identifier hs-var">topesEntail</span></a></span><span> </span><span class="annot"><span class="annottext">TopeContext l
+</span><a href="#local-6989586621680362327"><span class="hs-identifier hs-var">topes</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362323"><span class="hs-identifier hs-var">tE</span></a></span><span class="hs-special">]</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362326"><span class="hs-identifier hs-var">tA</span></a></span><span>
+</span><span id="line-142"></span><span>                </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Invariant"><span class="hs-identifier hs-var">Invariant</span></a></span><span>     </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TopeContext l -&gt; Tope l -&gt; Tope l -&gt; Bool
+forall (n :: S). TopeContext n -&gt; Tope n -&gt; Tope n -&gt; Bool
+</span><a href="Rzk.Check.Topes.html#equivalent"><span class="hs-identifier hs-var">equivalent</span></a></span><span> </span><span class="annot"><span class="annottext">TopeContext l
+</span><a href="#local-6989586621680362327"><span class="hs-identifier hs-var">topes</span></a></span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362323"><span class="hs-identifier hs-var">tE</span></a></span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362326"><span class="hs-identifier hs-var">tA</span></a></span><span>
+</span><span id="line-143"></span><span>              </span><span class="hs-special">(</span><span id="local-6989586621680362331"><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362331"><span class="hs-identifier hs-var">super</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680362332"><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362332"><span class="hs-identifier hs-var">sub</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-144"></span><span>                </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Contravariant"><span class="hs-identifier hs-var">Contravariant</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362323"><span class="hs-identifier hs-var">tE</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362326"><span class="hs-identifier hs-var">tA</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-145"></span><span>                </span><span class="annot"><span class="annottext">Variance
+</span><span class="hs-identifier">_</span></span><span>             </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362326"><span class="hs-identifier hs-var">tA</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362323"><span class="hs-identifier hs-var">tE</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-146"></span><span>          </span><span class="annot"><span class="annottext">Bool -&gt; Check n () -&gt; Check n ()
+forall (f :: * -&gt; *). Applicative f =&gt; Bool -&gt; f () -&gt; f ()
+</span><span class="hs-identifier hs-var">unless</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><a href="#local-6989586621680362328"><span class="hs-identifier hs-var">holds</span></a></span><span> </span><span class="annot"><span class="annottext">(Check n () -&gt; Check n ()) -&gt; Check n () -&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">Context l -&gt; Check l () -&gt; Check n ()
+forall (l :: S) a (n :: S). Context l -&gt; Check l a -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#inContext"><span class="hs-identifier hs-var">inContext</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362319"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="annot"><span class="annottext">(Check l () -&gt; Check n ()) -&gt; Check l () -&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span>
+</span><span id="line-147"></span><span>            </span><span class="annot"><span class="annottext">TypeError l -&gt; Check l ()
+forall (n :: S) a. Distinct n =&gt; TypeError n -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#issueTypeError"><span class="hs-identifier hs-var">issueTypeError</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Tope l] -&gt; Tope l -&gt; TypeError l
+forall (n :: S). [Tope n] -&gt; Tope n -&gt; TypeError n
+</span><a href="Rzk.Check.Error.html#TypeErrorTopeNotSatisfied"><span class="hs-identifier hs-var">TypeErrorTopeNotSatisfied</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362331"><span class="hs-identifier hs-var">super</span></a></span><span class="hs-special">]</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362332"><span class="hs-identifier hs-var">sub</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-148"></span><span>        </span><span class="annot"><span class="annottext">(Maybe (Value n), Maybe (Value n))
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Check n ()
+</span><a href="#local-6989586621680362334"><span class="hs-identifier hs-var">mismatch</span></a></span><span>
+</span><span id="line-149"></span><span>    </span><span class="hs-comment">-- a function is a subtype of another when its applications are</span><span>
+</span><span id="line-150"></span><span>    </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Conversion.html#VPi"><span class="hs-identifier hs-type">VPi</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#Pi"><span class="hs-identifier hs-type">Pi</span></a></span><span> </span><span id="local-6989586621680362338"><span class="annot"><span class="annottext">Env i n
+</span><a href="#local-6989586621680362338"><span class="hs-identifier hs-var">envE</span></a></span></span><span> </span><span id="local-6989586621680362339"><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362339"><span class="hs-identifier hs-var">md</span></a></span></span><span> </span><span id="local-6989586621680362340"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362340"><span class="hs-identifier hs-var">domE</span></a></span></span><span> </span><span id="local-6989586621680362341"><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362341"><span class="hs-identifier hs-var">mshapeE</span></a></span></span><span> </span><span id="local-6989586621680362342"><span class="annot"><span class="annottext">ScopedCore i
+</span><a href="#local-6989586621680362342"><span class="hs-identifier hs-var">retE</span></a></span></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#VPi"><span class="hs-identifier hs-type">VPi</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#Pi"><span class="hs-identifier hs-type">Pi</span></a></span><span> </span><span id="local-6989586621680362348"><span class="annot"><span class="annottext">Env i n
+</span><a href="#local-6989586621680362348"><span class="hs-identifier hs-var">envA</span></a></span></span><span> </span><span id="local-6989586621680362349"><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362349"><span class="hs-identifier hs-var">md'</span></a></span></span><span> </span><span id="local-6989586621680362350"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362350"><span class="hs-identifier hs-var">domA</span></a></span></span><span> </span><span id="local-6989586621680362351"><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362351"><span class="hs-identifier hs-var">mshapeA</span></a></span></span><span> </span><span id="local-6989586621680362352"><span class="annot"><span class="annottext">ScopedCore i
+</span><a href="#local-6989586621680362352"><span class="hs-identifier hs-var">retA</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362339"><span class="hs-identifier hs-var">md</span></a></span><span> </span><span class="annot"><span class="annottext">TModality -&gt; TModality -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362349"><span class="hs-identifier hs-var">md'</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-151"></span><span>      </span><span class="annot"><span class="annottext">Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Variance -&gt; Variance
+</span><a href="Rzk.Check.Context.html#opposite"><span class="hs-identifier hs-var">opposite</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362340"><span class="hs-identifier hs-var">domE</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362350"><span class="hs-identifier hs-var">domA</span></a></span><span>
+</span><span id="line-152"></span><span>      </span><span class="annot"><span class="annottext">Scope n
+-&gt; Context n
+-&gt; TModality
+-&gt; Value n
+-&gt; Maybe (Value n)
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+-&gt; Check n ()
+forall (n :: S) r.
+Distinct n =&gt;
+Scope n
+-&gt; Context n
+-&gt; TModality
+-&gt; Value n
+-&gt; Maybe (Value n)
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; r)
+-&gt; r
+</span><a href="Rzk.Check.Value.html#underFreshVar"><span class="hs-identifier hs-var">underFreshVar</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621680362252"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362339"><span class="hs-identifier hs-var">md</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362350"><span class="hs-identifier hs-var">domA</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Value n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="annot"><span class="annottext">((forall (l :: S).
+  (DExt n l, Distinct l) =&gt;
+  Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+ -&gt; Check n ())
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+-&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621680362389"><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362389"><span class="hs-identifier hs-var">scope'</span></a></span></span><span> </span><span id="local-6989586621680362390"><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span></span><span> </span><span id="local-6989586621680362391"><span class="annot"><span class="annottext">Name l
+</span><a href="#local-6989586621680362391"><span class="hs-identifier hs-var">name</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-153"></span><span>        </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362392"><span class="annot"><span class="annottext">x :: Value Pattern Sig l
+</span><a href="#local-6989586621680362392"><span class="hs-identifier hs-var hs-var">x</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Name l -&gt; Value Pattern Sig l
+forall (n :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *).
+Name n -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vvar</span></span><span> </span><span class="annot"><span class="annottext">Name l
+</span><a href="#local-6989586621680362391"><span class="hs-identifier hs-var">name</span></a></span><span>
+</span><span id="line-154"></span><span>            </span><span id="local-6989586621680362393"><span class="annot"><span class="annottext">codE :: Value Pattern Sig l
+</span><a href="#local-6989586621680362393"><span class="hs-identifier hs-var hs-var">codE</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Env i l
+-&gt; ScopedCore i
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S) (i :: S).
+(Distinct n, Distinct i) =&gt;
+Scope n
+-&gt; Context n -&gt; Env i n -&gt; ScopedCore i -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#codomainAt"><span class="hs-identifier hs-var">codomainAt</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362389"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Env i n -&gt; Env i l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Env i n
+</span><a href="#local-6989586621680362338"><span class="hs-identifier hs-var">envE</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">ScopedCore i
+</span><a href="#local-6989586621680362342"><span class="hs-identifier hs-var">retE</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362392"><span class="hs-identifier hs-var">x</span></a></span><span>
+</span><span id="line-155"></span><span>            </span><span id="local-6989586621680362395"><span class="annot"><span class="annottext">codA :: Value Pattern Sig l
+</span><a href="#local-6989586621680362395"><span class="hs-identifier hs-var hs-var">codA</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Env i l
+-&gt; ScopedCore i
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S) (i :: S).
+(Distinct n, Distinct i) =&gt;
+Scope n
+-&gt; Context n -&gt; Env i n -&gt; ScopedCore i -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#codomainAt"><span class="hs-identifier hs-var">codomainAt</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362389"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Env i n -&gt; Env i l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Env i n
+</span><a href="#local-6989586621680362348"><span class="hs-identifier hs-var">envA</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">ScopedCore i
+</span><a href="#local-6989586621680362352"><span class="hs-identifier hs-var">retA</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362392"><span class="hs-identifier hs-var">x</span></a></span><span>
+</span><span id="line-156"></span><span>            </span><span id="local-6989586621680362396"><span class="annot"><span class="annottext">mterm' :: Maybe (Core l)
+</span><a href="#local-6989586621680362396"><span class="hs-identifier hs-var hs-var">mterm'</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(Core n -&gt; Core l) -&gt; Maybe (Core n) -&gt; Maybe (Core l)
+forall a b. (a -&gt; b) -&gt; Maybe a -&gt; Maybe b
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-identifier hs-var">fmap</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">\</span><span id="local-6989586621680362397"><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362397"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Core l -&gt; Core l -&gt; Core l
+forall (n :: S). Core n -&gt; Core n -&gt; Core n
+</span><a href="Rzk.Check.Syntax.html#App"><span class="hs-identifier hs-var">App</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Core n -&gt; Core l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362397"><span class="hs-identifier hs-var">term</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name l -&gt; Core l
+forall (n :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *).
+Name n -&gt; AST binder sig n
+</span><span class="hs-identifier hs-var">Var</span></span><span> </span><span class="annot"><span class="annottext">Name l
+</span><a href="#local-6989586621680362391"><span class="hs-identifier hs-var">name</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span><span>
+</span><span id="line-157"></span><span>        </span><span class="annot"><span class="annottext">Context l -&gt; Check l () -&gt; Check n ()
+forall (l :: S) a (n :: S). Context l -&gt; Check l a -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#inContext"><span class="hs-identifier hs-var">inContext</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="annot"><span class="annottext">(Check l () -&gt; Check n ()) -&gt; Check l () -&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-158"></span><span>          </span><span class="hs-comment">-- the shapes: the expected one entails the actual one, as the</span><span>
+</span><span id="line-159"></span><span>          </span><span class="hs-comment">-- domain is contravariant</span><span>
+</span><span id="line-160"></span><span>          </span><span class="hs-keyword">case</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362341"><span class="hs-identifier hs-var">mshapeE</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362351"><span class="hs-identifier hs-var">mshapeA</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-161"></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><span class="hs-identifier hs-var">Nothing</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><span class="hs-identifier hs-var">Nothing</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">() -&gt; Check l ()
+forall a. a -&gt; Check l a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span><span>
+</span><span id="line-162"></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362400"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362400"><span class="hs-identifier hs-var">sE</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362401"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362401"><span class="hs-identifier hs-var">sA</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-163"></span><span>              </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362402"><span class="annot"><span class="annottext">tE :: Tope l
+</span><a href="#local-6989586621680362402"><span class="hs-identifier hs-var hs-var">tE</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope l -&gt; Context l -&gt; Value Pattern Sig l -&gt; Tope l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+</span><a href="Rzk.Check.Value.html#topeOf"><span class="hs-identifier hs-var">topeOf</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362389"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#appValue"><span class="hs-identifier hs-var">appValue</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362389"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value n -&gt; Value Pattern Sig l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362400"><span class="hs-identifier hs-var">sE</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362392"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-164"></span><span>                  </span><span id="local-6989586621680362403"><span class="annot"><span class="annottext">tA :: Tope l
+</span><a href="#local-6989586621680362403"><span class="hs-identifier hs-var hs-var">tA</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope l -&gt; Context l -&gt; Value Pattern Sig l -&gt; Tope l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Tope n
+</span><a href="Rzk.Check.Value.html#topeOf"><span class="hs-identifier hs-var">topeOf</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362389"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#appValue"><span class="hs-identifier hs-var">appValue</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362389"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value n -&gt; Value Pattern Sig l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362401"><span class="hs-identifier hs-var">sA</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362392"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-165"></span><span>                  </span><span id="local-6989586621680362404"><span class="annot"><span class="annottext">topes :: TopeContext l
+</span><a href="#local-6989586621680362404"><span class="hs-identifier hs-var hs-var">topes</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Context l -&gt; TopeContext l
+forall (n :: S). Context n -&gt; TopeContext n
+</span><a href="Rzk.Check.Context.html#ctxTopes"><span class="hs-identifier hs-var">ctxTopes</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362390"><span class="hs-identifier hs-var">ctx'</span></a></span><span>
+</span><span id="line-166"></span><span>                  </span><span id="local-6989586621680362405"><span class="annot"><span class="annottext">holds :: Bool
+</span><a href="#local-6989586621680362405"><span class="hs-identifier hs-var hs-var">holds</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-167"></span><span>                    </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Covariant"><span class="hs-identifier hs-var">Covariant</span></a></span><span>     </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TopeContext l -&gt; Tope l -&gt; Bool
+forall (n :: S). TopeContext n -&gt; Tope n -&gt; Bool
+</span><a href="Rzk.Check.Topes.html#entails"><span class="hs-identifier hs-var">entails</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l -&gt; TopeContext l -&gt; TopeContext l
+forall (n :: S). Tope n -&gt; TopeContext n -&gt; TopeContext n
+</span><a href="Rzk.Check.Topes.html#assume"><span class="hs-identifier hs-var">assume</span></a></span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362402"><span class="hs-identifier hs-var">tE</span></a></span><span> </span><span class="annot"><span class="annottext">TopeContext l
+</span><a href="#local-6989586621680362404"><span class="hs-identifier hs-var">topes</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362403"><span class="hs-identifier hs-var">tA</span></a></span><span>
+</span><span id="line-168"></span><span>                    </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Contravariant"><span class="hs-identifier hs-var">Contravariant</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TopeContext l -&gt; Tope l -&gt; Bool
+forall (n :: S). TopeContext n -&gt; Tope n -&gt; Bool
+</span><a href="Rzk.Check.Topes.html#entails"><span class="hs-identifier hs-var">entails</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l -&gt; TopeContext l -&gt; TopeContext l
+forall (n :: S). Tope n -&gt; TopeContext n -&gt; TopeContext n
+</span><a href="Rzk.Check.Topes.html#assume"><span class="hs-identifier hs-var">assume</span></a></span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362403"><span class="hs-identifier hs-var">tA</span></a></span><span> </span><span class="annot"><span class="annottext">TopeContext l
+</span><a href="#local-6989586621680362404"><span class="hs-identifier hs-var">topes</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362402"><span class="hs-identifier hs-var">tE</span></a></span><span>
+</span><span id="line-169"></span><span>                    </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Invariant"><span class="hs-identifier hs-var">Invariant</span></a></span><span>     </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TopeContext l -&gt; Tope l -&gt; Bool
+forall (n :: S). TopeContext n -&gt; Tope n -&gt; Bool
+</span><a href="Rzk.Check.Topes.html#entails"><span class="hs-identifier hs-var">entails</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l -&gt; TopeContext l -&gt; TopeContext l
+forall (n :: S). Tope n -&gt; TopeContext n -&gt; TopeContext n
+</span><a href="Rzk.Check.Topes.html#assume"><span class="hs-identifier hs-var">assume</span></a></span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362402"><span class="hs-identifier hs-var">tE</span></a></span><span> </span><span class="annot"><span class="annottext">TopeContext l
+</span><a href="#local-6989586621680362404"><span class="hs-identifier hs-var">topes</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362403"><span class="hs-identifier hs-var">tA</span></a></span><span> </span><span class="annot"><span class="annottext">Bool -&gt; Bool -&gt; Bool
+</span><span class="hs-operator hs-var">&amp;&amp;</span></span><span> </span><span class="annot"><span class="annottext">TopeContext l -&gt; Tope l -&gt; Bool
+forall (n :: S). TopeContext n -&gt; Tope n -&gt; Bool
+</span><a href="Rzk.Check.Topes.html#entails"><span class="hs-identifier hs-var">entails</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l -&gt; TopeContext l -&gt; TopeContext l
+forall (n :: S). Tope n -&gt; TopeContext n -&gt; TopeContext n
+</span><a href="Rzk.Check.Topes.html#assume"><span class="hs-identifier hs-var">assume</span></a></span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362403"><span class="hs-identifier hs-var">tA</span></a></span><span> </span><span class="annot"><span class="annottext">TopeContext l
+</span><a href="#local-6989586621680362404"><span class="hs-identifier hs-var">topes</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362402"><span class="hs-identifier hs-var">tE</span></a></span><span>
+</span><span id="line-170"></span><span>                  </span><span class="hs-special">(</span><span id="local-6989586621680362408"><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362408"><span class="hs-identifier hs-var">super</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680362409"><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362409"><span class="hs-identifier hs-var">sub</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-171"></span><span>                    </span><span class="annot"><span class="annottext">Variance
+</span><a href="Rzk.Check.Context.html#Contravariant"><span class="hs-identifier hs-var">Contravariant</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362403"><span class="hs-identifier hs-var">tA</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362402"><span class="hs-identifier hs-var">tE</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-172"></span><span>                    </span><span class="annot"><span class="annottext">Variance
+</span><span class="hs-identifier">_</span></span><span>             </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362402"><span class="hs-identifier hs-var">tE</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362403"><span class="hs-identifier hs-var">tA</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-173"></span><span>              </span><span class="annot"><span class="annottext">Bool -&gt; Check l () -&gt; Check l ()
+forall (f :: * -&gt; *). Applicative f =&gt; Bool -&gt; f () -&gt; f ()
+</span><span class="hs-identifier hs-var">unless</span></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><a href="#local-6989586621680362405"><span class="hs-identifier hs-var">holds</span></a></span><span> </span><span class="annot"><span class="annottext">(Check l () -&gt; Check l ()) -&gt; Check l () -&gt; Check l ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span>
+</span><span id="line-174"></span><span>                </span><span class="annot"><span class="annottext">TypeError l -&gt; Check l ()
+forall (n :: S) a. Distinct n =&gt; TypeError n -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#issueTypeError"><span class="hs-identifier hs-var">issueTypeError</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[Tope l] -&gt; Tope l -&gt; TypeError l
+forall (n :: S). [Tope n] -&gt; Tope n -&gt; TypeError n
+</span><a href="Rzk.Check.Error.html#TypeErrorTopeNotSatisfied"><span class="hs-identifier hs-var">TypeErrorTopeNotSatisfied</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">TopeContext l -&gt; [Tope l]
+forall (n :: S). TopeContext n -&gt; [Tope n]
+</span><a href="Rzk.Check.Topes.html#accessibleTopes"><span class="hs-identifier hs-var">accessibleTopes</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Tope l -&gt; TopeContext l -&gt; TopeContext l
+forall (n :: S). Tope n -&gt; TopeContext n -&gt; TopeContext n
+</span><a href="Rzk.Check.Topes.html#assume"><span class="hs-identifier hs-var">assume</span></a></span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362408"><span class="hs-identifier hs-var">super</span></a></span><span> </span><span class="annot"><span class="annottext">TopeContext l
+</span><a href="#local-6989586621680362404"><span class="hs-identifier hs-var">topes</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Tope l
+</span><a href="#local-6989586621680362409"><span class="hs-identifier hs-var">sub</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-175"></span><span>            </span><span class="annot"><span class="annottext">(Maybe (Value n), Maybe (Value n))
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Context n -&gt; Check n () -&gt; Check l ()
+forall (l :: S) a (n :: S). Context l -&gt; Check l a -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#inContext"><span class="hs-identifier hs-var">inContext</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Check n ()
+</span><a href="#local-6989586621680362334"><span class="hs-identifier hs-var">mismatch</span></a></span><span>
+</span><span id="line-176"></span><span>          </span><span class="annot"><span class="annottext">Maybe (Core l)
+-&gt; Variance
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+-&gt; Check l ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core l)
+</span><a href="#local-6989586621680362396"><span class="hs-identifier hs-var">mterm'</span></a></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362393"><span class="hs-identifier hs-var">codE</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362395"><span class="hs-identifier hs-var">codA</span></a></span><span>
+</span><span id="line-177"></span><span>    </span><span class="hs-comment">-- two lambdas: their bodies under a fresh variable of the actual one's</span><span>
+</span><span id="line-178"></span><span>    </span><span class="hs-comment">-- domain, where both shapes hold, so that the mismatch is reported</span><span>
+</span><span id="line-179"></span><span>    </span><span class="hs-comment">-- where it is</span><span>
+</span><span id="line-180"></span><span>    </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#VLambda"><span class="hs-identifier hs-type">VLambda</span></a></span><span> </span><span id="local-6989586621680362412"><span class="annot"><span class="annottext">Env i n
+</span><a href="#local-6989586621680362412"><span class="hs-identifier hs-var">envE</span></a></span></span><span> </span><span id="local-6989586621680362413"><span class="annot"><span class="annottext">Maybe (Param (Value n))
+</span><a href="#local-6989586621680362413"><span class="hs-identifier hs-var">mpE</span></a></span></span><span> </span><span id="local-6989586621680362414"><span class="annot"><span class="annottext">ScopedCore i
+</span><a href="#local-6989586621680362414"><span class="hs-identifier hs-var">bodyE</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.Value.html#VLambda"><span class="hs-identifier hs-type">VLambda</span></a></span><span> </span><span id="local-6989586621680362419"><span class="annot"><span class="annottext">Env i n
+</span><a href="#local-6989586621680362419"><span class="hs-identifier hs-var">envA</span></a></span></span><span> </span><span id="local-6989586621680362420"><span class="annot"><span class="annottext">Maybe (Param (Value n))
+</span><a href="#local-6989586621680362420"><span class="hs-identifier hs-var">mpA</span></a></span></span><span> </span><span id="local-6989586621680362421"><span class="annot"><span class="annottext">ScopedCore i
+</span><a href="#local-6989586621680362421"><span class="hs-identifier hs-var">bodyA</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-181"></span><span>      </span><span class="hs-keyword">let</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680362422"><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362422"><span class="hs-identifier hs-var">md</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680362423"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362423"><span class="hs-identifier hs-var">dom</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe (Param (Value n))
+</span><a href="#local-6989586621680362420"><span class="hs-identifier hs-var">mpA</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Maybe (Param (Value n))
+</span><a href="#local-6989586621680362413"><span class="hs-identifier hs-var">mpE</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-182"></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362424"><span class="annot"><span class="annottext">Param (Value n)
+</span><a href="#local-6989586621680362424"><span class="hs-identifier hs-var">p</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Maybe (Param (Value n))
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Param (Value n) -&gt; TModality
+forall term. Param term -&gt; TModality
+</span><a href="Rzk.Check.Syntax.html#paramModality"><span class="hs-identifier hs-var">paramModality</span></a></span><span> </span><span class="annot"><span class="annottext">Param (Value n)
+</span><a href="#local-6989586621680362424"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Param (Value n) -&gt; Value n
+forall term. Param term -&gt; term
+</span><a href="Rzk.Check.Syntax.html#paramDomain"><span class="hs-identifier hs-var">paramDomain</span></a></span><span> </span><span class="annot"><span class="annottext">Param (Value n)
+</span><a href="#local-6989586621680362424"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-183"></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe (Param (Value n))
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362427"><span class="annot"><span class="annottext">Param (Value n)
+</span><a href="#local-6989586621680362427"><span class="hs-identifier hs-var">p</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Param (Value n) -&gt; TModality
+forall term. Param term -&gt; TModality
+</span><a href="Rzk.Check.Syntax.html#paramModality"><span class="hs-identifier hs-var">paramModality</span></a></span><span> </span><span class="annot"><span class="annottext">Param (Value n)
+</span><a href="#local-6989586621680362427"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Param (Value n) -&gt; Value n
+forall term. Param term -&gt; term
+</span><a href="Rzk.Check.Syntax.html#paramDomain"><span class="hs-identifier hs-var">paramDomain</span></a></span><span> </span><span class="annot"><span class="annottext">Param (Value n)
+</span><a href="#local-6989586621680362427"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-184"></span><span>            </span><span class="annot"><span class="annottext">(Maybe (Param (Value n)), Maybe (Param (Value n)))
+</span><span class="hs-identifier">_</span></span><span>           </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">TModality
+</span><a href="Language.Rzk.Foil.Names.html#Id"><span class="hs-identifier hs-var">Id</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Maybe VarIdent -&gt; Value n
+forall (n :: S). Maybe VarIdent -&gt; Value n
+</span><a href="Rzk.Check.Value.html#vhole"><span class="hs-identifier hs-var">vhole</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe VarIdent
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span class="hs-special">)</span><span>
+</span><span id="line-185"></span><span>      </span><span class="annot"><span class="annottext">Scope n
+-&gt; Context n
+-&gt; TModality
+-&gt; Value n
+-&gt; Maybe (Value n)
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+-&gt; Check n ()
+forall (n :: S) r.
+Distinct n =&gt;
+Scope n
+-&gt; Context n
+-&gt; TModality
+-&gt; Value n
+-&gt; Maybe (Value n)
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; r)
+-&gt; r
+</span><a href="Rzk.Check.Value.html#underFreshVar"><span class="hs-identifier hs-var">underFreshVar</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621680362252"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Context n
+</span><a href="#local-6989586621680362251"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680362422"><span class="hs-identifier hs-var">md</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362423"><span class="hs-identifier hs-var">dom</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe (Param (Value n))
+</span><a href="#local-6989586621680362420"><span class="hs-identifier hs-var">mpA</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Param (Value n))
+-&gt; (Param (Value n) -&gt; Maybe (Value n)) -&gt; Maybe (Value n)
+forall a b. Maybe a -&gt; (a -&gt; Maybe b) -&gt; Maybe b
+forall (m :: * -&gt; *) a b. Monad m =&gt; m a -&gt; (a -&gt; m b) -&gt; m b
+</span><span class="hs-operator hs-var">&gt;&gt;=</span></span><span> </span><span class="annot"><span class="annottext">Param (Value n) -&gt; Maybe (Value n)
+forall term. Param term -&gt; Maybe term
+</span><a href="Rzk.Check.Syntax.html#paramShape"><span class="hs-identifier hs-var">paramShape</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((forall (l :: S).
+  (DExt n l, Distinct l) =&gt;
+  Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+ -&gt; Check n ())
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    Scope l -&gt; Context l -&gt; Name l -&gt; Check n ())
+-&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621680362449"><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362449"><span class="hs-identifier hs-var">scope'</span></a></span></span><span> </span><span id="local-6989586621680362450"><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362450"><span class="hs-identifier hs-var">ctx'</span></a></span></span><span> </span><span id="local-6989586621680362451"><span class="annot"><span class="annottext">Name l
+</span><a href="#local-6989586621680362451"><span class="hs-identifier hs-var">name</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-186"></span><span>        </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680362452"><span class="annot"><span class="annottext">x :: Value Pattern Sig l
+</span><a href="#local-6989586621680362452"><span class="hs-identifier hs-var hs-var">x</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Name l -&gt; Value Pattern Sig l
+forall (n :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *).
+Name n -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vvar</span></span><span> </span><span class="annot"><span class="annottext">Name l
+</span><a href="#local-6989586621680362451"><span class="hs-identifier hs-var">name</span></a></span><span>
+</span><span id="line-187"></span><span>            </span><span id="local-6989586621680362453"><span class="annot"><span class="annottext">ctx'' :: Context l
+</span><a href="#local-6989586621680362453"><span class="hs-identifier hs-var hs-var">ctx''</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Maybe (Param (Value n))
+</span><a href="#local-6989586621680362413"><span class="hs-identifier hs-var">mpE</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Param (Value n))
+-&gt; (Param (Value n) -&gt; Maybe (Value n)) -&gt; Maybe (Value n)
+forall a b. Maybe a -&gt; (a -&gt; Maybe b) -&gt; Maybe b
+forall (m :: * -&gt; *) a b. Monad m =&gt; m a -&gt; (a -&gt; m b) -&gt; m b
+</span><span class="hs-operator hs-var">&gt;&gt;=</span></span><span> </span><span class="annot"><span class="annottext">Param (Value n) -&gt; Maybe (Value n)
+forall term. Param term -&gt; Maybe term
+</span><a href="Rzk.Check.Syntax.html#paramShape"><span class="hs-identifier hs-var">paramShape</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-188"></span><span>              </span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362450"><span class="hs-identifier hs-var">ctx'</span></a></span><span>
+</span><span id="line-189"></span><span>              </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362454"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362454"><span class="hs-identifier hs-var">shape</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope l -&gt; Context l -&gt; Value Pattern Sig l -&gt; Context l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Context n
+</span><a href="Rzk.Check.Value.html#assumeValue"><span class="hs-identifier hs-var">assumeValue</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362449"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362450"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S).
+Distinct n =&gt;
+Scope n -&gt; Context n -&gt; Value n -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#appValue"><span class="hs-identifier hs-var">appValue</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362449"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362450"><span class="hs-identifier hs-var">ctx'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value n -&gt; Value Pattern Sig l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362454"><span class="hs-identifier hs-var">shape</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362452"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-190"></span><span>        </span><span class="annot"><span class="annottext">Context l -&gt; Check l () -&gt; Check n ()
+forall (l :: S) a (n :: S). Context l -&gt; Check l a -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#inContext"><span class="hs-identifier hs-var">inContext</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362453"><span class="hs-identifier hs-var">ctx''</span></a></span><span> </span><span class="annot"><span class="annottext">(Check l () -&gt; Check n ()) -&gt; Check l () -&gt; Check n ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span>
+</span><span id="line-191"></span><span>          </span><span class="annot"><span class="annottext">Maybe (Core l)
+-&gt; Variance
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+-&gt; Check l ()
+forall (n :: S).
+Distinct n =&gt;
+Maybe (Core n) -&gt; Variance -&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#compareWith"><span class="hs-identifier hs-var">compareWith</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Core l)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="annot"><span class="annottext">Variance
+</span><a href="#local-6989586621680362248"><span class="hs-identifier hs-var">variance</span></a></span><span>
+</span><span id="line-192"></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Env i l
+-&gt; ScopedCore i
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S) (i :: S).
+(Distinct n, Distinct i) =&gt;
+Scope n
+-&gt; Context n -&gt; Env i n -&gt; ScopedCore i -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#evalScope"><span class="hs-identifier hs-var">evalScope</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362449"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362453"><span class="hs-identifier hs-var">ctx''</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Env i n -&gt; Env i l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Env i n
+</span><a href="#local-6989586621680362412"><span class="hs-identifier hs-var">envE</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">ScopedCore i
+</span><a href="#local-6989586621680362414"><span class="hs-identifier hs-var">bodyE</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362452"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-193"></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope l
+-&gt; Context l
+-&gt; Env i l
+-&gt; ScopedCore i
+-&gt; Value Pattern Sig l
+-&gt; Value Pattern Sig l
+forall (n :: S) (i :: S).
+(Distinct n, Distinct i) =&gt;
+Scope n
+-&gt; Context n -&gt; Env i n -&gt; ScopedCore i -&gt; Value n -&gt; Value n
+</span><a href="Rzk.Check.Value.html#evalScope"><span class="hs-identifier hs-var">evalScope</span></a></span><span> </span><span class="annot"><span class="annottext">Scope l
+</span><a href="#local-6989586621680362449"><span class="hs-identifier hs-var">scope'</span></a></span><span> </span><span class="annot"><span class="annottext">Context l
+</span><a href="#local-6989586621680362453"><span class="hs-identifier hs-var">ctx''</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Env i n -&gt; Env i l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+(Sinkable e, DExt n l) =&gt;
+e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sink</span></span><span> </span><span class="annot"><span class="annottext">Env i n
+</span><a href="#local-6989586621680362419"><span class="hs-identifier hs-var">envA</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">ScopedCore i
+</span><a href="#local-6989586621680362421"><span class="hs-identifier hs-var">bodyA</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern Sig l
+</span><a href="#local-6989586621680362452"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-194"></span><span>    </span><span class="hs-comment">-- identity types: the carriers, then the endpoints</span><span>
+</span><span id="line-195"></span><span>    </span><span class="hs-special">(</span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#VTypeId"><span class="hs-identifier hs-type">VTypeId</span></a></span><span> </span><span id="local-6989586621680362458"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362458"><span class="hs-identifier hs-var">xE</span></a></span></span><span> </span><span id="local-6989586621680362459"><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362459"><span class="hs-identifier hs-var">mtE</span></a></span></span><span> </span><span id="local-6989586621680362460"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362460"><span class="hs-identifier hs-var">yE</span></a></span></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#VTypeId"><span class="hs-identifier hs-type">VTypeId</span></a></span><span> </span><span id="local-6989586621680362461"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362461"><span class="hs-identifier hs-var">xA</span></a></span></span><span> </span><span id="local-6989586621680362462"><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362462"><span class="hs-identifier hs-var">mtA</span></a></span></span><span> </span><span id="local-6989586621680362463"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362463"><span class="hs-identifier hs-var">yA</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-196"></span><span>      </span><span class="hs-keyword">case</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362459"><span class="hs-identifier hs-var">mtE</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Maybe (Value n)
+</span><a href="#local-6989586621680362462"><span class="hs-identifier hs-var">mtA</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-197"></span><span>        </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362464"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362464"><span class="hs-identifier hs-var">tE</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362465"><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362465"><span class="hs-identifier hs-var">tA</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S). Distinct n =&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#convertTypes"><span class="hs-identifier hs-var">convertTypes</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362464"><span class="hs-identifier hs-var">tE</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362465"><span class="hs-identifier hs-var">tA</span></a></span><span>
+</span><span id="line-198"></span><span>        </span><span class="annot"><span class="annottext">(Maybe (Value n), Maybe (Value n))
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">() -&gt; Check n ()
+forall a. a -&gt; Check n a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span><span>
+</span><span id="line-199"></span><span>      </span><span class="annot"><span class="annottext">Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S). Distinct n =&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#convertTerms"><span class="hs-identifier hs-var">convertTerms</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362458"><span class="hs-identifier hs-var">xE</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362461"><span class="hs-identifier hs-var">xA</span></a></span><span>
+</span><span id="line-200"></span><span>      </span><span class="annot"><span class="annottext">Value n -&gt; Value n -&gt; Check n ()
+forall (n :: S). Distinct n =&gt; Value n -&gt; Value n -&gt; Check n ()
+</span><a href="Rzk.Check.Conversion.html#convertTerms"><span class="hs-identifier hs-var">convertTerms</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362460"><span class="hs-identifier hs-var">yE</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362463"><span class="hs-identifier hs-var">yA</span></a></span><span>
+</span><span id="line-201"></span><span>    </span><span class="annot"><span class="annottext">(Whnf n, Whnf n)
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Check n ()
+</span><a href="#local-6989586621680362334"><span class="hs-identifier hs-var">mismatch</span></a></span><span>
+</span><span id="line-202"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-203"></span><span>    </span><span id="local-6989586621680362334"><span class="annot"><span class="annottext">mismatch :: Check n ()
+</span><a href="#local-6989586621680362334"><span class="hs-identifier hs-var hs-var">mismatch</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><a href="#local-6989586621680362247"><span class="hs-identifier hs-var">mterm</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-204"></span><span>      </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362466"><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362466"><span class="hs-identifier hs-var">term</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TypeError n -&gt; Check n ()
+forall (n :: S) a. Distinct n =&gt; TypeError n -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#issueTypeError"><span class="hs-identifier hs-var">issueTypeError</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Core n -&gt; Value n -&gt; Value n -&gt; TypeError n
+forall (n :: S). Core n -&gt; Value n -&gt; Value n -&gt; TypeError n
+</span><a href="Rzk.Check.Error.html#TypeErrorUnify"><span class="hs-identifier hs-var">TypeErrorUnify</span></a></span><span> </span><span class="annot"><span class="annottext">Core n
+</span><a href="#local-6989586621680362466"><span class="hs-identifier hs-var">term</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362249"><span class="hs-identifier hs-var">expected</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362250"><span class="hs-identifier hs-var">actual</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-205"></span><span>      </span><span class="annot"><span class="annottext">Maybe (Core n)
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>   </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TypeError n -&gt; Check n ()
+forall (n :: S) a. Distinct n =&gt; TypeError n -&gt; Check n a
+</span><a href="Rzk.Check.Monad.html#issueTypeError"><span class="hs-identifier hs-var">issueTypeError</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value n -&gt; Value n -&gt; TypeError n
+forall (n :: S). Value n -&gt; Value n -&gt; TypeError n
+</span><a href="Rzk.Check.Error.html#TypeErrorUnifyTerms"><span class="hs-identifier hs-var">TypeErrorUnifyTerms</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362249"><span class="hs-identifier hs-var">expected</span></a></span><span> </span><span class="annot"><span class="annottext">Value n
+</span><a href="#local-6989586621680362250"><span class="hs-identifier hs-var">actual</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-206"></span><span>
+</span><span id="line-207"></span><span>
+</span><span id="line-208"></span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Rzk.Check.Conversion.html#VPi"><span class="hs-identifier hs-type">VPi</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span id="local-6989586621680362121"><span class="annot"><a href="Rzk.Check.Value.html#Pi"><span class="hs-identifier hs-type">Pi</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362121"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Value.html#Whnf"><span class="hs-identifier hs-type">Whnf</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680362121"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-209"></span><span class="hs-keyword">pattern</span><span> </span><span id="VPi"><span id="%24mVPi"><span class="annot"><span class="annottext">$mVPi :: forall {r} {n :: S}. Whnf n -&gt; (Pi n -&gt; r) -&gt; ((# #) -&gt; r) -&gt; r
+</span><a href="Rzk.Check.Conversion.html#VPi"><span class="hs-identifier hs-var hs-var">VPi</span></a></span></span></span><span> </span><span class="annot"><a href="#local-6989586621680362470"><span class="hs-identifier hs-type">p</span></a></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Value.html#piOf"><span class="hs-identifier hs-type">piOf</span></a></span><span> </span><span class="annot"><span class="hs-operator hs-type">.</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">NbE.fromWhnf</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680362470"><span class="annot"><a href="#local-6989586621680362470"><span class="hs-identifier hs-var">p</span></a></span></span><span class="hs-special">)</span><span>
+</span><span id="line-210"></span></pre></body></html>

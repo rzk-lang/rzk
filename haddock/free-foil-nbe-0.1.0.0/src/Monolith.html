@@ -1,0 +1,702 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds             #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE FlexibleContexts      #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE FlexibleInstances     #-}</span><span>
+</span><span id="line-4"></span><span class="hs-pragma">{-# LANGUAGE GADTs                 #-}</span><span>
+</span><span id="line-5"></span><span class="hs-pragma">{-# LANGUAGE LambdaCase            #-}</span><span>
+</span><span id="line-6"></span><span class="hs-pragma">{-# LANGUAGE MultiParamTypeClasses #-}</span><span>
+</span><span id="line-7"></span><span class="hs-pragma">{-# LANGUAGE PatternSynonyms       #-}</span><span>
+</span><span id="line-8"></span><span class="hs-pragma">{-# LANGUAGE UndecidableInstances  #-}</span><span>
+</span><span id="line-9"></span><span class="hs-pragma">{-# OPTIONS_GHC -Wno-orphans #-}</span><span>  </span><span class="hs-comment">-- the Eval instance belongs with the rules</span><span>
+</span><span id="line-10"></span><span class="hs-comment">-- | The monolithic demonstration language: functions, pairs and natural</span><span>
+</span><span id="line-11"></span><span class="hs-comment">-- numbers in one signature, written the way a language is written without</span><span>
+</span><span id="line-12"></span><span class="hs-comment">-- fragments, for comparison with &quot;Fragments.Combined&quot;, which composes the</span><span>
+</span><span id="line-13"></span><span class="hs-comment">-- same language from &quot;Fragments.Lambda&quot;, &quot;Fragments.Pairs&quot; and</span><span>
+</span><span id="line-14"></span><span class="hs-comment">-- &quot;Fragments.Naturals&quot;. The three rules are those of &quot;LambdaPi&quot;,</span><span>
+</span><span id="line-15"></span><span class="hs-comment">-- &quot;Pairs&quot; and &quot;Naturals&quot;. The syntax is generated in</span><span>
+</span><span id="line-16"></span><span class="hs-comment">-- &quot;Monolith.Generated&quot;; this module adds the 'Eval' instance.</span><span>
+</span><span id="line-17"></span><span class="hs-comment">--</span><span>
+</span><span id="line-18"></span><span class="hs-comment">-- A pattern binds one name or two, for every binder, so a lambda over a pair</span><span>
+</span><span id="line-19"></span><span class="hs-comment">-- of names or a @split@ over one name is syntactically possible; the rules</span><span>
+</span><span id="line-20"></span><span class="hs-comment">-- reject them.</span><span>
+</span><span id="line-21"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Monolith.html"><span class="hs-identifier">Monolith</span></a></span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier">Monolith</span></a></span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Pattern"><span class="hs-identifier">Pattern</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-24"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.Generated.html#TermSig"><span class="hs-identifier">TermSig</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-25"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><span class="hs-identifier">Var</span></span><span>
+</span><span id="line-26"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Lam"><span class="hs-identifier">Lam</span></a></span><span>
+</span><span id="line-27"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#App"><span class="hs-identifier">App</span></a></span><span>
+</span><span id="line-28"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Pi"><span class="hs-identifier">Pi</span></a></span><span>
+</span><span id="line-29"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Pair"><span class="hs-identifier">Pair</span></a></span><span>
+</span><span id="line-30"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Fst"><span class="hs-identifier">Fst</span></a></span><span>
+</span><span id="line-31"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Snd"><span class="hs-identifier">Snd</span></a></span><span>
+</span><span id="line-32"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Split"><span class="hs-identifier">Split</span></a></span><span>
+</span><span id="line-33"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Zero"><span class="hs-identifier">Zero</span></a></span><span>
+</span><span id="line-34"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Suc"><span class="hs-identifier">Suc</span></a></span><span>
+</span><span id="line-35"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Monolith.Generated.html#NatRec"><span class="hs-identifier">NatRec</span></a></span><span>
+</span><span id="line-36"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.html#numeral"><span class="hs-identifier">numeral</span></a></span><span>
+</span><span id="line-37"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.html#Value"><span class="hs-identifier">Value</span></a></span><span>
+</span><span id="line-38"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.html#eval"><span class="hs-identifier">eval</span></a></span><span>
+</span><span id="line-39"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.html#nf"><span class="hs-identifier">nf</span></a></span><span>
+</span><span id="line-40"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Monolith.html#whnf"><span class="hs-identifier">whnf</span></a></span><span>
+</span><span id="line-41"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-42"></span><span>
+</span><span id="line-43"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-44"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span>
+</span><span id="line-45"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.Bifunctor</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">bimap</span></span><span class="hs-special">)</span><span>
+</span><span id="line-46"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Eval</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">HasDefinitions</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">HasHeads</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-47"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">NbE</span></span><span>
+</span><span id="line-48"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">FreeFoil.NbE.Conversion</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Conv</span></span><span>
+</span><span id="line-49"></span><span>
+</span><span id="line-50"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Monolith.Generated.html"><span class="hs-identifier">Monolith.Generated</span></a></span><span>
+</span><span id="line-51"></span><span>
+</span><span id="line-52"></span><span class="annot"><span class="hs-comment">-- | Terms of the monolithic language in scope @n@.</span></span><span>
+</span><span id="line-53"></span><span class="hs-keyword">type</span><span> </span><span id="Monolith"><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-var">Monolith</span></a></span></span><span> </span><span id="local-6989586621679084143"><span class="annot"><a href="#local-6989586621679084143"><span class="hs-identifier hs-type">n</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="Monolith.Generated.html#Term"><span class="hs-identifier hs-type">Term</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084143"><span class="hs-identifier hs-type">n</span></a></span><span>
+</span><span id="line-54"></span><span>
+</span><span id="line-55"></span><span class="annot"><span class="hs-comment">-- | Semantic values of the monolithic language.</span></span><span>
+</span><span id="line-56"></span><span class="hs-keyword">type</span><span> </span><span id="Value"><span class="annot"><a href="Monolith.html#Value"><span class="hs-identifier hs-var">Value</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">NbE.Value</span></span><span> </span><span class="annot"><a href="Monolith.Generated.html#Pattern"><span class="hs-identifier hs-type">Pattern</span></a></span><span> </span><span class="annot"><a href="Monolith.Generated.html#TermSig"><span class="hs-identifier hs-type">TermSig</span></a></span><span>
+</span><span id="line-57"></span><span>
+</span><span id="line-58"></span><span class="hs-pragma">{-# SPECIALIZE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.nf</span></span><span> </span><span class="hs-pragma">::</span><span> </span><span id="local-6989586621679084145"><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084145"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">=&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679084145"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.NoContext</span></span><span> </span><span class="annot"><a href="#local-6989586621679084145"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-pragma hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084145"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-pragma hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084145"><span class="hs-pragma hs-type">n</span></a></span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-59"></span><span class="hs-pragma">{-# SPECIALIZE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.eval</span></span><span> </span><span class="hs-pragma">::</span><span>
+</span><span id="line-60"></span><span>      </span><span id="local-6989586621679084147"><span id="local-6989586621679084148"><span class="hs-pragma">(</span><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084147"><span class="hs-pragma hs-type">o</span></a></span><span class="hs-pragma">,</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084148"><span class="hs-pragma hs-type">i</span></a></span><span class="hs-pragma">)</span><span> </span><span class="hs-pragma">=&gt;</span><span>
+</span><span id="line-61"></span><span>      </span><span class="annot"><span class="hs-pragma hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679084147"><span class="hs-pragma hs-type">o</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.NoContext</span></span><span> </span><span class="annot"><a href="#local-6989586621679084147"><span class="hs-pragma hs-type">o</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Substitution</span></span><span> </span><span class="annot"><a href="Monolith.html#Value"><span class="hs-pragma hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084148"><span class="hs-pragma hs-type">i</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084147"><span class="hs-pragma hs-type">o</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-pragma hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084148"><span class="hs-pragma hs-type">i</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Value"><span class="hs-pragma hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084147"><span class="hs-pragma hs-type">o</span></a></span></span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-62"></span><span class="hs-pragma">{-# SPECIALIZE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.quote</span></span><span> </span><span class="hs-pragma">::</span><span> </span><span id="local-6989586621679084150"><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084150"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">=&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679084150"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.NoContext</span></span><span> </span><span class="annot"><a href="#local-6989586621679084150"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Value"><span class="hs-pragma hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084150"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-pragma hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084150"><span class="hs-pragma hs-type">n</span></a></span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-63"></span><span class="hs-pragma">{-# SPECIALIZE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Conv.conv</span></span><span> </span><span class="hs-pragma">::</span><span> </span><span id="local-6989586621679084152"><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084152"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">=&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679084152"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.NoContext</span></span><span> </span><span class="annot"><a href="#local-6989586621679084152"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Value"><span class="hs-pragma hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084152"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Value"><span class="hs-pragma hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084152"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Bool</span></span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-64"></span><span class="hs-pragma">{-# SPECIALIZE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Conv.convertible</span></span><span> </span><span class="hs-pragma">::</span><span> </span><span id="local-6989586621679084154"><span class="annot"><span class="hs-pragma hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084154"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">=&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679084154"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">NbE.NoContext</span></span><span> </span><span class="annot"><a href="#local-6989586621679084154"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-pragma hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084154"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-pragma hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084154"><span class="hs-pragma hs-type">n</span></a></span><span> </span><span class="hs-pragma">-&gt;</span><span> </span><span class="annot"><span class="hs-pragma hs-type">Bool</span></span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-65"></span><span>
+</span><span id="line-66"></span><span class="annot"><span class="hs-comment">-- | Evaluation in a scope, with no other context.</span></span><span>
+</span><span id="line-67"></span><span id="local-6989586621679083953"><span id="local-6989586621679083955"><span class="annot"><a href="Monolith.html#eval"><span class="hs-identifier hs-type">eval</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679083953"><span class="hs-identifier hs-type">o</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679083955"><span class="hs-identifier hs-type">i</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679083953"><span class="hs-identifier hs-type">o</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Substitution</span></span><span> </span><span class="annot"><a href="Monolith.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679083955"><span class="hs-identifier hs-type">i</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679083953"><span class="hs-identifier hs-type">o</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679083955"><span class="hs-identifier hs-type">i</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679083953"><span class="hs-identifier hs-type">o</span></a></span></span></span><span>
+</span><span id="line-68"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="Monolith.html#eval"><span class="hs-pragma hs-type">eval</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-69"></span><span id="eval"><span class="annot"><span class="annottext">eval :: forall (o :: S) (i :: S).
+(Distinct o, Distinct i) =&gt;
+Scope o -&gt; Substitution Value i o -&gt; Monolith i -&gt; Value o
+</span><a href="Monolith.html#eval"><span class="hs-identifier hs-var hs-var">eval</span></a></span></span><span> </span><span id="local-6989586621679084165"><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084165"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; NoContext o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084165"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">NoContext o
+forall (n :: S). NoContext n
+</span><span class="hs-identifier hs-var">NbE.NoContext</span></span><span>
+</span><span id="line-70"></span><span>
+</span><span id="line-71"></span><span class="annot"><span class="hs-comment">-- | Normal form in a scope, with no other context.</span></span><span>
+</span><span id="line-72"></span><span id="local-6989586621679083979"><span class="annot"><a href="Monolith.html#nf"><span class="hs-identifier hs-type">nf</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679083979"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679083979"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679083979"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679083979"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-73"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="Monolith.html#nf"><span class="hs-pragma hs-type">nf</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-74"></span><span id="nf"><span class="annot"><span class="annottext">nf :: forall (n :: S). Distinct n =&gt; Scope n -&gt; Monolith n -&gt; Monolith n
+</span><a href="Monolith.html#nf"><span class="hs-identifier hs-var hs-var">nf</span></a></span></span><span> </span><span id="local-6989586621679084174"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679084174"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n
+-&gt; NoContext n -&gt; AST Pattern TermSig n -&gt; AST Pattern TermSig n
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+(Eval ctx binder sig, Distinct n, CoSinkable binder) =&gt;
+Scope n -&gt; ctx n -&gt; AST binder sig n -&gt; AST binder sig n
+</span><span class="hs-identifier hs-var">NbE.nf</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679084174"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">NoContext n
+forall (n :: S). NoContext n
+</span><span class="hs-identifier hs-var">NbE.NoContext</span></span><span>
+</span><span id="line-75"></span><span>
+</span><span id="line-76"></span><span class="annot"><span class="hs-comment">-- | Weak-head normal form in a scope, with no other context.</span></span><span>
+</span><span id="line-77"></span><span id="local-6989586621679084175"><span class="annot"><a href="Monolith.html#whnf"><span class="hs-identifier hs-type">whnf</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679084175"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679084175"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084175"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679084175"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-78"></span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="Monolith.html#whnf"><span class="hs-pragma hs-type">whnf</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-79"></span><span id="whnf"><span class="annot"><span class="annottext">whnf :: forall (n :: S). Distinct n =&gt; Scope n -&gt; Monolith n -&gt; Monolith n
+</span><a href="Monolith.html#whnf"><span class="hs-identifier hs-var hs-var">whnf</span></a></span></span><span> </span><span id="local-6989586621679084184"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679084184"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope n
+-&gt; NoContext n -&gt; AST Pattern TermSig n -&gt; AST Pattern TermSig n
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+(Eval ctx binder sig, Distinct n, CoSinkable binder,
+ SinkableK binder) =&gt;
+Scope n -&gt; ctx n -&gt; AST binder sig n -&gt; AST binder sig n
+</span><span class="hs-identifier hs-var">NbE.whnf</span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679084184"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">NoContext n
+forall (n :: S). NoContext n
+</span><span class="hs-identifier hs-var">NbE.NoContext</span></span><span>
+</span><span id="line-80"></span><span>
+</span><span id="line-81"></span><span class="annot"><span class="hs-comment">-- | The numeral of a natural number.</span></span><span>
+</span><span id="line-82"></span><span id="local-6989586621679083992"><span class="annot"><a href="Monolith.html#numeral"><span class="hs-identifier hs-type">numeral</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Monolith.html#Monolith"><span class="hs-identifier hs-type">Monolith</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679083992"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-83"></span><span id="numeral"><span class="annot"><span class="annottext">numeral :: forall (n :: S). Int -&gt; Monolith n
+</span><a href="Monolith.html#numeral"><span class="hs-identifier hs-var hs-var">numeral</span></a></span></span><span> </span><span id="local-6989586621679084188"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679084188"><span class="hs-identifier hs-var">k</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(Monolith n -&gt; Monolith n) -&gt; Monolith n -&gt; [Monolith n]
+forall a. (a -&gt; a) -&gt; a -&gt; [a]
+</span><span class="hs-identifier hs-var">iterate</span></span><span> </span><span class="annot"><span class="annottext">Monolith n -&gt; Monolith n
+forall (o :: S). Term o -&gt; Term o
+</span><a href="Monolith.Generated.html#Suc"><span class="hs-identifier hs-var">Suc</span></a></span><span> </span><span class="annot"><span class="annottext">Monolith n
+forall (o :: S). Term o
+</span><a href="Monolith.Generated.html#Zero"><span class="hs-identifier hs-var">Zero</span></a></span><span> </span><span class="annot"><span class="annottext">[Monolith n] -&gt; Int -&gt; Monolith n
+forall a. HasCallStack =&gt; [a] -&gt; Int -&gt; a
+</span><span class="hs-operator hs-var">!!</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621679084188"><span class="hs-identifier hs-var">k</span></a></span><span>
+</span><span id="line-84"></span><span>
+</span><span id="line-85"></span><span class="hs-comment">-- | The heads: the function of an application, the pair of a projection and</span><span>
+</span><span id="line-86"></span><span class="hs-comment">-- of @split@, and the scrutinee of @natrec@.</span><span>
+</span><span id="line-87"></span><span class="hs-keyword">instance</span><span> </span><span class="annot"><span class="hs-identifier hs-type">HasHeads</span></span><span> </span><span class="annot"><a href="Monolith.Generated.html#TermSig"><span class="hs-identifier hs-type">TermSig</span></a></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-88"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">headsWith</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-89"></span><span>  </span><span id="local-6989586621679084199"><span class="annot"><span class="annottext">headsWith :: forall b d a. (b -&gt; d) -&gt; (b -&gt; d) -&gt; TermSig a b -&gt; TermSig a d
+</span><span class="hs-identifier hs-var hs-var hs-var">headsWith</span></span></span><span> </span><span id="local-6989586621679084200"><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084200"><span class="hs-identifier hs-var">hd</span></a></span></span><span> </span><span id="local-6989586621679084201"><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084201"><span class="hs-identifier hs-var">other</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-90"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#AppSig"><span class="hs-identifier hs-type">AppSig</span></a></span><span> </span><span id="local-6989586621679084203"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084203"><span class="hs-identifier hs-var">fun</span></a></span></span><span> </span><span id="local-6989586621679084204"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084204"><span class="hs-identifier hs-var">arg</span></a></span></span><span>  </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; d -&gt; TermSig a d
+forall term scope. term -&gt; term -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#AppSig"><span class="hs-identifier hs-var">AppSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084200"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084203"><span class="hs-identifier hs-var">fun</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084201"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084204"><span class="hs-identifier hs-var">arg</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-91"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#FstSig"><span class="hs-identifier hs-type">FstSig</span></a></span><span> </span><span id="local-6989586621679084206"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084206"><span class="hs-identifier hs-var">p</span></a></span></span><span>        </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; TermSig a d
+forall term scope. term -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#FstSig"><span class="hs-identifier hs-var">FstSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084200"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084206"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-92"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#SndSig"><span class="hs-identifier hs-type">SndSig</span></a></span><span> </span><span id="local-6989586621679084208"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084208"><span class="hs-identifier hs-var">p</span></a></span></span><span>        </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; TermSig a d
+forall term scope. term -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#SndSig"><span class="hs-identifier hs-var">SndSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084200"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084208"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-93"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#SplitSig"><span class="hs-identifier hs-type">SplitSig</span></a></span><span> </span><span id="local-6989586621679084210"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084210"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span id="local-6989586621679084211"><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621679084211"><span class="hs-identifier hs-var">body</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; a -&gt; TermSig a d
+forall term scope. term -&gt; scope -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#SplitSig"><span class="hs-identifier hs-var">SplitSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084200"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084210"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621679084211"><span class="hs-identifier hs-var">body</span></a></span><span>
+</span><span id="line-94"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#NatRecSig"><span class="hs-identifier hs-type">NatRecSig</span></a></span><span> </span><span id="local-6989586621679084213"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084213"><span class="hs-identifier hs-var">n</span></a></span></span><span> </span><span id="local-6989586621679084214"><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084214"><span class="hs-identifier hs-var">z</span></a></span></span><span> </span><span id="local-6989586621679084215"><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621679084215"><span class="hs-identifier hs-var">s</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">d -&gt; d -&gt; a -&gt; TermSig a d
+forall term scope. term -&gt; term -&gt; scope -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#NatRecSig"><span class="hs-identifier hs-var">NatRecSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084200"><span class="hs-identifier hs-var">hd</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084213"><span class="hs-identifier hs-var">n</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084201"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">b
+</span><a href="#local-6989586621679084214"><span class="hs-identifier hs-var">z</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621679084215"><span class="hs-identifier hs-var">s</span></a></span><span>
+</span><span id="line-95"></span><span>    </span><span id="local-6989586621679084216"><span class="annot"><span class="annottext">TermSig a b
+</span><a href="#local-6989586621679084216"><span class="hs-identifier hs-var">node</span></a></span></span><span>            </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">(a -&gt; a) -&gt; (b -&gt; d) -&gt; TermSig a b -&gt; TermSig a d
+forall a b c d. (a -&gt; b) -&gt; (c -&gt; d) -&gt; TermSig a c -&gt; TermSig b d
+forall (p :: * -&gt; * -&gt; *) a b c d.
+Bifunctor p =&gt;
+(a -&gt; b) -&gt; (c -&gt; d) -&gt; p a c -&gt; p b d
+</span><span class="hs-identifier hs-var">bimap</span></span><span> </span><span class="annot"><span class="annottext">a -&gt; a
+forall a. a -&gt; a
+</span><span class="hs-identifier hs-var">id</span></span><span> </span><span class="annot"><span class="annottext">b -&gt; d
+</span><a href="#local-6989586621679084201"><span class="hs-identifier hs-var">other</span></a></span><span> </span><span class="annot"><span class="annottext">TermSig a b
+</span><a href="#local-6989586621679084216"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-96"></span><span>
+</span><span id="line-97"></span><span class="hs-comment">-- | The three elimination rules, side by side, each as in its standalone</span><span>
+</span><span id="line-98"></span><span class="hs-comment">-- language: &#946;, the projections and @split@, and primitive recursion. A</span><span>
+</span><span id="line-99"></span><span class="hs-comment">-- binder of the wrong shape is an error.</span><span>
+</span><span id="line-100"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679083970"><span id="local-6989586621679084228"><span id="local-6989586621679084232"><span id="local-6989586621679084236"><span id="local-6989586621679084240"><span id="local-6989586621679084245"><span id="local-6989586621679084248"><span id="local-6989586621679084254"><span id="local-6989586621679084263"><span id="local-6989586621679084270"><span id="local-6989586621679084277"><span id="local-6989586621679084284"><span id="local-6989586621679084291"><span id="local-6989586621679084296"><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Sinkable</span></span><span> </span><span class="annot"><a href="#local-6989586621679083970"><span class="hs-identifier hs-type">ctx</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">HasDefinitions</span></span><span> </span><span class="annot"><a href="#local-6989586621679083970"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="Monolith.Generated.html#Pattern"><span class="hs-identifier hs-type">Pattern</span></a></span><span> </span><span class="annot"><a href="Monolith.Generated.html#TermSig"><span class="hs-identifier hs-type">TermSig</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Eval</span></span><span> </span><span class="annot"><a href="#local-6989586621679083970"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="Monolith.Generated.html#Pattern"><span class="hs-identifier hs-type">Pattern</span></a></span><span> </span><span class="annot"><a href="Monolith.Generated.html#TermSig"><span class="hs-identifier hs-type">TermSig</span></a></span></span></span></span></span></span></span></span></span></span></span></span></span></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-101"></span><span>  </span><span class="hs-pragma">{-# INLINABLE</span><span> </span><span class="annot"><span class="hs-pragma hs-type">evalSig</span></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-102"></span><span>  </span><span id="local-6989586621679084327"><span class="annot"><span class="annottext">evalSig :: forall (o :: S) (i :: S).
+(Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; TermSig (ScopedAST Pattern TermSig i) (AST Pattern TermSig i)
+-&gt; Value Pattern TermSig o
+</span><span class="hs-identifier hs-var hs-var hs-var">evalSig</span></span></span><span> </span><span id="local-6989586621679084328"><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679084329"><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679084330"><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-103"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#AppSig"><span class="hs-identifier hs-type">AppSig</span></a></span><span> </span><span id="local-6989586621679084331"><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084331"><span class="hs-identifier hs-var">fun</span></a></span></span><span> </span><span id="local-6989586621679084332"><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084332"><span class="hs-identifier hs-var">arg</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-104"></span><span>      </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.eliminate</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084331"><span class="hs-identifier hs-var">fun</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+ -&gt; Value Pattern TermSig o)
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-105"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.VSuspended</span></span><span> </span><span id="local-6989586621679084336"><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084336"><span class="hs-identifier hs-var">env'</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#LamSig"><span class="hs-identifier hs-type">LamSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#PatternVar"><span class="hs-identifier hs-type">PatternVar</span></a></span><span> </span><span id="local-6989586621679084343"><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679084343"><span class="hs-identifier hs-var">binder</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679084344"><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><a href="#local-6989586621679084344"><span class="hs-identifier hs-var">body</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-106"></span><span>          </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">NameBinder i l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679084343"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-107"></span><span>            </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value l o
+-&gt; AST Pattern TermSig l
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Substitution Value i o
+-&gt; NameBinder i l
+-&gt; Value Pattern TermSig o
+-&gt; Substitution Value l o
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084336"><span class="hs-identifier hs-var">env'</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i l
+</span><a href="#local-6989586621679084343"><span class="hs-identifier hs-var">binder</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084332"><span class="hs-identifier hs-var">arg</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><a href="#local-6989586621679084344"><span class="hs-identifier hs-var">body</span></a></span><span>
+</span><span id="line-108"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.VSuspended</span></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#LamSig"><span class="hs-identifier hs-type">LamSig</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span class="annot"><a href="Monolith.Generated.html#PatternPair"><span class="hs-identifier hs-type">PatternPair</span></a></span><span> </span><span class="hs-special">{</span><span class="hs-special">}</span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-109"></span><span>          </span><span class="annot"><span class="annottext">[Char] -&gt; Value Pattern TermSig o
+forall a. HasCallStack =&gt; [Char] -&gt; a
+</span><span class="hs-identifier hs-var">error</span></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;Monolith: a lambda binds one name&quot;</span></span><span>
+</span><span id="line-110"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.Stuck</span></span><span> </span><span id="local-6989586621679084361"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084361"><span class="hs-identifier hs-var">fun'</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TermSig Void (Value Pattern TermSig o) -&gt; Value Pattern TermSig o
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+sig Void (Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vnode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value Pattern TermSig o
+-&gt; Value Pattern TermSig o
+-&gt; TermSig Void (Value Pattern TermSig o)
+forall term scope. term -&gt; term -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#AppSig"><span class="hs-identifier hs-var">AppSig</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084361"><span class="hs-identifier hs-var">fun'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084332"><span class="hs-identifier hs-var">arg</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-111"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#FstSig"><span class="hs-identifier hs-type">FstSig</span></a></span><span> </span><span id="local-6989586621679084363"><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084363"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-112"></span><span>      </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.eliminate</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084363"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+ -&gt; Value Pattern TermSig o)
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-113"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.VNode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#PairSig"><span class="hs-identifier hs-type">PairSig</span></a></span><span> </span><span id="local-6989586621679084366"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084366"><span class="hs-identifier hs-var">a</span></a></span></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084366"><span class="hs-identifier hs-var">a</span></a></span><span>
+</span><span id="line-114"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.Stuck</span></span><span> </span><span id="local-6989586621679084367"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084367"><span class="hs-identifier hs-var">p'</span></a></span></span><span>            </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TermSig Void (Value Pattern TermSig o) -&gt; Value Pattern TermSig o
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+sig Void (Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vnode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value Pattern TermSig o -&gt; TermSig Void (Value Pattern TermSig o)
+forall term scope. term -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#FstSig"><span class="hs-identifier hs-var">FstSig</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084367"><span class="hs-identifier hs-var">p'</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-115"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#SndSig"><span class="hs-identifier hs-type">SndSig</span></a></span><span> </span><span id="local-6989586621679084368"><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084368"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-116"></span><span>      </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.eliminate</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084368"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+ -&gt; Value Pattern TermSig o)
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-117"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.VNode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#PairSig"><span class="hs-identifier hs-type">PairSig</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679084369"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084369"><span class="hs-identifier hs-var">b</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084369"><span class="hs-identifier hs-var">b</span></a></span><span>
+</span><span id="line-118"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.Stuck</span></span><span> </span><span id="local-6989586621679084370"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084370"><span class="hs-identifier hs-var">p'</span></a></span></span><span>            </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">TermSig Void (Value Pattern TermSig o) -&gt; Value Pattern TermSig o
+forall (sig :: * -&gt; * -&gt; *) (binder :: S -&gt; S -&gt; *) (n :: S).
+sig Void (Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vnode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value Pattern TermSig o -&gt; TermSig Void (Value Pattern TermSig o)
+forall term scope. term -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#SndSig"><span class="hs-identifier hs-var">SndSig</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084370"><span class="hs-identifier hs-var">p'</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-119"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#SplitSig"><span class="hs-identifier hs-type">SplitSig</span></a></span><span> </span><span id="local-6989586621679084371"><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084371"><span class="hs-identifier hs-var">p</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#PatternPair"><span class="hs-identifier hs-type">PatternPair</span></a></span><span> </span><span id="local-6989586621679084378"><span class="annot"><span class="annottext">NameBinder i i0
+</span><a href="#local-6989586621679084378"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span id="local-6989586621679084379"><span class="annot"><span class="annottext">NameBinder i0 l
+</span><a href="#local-6989586621679084379"><span class="hs-identifier hs-var">y</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679084380"><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><a href="#local-6989586621679084380"><span class="hs-identifier hs-var">body</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-120"></span><span>      </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.eliminate</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084371"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+ -&gt; Value Pattern TermSig o)
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-121"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.VNode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#PairSig"><span class="hs-identifier hs-type">PairSig</span></a></span><span> </span><span id="local-6989586621679084381"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084381"><span class="hs-identifier hs-var">a</span></a></span></span><span> </span><span id="local-6989586621679084382"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084382"><span class="hs-identifier hs-var">b</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-122"></span><span>          </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Pattern i l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder i i0 -&gt; NameBinder i0 l -&gt; Pattern i l
+forall (o :: S) (i0 :: S) (i :: S).
+NameBinder o i0 -&gt; NameBinder i0 i -&gt; Pattern o i
+</span><a href="Monolith.Generated.html#PatternPair"><span class="hs-identifier hs-var">PatternPair</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i i0
+</span><a href="#local-6989586621679084378"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i0 l
+</span><a href="#local-6989586621679084379"><span class="hs-identifier hs-var">y</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-123"></span><span>            </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value l o
+-&gt; AST Pattern TermSig l
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Substitution Value i0 o
+-&gt; NameBinder i0 l
+-&gt; Value Pattern TermSig o
+-&gt; Substitution Value l o
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Substitution Value i o
+-&gt; NameBinder i i0
+-&gt; Value Pattern TermSig o
+-&gt; Substitution Value i0 o
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i i0
+</span><a href="#local-6989586621679084378"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084381"><span class="hs-identifier hs-var">a</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">NameBinder i0 l
+</span><a href="#local-6989586621679084379"><span class="hs-identifier hs-var">y</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084382"><span class="hs-identifier hs-var">b</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><a href="#local-6989586621679084380"><span class="hs-identifier hs-var">body</span></a></span><span>
+</span><span id="line-124"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">NbE.Stuck</span></span><span> </span><span id="local-6989586621679084387"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084387"><span class="hs-identifier hs-var">p'</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+-&gt; TermSig (ScopedAST Pattern TermSig i) (Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall (i :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+Distinct i =&gt;
+Substitution (Value binder sig) i n
+-&gt; sig (ScopedAST binder sig i) (Value binder sig n)
+-&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vsuspended</span></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value Pattern TermSig o
+-&gt; ScopedAST Pattern TermSig i
+-&gt; TermSig (ScopedAST Pattern TermSig i) (Value Pattern TermSig o)
+forall term scope. term -&gt; scope -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#SplitSig"><span class="hs-identifier hs-var">SplitSig</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084387"><span class="hs-identifier hs-var">p'</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Pattern i l -&gt; AST Pattern TermSig l -&gt; ScopedAST Pattern TermSig i
+forall (binder :: S -&gt; S -&gt; *) (n :: S) (l :: S)
+       (sig :: * -&gt; * -&gt; *).
+binder n l -&gt; AST binder sig l -&gt; ScopedAST binder sig n
+</span><span class="hs-identifier hs-var">ScopedAST</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder i i0 -&gt; NameBinder i0 l -&gt; Pattern i l
+forall (o :: S) (i0 :: S) (i :: S).
+NameBinder o i0 -&gt; NameBinder i0 i -&gt; Pattern o i
+</span><a href="Monolith.Generated.html#PatternPair"><span class="hs-identifier hs-var">PatternPair</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i i0
+</span><a href="#local-6989586621679084378"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i0 l
+</span><a href="#local-6989586621679084379"><span class="hs-identifier hs-var">y</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><a href="#local-6989586621679084380"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-125"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#SplitSig"><span class="hs-identifier hs-type">SplitSig</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span class="annot"><a href="Monolith.Generated.html#PatternVar"><span class="hs-identifier hs-type">PatternVar</span></a></span><span> </span><span class="hs-special">{</span><span class="hs-special">}</span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-126"></span><span>      </span><span class="annot"><span class="annottext">[Char] -&gt; Value Pattern TermSig o
+forall a. HasCallStack =&gt; [Char] -&gt; a
+</span><span class="hs-identifier hs-var">error</span></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;Monolith: split binds two names&quot;</span></span><span>
+</span><span id="line-127"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#NatRecSig"><span class="hs-identifier hs-type">NatRecSig</span></a></span><span> </span><span id="local-6989586621679084391"><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084391"><span class="hs-identifier hs-var">n</span></a></span></span><span> </span><span id="local-6989586621679084392"><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084392"><span class="hs-identifier hs-var">z</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#PatternPair"><span class="hs-identifier hs-type">PatternPair</span></a></span><span> </span><span id="local-6989586621679084395"><span class="annot"><span class="annottext">NameBinder i i0
+</span><a href="#local-6989586621679084395"><span class="hs-identifier hs-var">k</span></a></span></span><span> </span><span id="local-6989586621679084396"><span class="annot"><span class="annottext">NameBinder i0 l
+</span><a href="#local-6989586621679084396"><span class="hs-identifier hs-var">r</span></a></span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621679084397"><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><a href="#local-6989586621679084397"><span class="hs-identifier hs-var">s</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-128"></span><span>      </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Pattern i l -&gt; DistinctEvidence l
+forall (n :: S) (pattern :: S -&gt; S -&gt; *) (l :: S).
+(Distinct n, CoSinkable pattern) =&gt;
+pattern n l -&gt; DistinctEvidence l
+</span><span class="hs-identifier hs-var">assertDistinct</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder i i0 -&gt; NameBinder i0 l -&gt; Pattern i l
+forall (o :: S) (i0 :: S) (i :: S).
+NameBinder o i0 -&gt; NameBinder i0 i -&gt; Pattern o i
+</span><a href="Monolith.Generated.html#PatternPair"><span class="hs-identifier hs-var">PatternPair</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i i0
+</span><a href="#local-6989586621679084395"><span class="hs-identifier hs-var">k</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i0 l
+</span><a href="#local-6989586621679084396"><span class="hs-identifier hs-var">r</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-129"></span><span>        </span><span class="annot"><span class="annottext">DistinctEvidence l
+</span><span class="hs-identifier hs-var">Distinct</span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-130"></span><span>          </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621679084409"><span class="annot"><span class="annottext">zeroCase :: Value Pattern TermSig o
+</span><a href="#local-6989586621679084409"><span class="hs-identifier hs-var hs-var">zeroCase</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084392"><span class="hs-identifier hs-var">z</span></a></span><span>
+</span><span id="line-131"></span><span>              </span><span id="local-6989586621679084410"><span class="annot"><span class="annottext">recurse :: Value Pattern TermSig o -&gt; Value Pattern TermSig o
+</span><a href="#local-6989586621679084410"><span class="hs-identifier hs-var hs-var">recurse</span></a></span></span><span> </span><span id="local-6989586621679084411"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084411"><span class="hs-identifier hs-var">m</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Value binder sig n
+-&gt; (Whnf binder sig n -&gt; Value binder sig n) -&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.eliminate</span></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084411"><span class="hs-identifier hs-var">m</span></a></span><span> </span><span class="annot"><span class="annottext">((Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+ -&gt; Value Pattern TermSig o)
+-&gt; (Whnf Pattern TermSig o -&gt; Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-132"></span><span>                </span><span class="annot"><span class="hs-identifier hs-type">NbE.VNode</span></span><span> </span><span class="annot"><span class="annottext">TermSig Void (Value Pattern TermSig o)
+</span><a href="Monolith.Generated.html#ZeroSig"><span class="hs-identifier hs-var">ZeroSig</span></a></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084409"><span class="hs-identifier hs-var">zeroCase</span></a></span><span>
+</span><span id="line-133"></span><span>                </span><span class="annot"><span class="hs-identifier hs-type">NbE.VNode</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Monolith.Generated.html#SucSig"><span class="hs-identifier hs-type">SucSig</span></a></span><span> </span><span id="local-6989586621679084414"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084414"><span class="hs-identifier hs-var">p</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value l o
+-&gt; AST Pattern TermSig l
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Substitution Value i0 o
+-&gt; NameBinder i0 l
+-&gt; Value Pattern TermSig o
+-&gt; Substitution Value l o
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Substitution Value i o
+-&gt; NameBinder i i0
+-&gt; Value Pattern TermSig o
+-&gt; Substitution Value i0 o
+forall (e :: S -&gt; *) (i :: S) (o :: S) (i' :: S).
+Substitution e i o -&gt; NameBinder i i' -&gt; e o -&gt; Substitution e i' o
+</span><span class="hs-identifier hs-var">addSubst</span></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i i0
+</span><a href="#local-6989586621679084395"><span class="hs-identifier hs-var">k</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084414"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">NameBinder i0 l
+</span><a href="#local-6989586621679084396"><span class="hs-identifier hs-var">r</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value Pattern TermSig o -&gt; Value Pattern TermSig o
+</span><a href="#local-6989586621679084410"><span class="hs-identifier hs-var">recurse</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084414"><span class="hs-identifier hs-var">p</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><a href="#local-6989586621679084397"><span class="hs-identifier hs-var">s</span></a></span><span>
+</span><span id="line-134"></span><span>                </span><span class="annot"><span class="hs-identifier hs-type">NbE.Stuck</span></span><span> </span><span id="local-6989586621679084415"><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084415"><span class="hs-identifier hs-var">m'</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+-&gt; TermSig (ScopedAST Pattern TermSig i) (Value Pattern TermSig o)
+-&gt; Value Pattern TermSig o
+forall (i :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (n :: S).
+Distinct i =&gt;
+Substitution (Value binder sig) i n
+-&gt; sig (ScopedAST binder sig i) (Value binder sig n)
+-&gt; Value binder sig n
+</span><span class="hs-identifier hs-var">NbE.vsuspended</span></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Value Pattern TermSig o
+-&gt; Value Pattern TermSig o
+-&gt; ScopedAST Pattern TermSig i
+-&gt; TermSig (ScopedAST Pattern TermSig i) (Value Pattern TermSig o)
+forall term scope. term -&gt; term -&gt; scope -&gt; TermSig scope term
+</span><a href="Monolith.Generated.html#NatRecSig"><span class="hs-identifier hs-var">NatRecSig</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084415"><span class="hs-identifier hs-var">m'</span></a></span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o
+</span><a href="#local-6989586621679084409"><span class="hs-identifier hs-var">zeroCase</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Pattern i l -&gt; AST Pattern TermSig l -&gt; ScopedAST Pattern TermSig i
+forall (binder :: S -&gt; S -&gt; *) (n :: S) (l :: S)
+       (sig :: * -&gt; * -&gt; *).
+binder n l -&gt; AST binder sig l -&gt; ScopedAST binder sig n
+</span><span class="hs-identifier hs-var">ScopedAST</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">NameBinder i i0 -&gt; NameBinder i0 l -&gt; Pattern i l
+forall (o :: S) (i0 :: S) (i :: S).
+NameBinder o i0 -&gt; NameBinder i0 i -&gt; Pattern o i
+</span><a href="Monolith.Generated.html#PatternPair"><span class="hs-identifier hs-var">PatternPair</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i i0
+</span><a href="#local-6989586621679084395"><span class="hs-identifier hs-var">k</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder i0 l
+</span><a href="#local-6989586621679084396"><span class="hs-identifier hs-var">r</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><a href="#local-6989586621679084397"><span class="hs-identifier hs-var">s</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-135"></span><span>          </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">Value Pattern TermSig o -&gt; Value Pattern TermSig o
+</span><a href="#local-6989586621679084410"><span class="hs-identifier hs-var">recurse</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; AST Pattern TermSig i
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.eval</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><a href="#local-6989586621679084391"><span class="hs-identifier hs-var">n</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-136"></span><span>    </span><span class="annot"><a href="Monolith.Generated.html#NatRecSig"><span class="hs-identifier hs-type">NatRecSig</span></a></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig i
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ScopedAST</span></span><span> </span><span class="annot"><a href="Monolith.Generated.html#PatternVar"><span class="hs-identifier hs-type">PatternVar</span></a></span><span> </span><span class="hs-special">{</span><span class="hs-special">}</span><span> </span><span class="annot"><span class="annottext">AST Pattern TermSig l
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-137"></span><span>      </span><span class="annot"><span class="annottext">[Char] -&gt; Value Pattern TermSig o
+forall a. HasCallStack =&gt; [Char] -&gt; a
+</span><span class="hs-identifier hs-var">error</span></span><span> </span><span class="annot"><span class="annottext">[Char]
+</span><span class="hs-string">&quot;Monolith: the suc branch of natrec binds two names&quot;</span></span><span>
+</span><span id="line-138"></span><span>    </span><span id="local-6989586621679084418"><span class="annot"><span class="annottext">TermSig (ScopedAST Pattern TermSig i) (AST Pattern TermSig i)
+</span><a href="#local-6989586621679084418"><span class="hs-identifier hs-var">node</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Scope o
+-&gt; ctx o
+-&gt; Substitution Value i o
+-&gt; TermSig (ScopedAST Pattern TermSig i) (AST Pattern TermSig i)
+-&gt; Value Pattern TermSig o
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; sig (ScopedAST binder sig i) (AST binder sig i)
+-&gt; Value binder sig o
+</span><span class="hs-identifier hs-var">NbE.evalNode</span></span><span> </span><span class="annot"><span class="annottext">Scope o
+</span><a href="#local-6989586621679084328"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">ctx o
+</span><a href="#local-6989586621679084329"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution Value i o
+</span><a href="#local-6989586621679084330"><span class="hs-identifier hs-var">env</span></a></span><span> </span><span class="annot"><span class="annottext">TermSig (ScopedAST Pattern TermSig i) (AST Pattern TermSig i)
+</span><a href="#local-6989586621679084418"><span class="hs-identifier hs-var">node</span></a></span><span>
+</span><span id="line-139"></span></pre></body></html>

@@ -1,0 +1,88 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE OverloadedStrings #-}</span><span>
+</span><span id="line-3"></span><span>
+</span><span id="line-4"></span><span class="hs-comment">-- | Example lambda-let terms, each with its normal form, written as string</span><span>
+</span><span id="line-5"></span><span class="hs-comment">-- literals parsed by &quot;LambdaLet.Parser&quot;.</span><span>
+</span><span id="line-6"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="LambdaLet.Examples.html"><span class="hs-identifier">LambdaLet.Examples</span></a></span><span>
+</span><span id="line-7"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="LambdaLet.Examples.html#letId"><span class="hs-identifier">letId</span></a></span><span>
+</span><span id="line-8"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Examples.html#letChurch"><span class="hs-identifier">letChurch</span></a></span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Examples.html#letShadow"><span class="hs-identifier">letShadow</span></a></span><span>
+</span><span id="line-10"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Examples.html#letUnderLam"><span class="hs-identifier">letUnderLam</span></a></span><span>
+</span><span id="line-11"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Examples.html#letSharing"><span class="hs-identifier">letSharing</span></a></span><span>
+</span><span id="line-12"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Examples.html#letUnused"><span class="hs-identifier">letUnused</span></a></span><span>
+</span><span id="line-13"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.Examples.html#examples"><span class="hs-identifier">examples</span></a></span><span>
+</span><span id="line-14"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-15"></span><span>
+</span><span id="line-16"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>
+</span><span id="line-17"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="LambdaLet.html"><span class="hs-identifier">LambdaLet</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier">LambdaLet</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-18"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="LambdaLet.Parser.html"><span class="hs-identifier">LambdaLet.Parser</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span><span>
+</span><span id="line-19"></span><span>
+</span><span id="line-20"></span><span class="annot"><span class="hs-comment">-- | A definition applied to itself; normalises to @\\y. y@.</span></span><span>
+</span><span id="line-21"></span><span class="annot"><a href="LambdaLet.Examples.html#letId"><span class="hs-identifier hs-type">letId</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-22"></span><span id="letId"><span class="annot"><span class="annottext">letId :: LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letId"><span class="hs-identifier hs-var hs-var">letId</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;let id = \\x. x in id id&quot;</span></span><span>
+</span><span id="line-23"></span><span>
+</span><span id="line-24"></span><span class="annot"><span class="hs-comment">-- | Church arithmetic through a definition; normalises to Church 4.</span></span><span>
+</span><span id="line-25"></span><span class="annot"><a href="LambdaLet.Examples.html#letChurch"><span class="hs-identifier hs-type">letChurch</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-26"></span><span id="letChurch"><span class="annot"><span class="annottext">letChurch :: LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letChurch"><span class="hs-identifier hs-var hs-var">letChurch</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;let two = \\s. \\z. s (s z) in two two&quot;</span></span><span>
+</span><span id="line-27"></span><span>
+</span><span id="line-28"></span><span class="annot"><span class="hs-comment">-- | The inner @let@ shadows the outer one; normalises to @\\b. b b@.</span></span><span>
+</span><span id="line-29"></span><span class="annot"><a href="LambdaLet.Examples.html#letShadow"><span class="hs-identifier hs-type">letShadow</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-30"></span><span id="letShadow"><span class="annot"><span class="annottext">letShadow :: LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letShadow"><span class="hs-identifier hs-var hs-var">letShadow</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;let x = \\a. a in let x = \\b. b b in x&quot;</span></span><span>
+</span><span id="line-31"></span><span>
+</span><span id="line-32"></span><span class="hs-comment">-- | A @let@ under a lambda: @nf@ reduces it to @\\f. f f@, while</span><span>
+</span><span id="line-33"></span><span class="hs-comment">-- @whnf@ stops at the binder and leaves it in place.</span><span>
+</span><span id="line-34"></span><span class="annot"><a href="LambdaLet.Examples.html#letUnderLam"><span class="hs-identifier hs-type">letUnderLam</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-35"></span><span id="letUnderLam"><span class="annot"><span class="annottext">letUnderLam :: LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letUnderLam"><span class="hs-identifier hs-var hs-var">letUnderLam</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;\\f. let y = f in y y&quot;</span></span><span>
+</span><span id="line-36"></span><span>
+</span><span id="line-37"></span><span class="hs-comment">-- | The bound redex is used twice but evaluated at most once: the environment</span><span>
+</span><span id="line-38"></span><span class="hs-comment">-- holds one shared thunk. Normalises to @\\z. z@.</span><span>
+</span><span id="line-39"></span><span class="annot"><a href="LambdaLet.Examples.html#letSharing"><span class="hs-identifier hs-type">letSharing</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-40"></span><span id="letSharing"><span class="annot"><span class="annottext">letSharing :: LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letSharing"><span class="hs-identifier hs-var hs-var">letSharing</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;let d = (\\a. a) (\\b. b) in d d&quot;</span></span><span>
+</span><span id="line-41"></span><span>
+</span><span id="line-42"></span><span class="hs-comment">-- | An unused binding is never evaluated, even a divergent one (&#937; here);</span><span>
+</span><span id="line-43"></span><span class="hs-comment">-- normalises to @\\y. y@. This is what makes @let@ call-by-need.</span><span>
+</span><span id="line-44"></span><span class="annot"><a href="LambdaLet.Examples.html#letUnused"><span class="hs-identifier hs-type">letUnused</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span>
+</span><span id="line-45"></span><span id="letUnused"><span class="annot"><span class="annottext">letUnused :: LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letUnused"><span class="hs-identifier hs-var hs-var">letUnused</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;let w = (\\x. x x) (\\x. x x) in \\y. y&quot;</span></span><span>
+</span><span id="line-46"></span><span>
+</span><span id="line-47"></span><span class="annot"><span class="hs-comment">-- | The examples with their names and normal forms.</span></span><span>
+</span><span id="line-48"></span><span class="annot"><a href="LambdaLet.Examples.html#examples"><span class="hs-identifier hs-type">examples</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="LambdaLet.html#LambdaLet"><span class="hs-identifier hs-type">LambdaLet</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">VoidS</span></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-49"></span><span id="examples"><span class="annot"><span class="annottext">examples :: [(String, LambdaLet 'VoidS, LambdaLet 'VoidS)]
+</span><a href="LambdaLet.Examples.html#examples"><span class="hs-identifier hs-var hs-var">examples</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-50"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;letId&quot;</span></span><span class="hs-special">,</span><span>       </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letId"><span class="hs-identifier hs-var">letId</span></a></span><span class="hs-special">,</span><span>       </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;\\y. y&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-51"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;letChurch&quot;</span></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letChurch"><span class="hs-identifier hs-var">letChurch</span></a></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;\\s. \\z. s (s (s (s z)))&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-52"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;letShadow&quot;</span></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letShadow"><span class="hs-identifier hs-var">letShadow</span></a></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;\\b. b b&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-53"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;letUnderLam&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letUnderLam"><span class="hs-identifier hs-var">letUnderLam</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;\\f. f f&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-54"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;letSharing&quot;</span></span><span class="hs-special">,</span><span>  </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letSharing"><span class="hs-identifier hs-var">letSharing</span></a></span><span class="hs-special">,</span><span>  </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;\\z. z&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-55"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;letUnused&quot;</span></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><a href="LambdaLet.Examples.html#letUnused"><span class="hs-identifier hs-var">letUnused</span></a></span><span class="hs-special">,</span><span>   </span><span class="annot"><span class="annottext">LambdaLet 'VoidS
+</span><span class="hs-string">&quot;\\y. y&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-56"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-57"></span></pre></body></html>
