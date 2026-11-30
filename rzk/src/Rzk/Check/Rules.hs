@@ -54,6 +54,7 @@ import           Rzk.Check.Monad
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
 import           Rzk.Check.Value
+import           Rzk.Data.Match
 
 -- * Values in the monad
 
@@ -607,10 +608,6 @@ checkRecOrAgainst ty rs = do
 
 -- * Match elaboration
 
-data MatchPlan n
-  = MatchRec
-  | MatchInd (Maybe (Foil.Name n))
-
 checkMatch
   :: Distinct n
   => Raw n -> TModality -> Raw n -> Maybe (Raw n) -> [(VarIdent, Raw n)]
@@ -625,17 +622,12 @@ checkMatch term matchMd scrut mmotive branches mgoal = do
   d <- case NbE.force dataHead of
     NbE.VVar name -> pure name
     _ -> issueTypeError (TypeErrorMatchScrutineeNotData scrut' scrutTy)
-  let entries = entriesInScope ctx
-      elims =
+  let roles =
         [ (name, role)
-        | (name, entry) <- entries
-        , Just role@(DataRole dataType _ DataElimKind{}) <- [entryDataRole entry]
-        , dataType == d ]
-      cons =
-        [ name
-        | (name, entry) <- entries
-        , Just (DataRole dataType _ DataConKind{}) <- [entryDataRole entry]
-        , dataType == d ]
+        | (name, entry) <- entriesInScope ctx
+        , Just role <- [entryDataRole entry] ]
+      elims = eliminatorRolesOf d roles
+      cons = map fst (constructorRolesOf d roles)
   goalCore <- traverse quoteM mgoal
   let plan = case (mmotive, goalCore) of
         (Just _, _)    -> MatchInd Nothing
@@ -643,9 +635,7 @@ checkMatch term matchMd scrut mmotive branches mgoal = do
         (_, Just goal) -> case scrut' of
           Var v | v `elem` freeNamesOf goal -> MatchInd (Just v)
           _                                 -> MatchRec
-      wantedKind = case plan of
-        MatchRec   -> ElimRec
-        MatchInd{} -> ElimInd
+      wantedKind = matchElimKind plan
   (elimName, numParams) <- case
       [ (name, n)
       | (name, DataRole _ n (DataElimKind md _ _ kind)) <- elims
@@ -661,23 +651,21 @@ checkMatch term matchMd scrut mmotive branches mgoal = do
           numFields + length recPositions
         _ -> panicImpossible "a constructor entry with no constructor role"
       conNames = map conIdent cons
-      branchNames = map fst branches
-  case firstDuplicate branchNames of
-    Just c  -> issueTypeError (TypeErrorMatchDuplicateBranch c)
+      constructorSpecs = zip conNames (map conArity cons)
+      branchSpecs = [(c, armCount chain) | (c, chain) <- branches]
+  case validateBranches constructorSpecs branchSpecs of
+    Just (DuplicateBranch c) ->
+      issueTypeError (TypeErrorMatchDuplicateBranch c)
+    Just (UnknownBranch c names) ->
+      issueTypeError (TypeErrorMatchUnknownBranch c names)
+    Just (MissingBranch c) ->
+      issueTypeError (TypeErrorMatchMissingBranch c)
+    Just (BranchArity c expected actual) ->
+      issueTypeError (TypeErrorMatchBranchArity c expected actual)
     Nothing -> pure ()
-  case filter (`notElem` conNames) branchNames of
-    c : _ -> issueTypeError (TypeErrorMatchUnknownBranch c conNames)
-    []    -> pure ()
-  case filter (`notElem` branchNames) conNames of
-    c : _ -> issueTypeError (TypeErrorMatchMissingBranch c)
-    []    -> pure ()
   let branchFor c = case lookup (conIdent c) branches of
         Just chain -> chain
         Nothing    -> panicImpossible "a constructor without a branch after the bijection check"
-  forM_ cons $ \c ->
-    when (armCount (branchFor c) /= conArity c) $
-      issueTypeError
-        (TypeErrorMatchBranchArity (conIdent c) (conArity c) (armCount (branchFor c)))
 
   paramCores <- mapM quoteM paramArgs
   atParams <- foldM
@@ -762,12 +750,6 @@ motiveFromGoal scope ctx ty mv goal = case piOf ty of
 armCount :: Raw n -> Int
 armCount (RMatchArm (ScopedAST _ body)) = 1 + armCount body
 armCount _ = 0
-
-firstDuplicate :: [VarIdent] -> Maybe VarIdent
-firstDuplicate [] = Nothing
-firstDuplicate (x : xs)
-  | x `elem` xs = Just x
-  | otherwise   = firstDuplicate xs
 
 -- * Inference
 

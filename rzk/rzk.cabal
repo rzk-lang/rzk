@@ -725,6 +725,7 @@ library
       Rzk.Check.Syntax
       Rzk.Check.Topes
       Rzk.Check.Value
+      Rzk.Data.Match
       Rzk.Data.Role
       Rzk.Diagnostic
       Rzk.Format

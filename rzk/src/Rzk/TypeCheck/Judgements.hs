@@ -19,7 +19,7 @@ import           Control.Applicative      ((<|>))
 import           Control.Monad            (forM, forM_, unless, when)
 import           Control.Monad.Except     (catchError)
 import           Control.Monad.Reader     (ask, asks, local)
-import           Data.List                (intercalate, sortOn, tails)
+import           Data.List                (intercalate, tails)
 import qualified Data.IntMap              as IntMap
 import qualified Data.IntSet              as IntSet
 import           Data.Bifunctor           (bimap)
@@ -47,6 +47,7 @@ import           Language.Rzk.Foil.Names (Binder (..), TModality (..),
                                            ppVarIdentWithLocation,
                                            unmarkUnresolved)
 import qualified Language.Rzk.Syntax      as Rzk
+import           Rzk.Data.Match
 import           Rzk.Data.Role
 import           Rzk.TypeCheck.Context
 import           Rzk.TypeCheck.Display
@@ -121,11 +122,10 @@ mkNamedHole mname t =
 dataConstructorsOf :: Foil.Name n -> TypeCheck n [Foil.Name n]
 dataConstructorsOf d = do
   ctx <- ask
-  pure $ map snd $ sortOn fst
-    [ (idx, v)
+  pure $ map fst $ constructorRolesOf d
+    [ (v, role)
     | v <- ctxBound ctx
-    , Just (DataRole d' _ (DataConKind _ idx _ _)) <- [varDataRole (lookupVarInfo v ctx)]
-    , Foil.nameId d' == Foil.nameId d
+    , Just role <- [varDataRole (lookupVarInfo v ctx)]
     ]
 
 -- | The generated eliminators of a @#data@ type former (@ind-D@ before
@@ -133,16 +133,10 @@ dataConstructorsOf d = do
 dataEliminatorsOf :: Foil.Name n -> TypeCheck n [(Foil.Name n, DataRole n)]
 dataEliminatorsOf d = do
   ctx <- ask
-  pure $ map snd $ sortOn fst
-    [ (order, (v, role))
+  pure $ eliminatorRolesOf d
+    [ (v, role)
     | v <- ctxBound ctx
-    , Just role@(DataRole d' _ (DataElimKind md _ _ elimKind)) <-
-        [varDataRole (lookupVarInfo v ctx)]
-    , Foil.nameId d' == Foil.nameId d
-    , let modalOrder = case md of
-            Id -> 0 :: Int; Op -> 1; Flat -> 2; Sharp -> 3
-          elimOrder = case elimKind of ElimInd -> 0 :: Int; ElimRec -> 1
-          order = modalOrder * 2 + elimOrder
+    , Just role <- [varDataRole (lookupVarInfo v ctx)]
     ]
 
 -- | A term of the given type built as λ-binders over a single typed hole
@@ -1196,18 +1190,6 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
           else unifyTypes term' ty' inferredType
         return term'
 
--- | How a match elaborates: which eliminator it targets, and — for @ind-D@ —
--- which variable scrutinee (if any) to abstract out of the goal when building
--- the motive. Computed once from the @into@ motive, the goal, and the
--- scrutinee, so that the eliminator choice and the later motive construction
--- read from the same decision instead of re-deriving it in two places.
-data MatchPlan n
-  = MatchRec
-    -- ^ @rec-D@: a non-dependent family, so the motive has no scrutinee binder.
-  | MatchInd (Maybe (Foil.Name n))
-    -- ^ @ind-D@; the name, when present, is the variable scrutinee to abstract
-    -- out of the goal.
-
 -- | Elaborate a match into an application of its datatype's induction
 -- eliminator: @ind-D params motive method₁ … methodₖ indices scrutinee@. The
 -- spine is the result — a match node never survives elaboration (see the
@@ -1255,9 +1237,7 @@ checkMatch term matchMd scrut mmotive branches mgoal = do
         (_, Just goal) -> case scrut' of
           Var v | v `elemName` freeVarsOfTermT goal -> MatchInd (Just v)
           _                                         -> MatchRec
-      wantedKind = case plan of
-        MatchRec   -> ElimRec
-        MatchInd{} -> ElimInd
+      wantedKind = matchElimKind plan
   (e, numParams) <- case
       [ er
       | er@(_, DataRole _ _ (DataElimKind md _ _ ek)) <- elims
@@ -1287,23 +1267,21 @@ checkMatch term matchMd scrut mmotive branches mgoal = do
           numFields + length recIdxs
         _ -> panicImpossible "a constructor entry with no constructor role"
       conNames = map conIdent cons
-      branchNames = map fst branches
-  case firstDuplicate branchNames of
-    Just c  -> issueTypeError (TypeErrorMatchDuplicateBranch c)
+      constructorSpecs = zip conNames (map conArity cons)
+      branchSpecs = [(c, armCount chain) | (c, chain) <- branches]
+  case validateBranches constructorSpecs branchSpecs of
+    Just (DuplicateBranch c) ->
+      issueTypeError (TypeErrorMatchDuplicateBranch c)
+    Just (UnknownBranch c names) ->
+      issueTypeError (TypeErrorMatchUnknownBranch c names)
+    Just (MissingBranch c) ->
+      issueTypeError (TypeErrorMatchMissingBranch c)
+    Just (BranchArity c expected actual) ->
+      issueTypeError (TypeErrorMatchBranchArity c expected actual)
     Nothing -> pure ()
-  case filter (`notElem` conNames) branchNames of
-    c : _ -> issueTypeError (TypeErrorMatchUnknownBranch c conNames)
-    []    -> pure ()
-  case filter (`notElem` branchNames) conNames of
-    c : _ -> issueTypeError (TypeErrorMatchMissingBranch c)
-    []    -> pure ()
   let branchFor c = case lookup (conIdent c) branches of
         Just chain -> chain
         Nothing    -> panicImpossible "a constructor without a branch after the bijection check"
-  forM_ cons $ \c ->
-    when (armCount (branchFor c) /= conArity c) $
-      issueTypeError
-        (TypeErrorMatchBranchArity (conIdent c) (conArity c) (armCount (branchFor c)))
 
   -- The spine: parameters, motive, methods (each branch checked against its
   -- method's Π-type), indices, scrutinee.
@@ -1389,13 +1367,6 @@ betaMotiveApps t = case t of
 armCount :: Term x -> Int
 armCount (MatchArm _ (ScopedAST _ body)) = 1 + armCount body
 armCount _                               = 0
-
--- | The first name occurring twice, if any.
-firstDuplicate :: [VarIdent] -> Maybe VarIdent
-firstDuplicate []       = Nothing
-firstDuplicate (x : xs)
-  | x `elem` xs = Just x
-  | otherwise   = firstDuplicate xs
 
 modalizeTope :: TModality -> TermT n -> TermT n
 modalizeTope Id tope = tope
