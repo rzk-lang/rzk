@@ -68,6 +68,7 @@ import           Rzk.Check.Foil.Extras       (replaceName)
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes             (Tope, TopeContext,
                                               emptyTopeContext)
+import           Rzk.Data.Role
 
 -- * Values
 
@@ -169,34 +170,6 @@ data EntryKind
   | EntryTopLevel
     -- ^ a definition or postulate that survives the section
   deriving (Eq, Show)
-
--- | The role an entry plays in a @#data@ declaration. Constructors and
--- eliminators are opaque; their roles drive the ι-rule in "Rzk.Check.Value".
-data DataRole n = DataRole
-  { dataRoleDataType  :: Foil.Name n
-  , dataRoleNumParams :: Int
-  , dataRoleKind      :: DataRoleKind
-  }
-
-data DataRoleKind
-  = DataConKind ConSort Int Int [Int]
-    -- ^ sort, method index, number of fields, and recursive field positions
-  | DataElimKind TModality Int Int ElimKind
-    -- ^ modality, number of methods, number of indices, and eliminator kind
-
-data ConSort = PointCon | PathCon
-  deriving (Eq, Show)
-
-data ElimKind = ElimInd | ElimRec
-  deriving (Eq, Show)
-
-instance Foil.Sinkable DataRole where
-  sinkabilityProof rename role = role
-    { dataRoleDataType = rename (dataRoleDataType role) }
-
-bumpDataRoleParams :: DataRole n -> DataRole n
-bumpDataRoleParams role = role
-  { dataRoleNumParams = dataRoleNumParams role + 1 }
 
 -- | What is known about a name in scope.
 data Entry n = Entry

@@ -35,6 +35,7 @@ import           Language.Rzk.Foil.Names    (Binder (..), RzkPosition (..),
                                               TModality (..), VarIdent,
                                               binderName)
 import qualified Language.Rzk.Syntax         as Rzk
+import           Rzk.Data.Role
 
 -- * The pieces of a context
 
@@ -97,53 +98,6 @@ data VarInfo n = VarInfo
     -- "Rzk.TypeCheck.MetaPrefix". Recomputed when a section close rewrites
     -- the entry's type.
   }
-
--- | The role a top-level entry plays for a @#data@ declaration. The ι-rule
--- (in 'Rzk.TypeCheck.Eval') recognises an eliminator head and a
--- constructor-headed scrutinee by these; both entries are otherwise opaque
--- (they carry no value).
---
--- The argument counts speak of the entry's elaborated type: a constructor
--- takes the datatype's parameters and then its own fields; an eliminator
--- takes the parameters, the motive, one method per constructor (in
--- declaration order), and the scrutinee. Closing a section prepends the
--- section's assumptions uniformly to all entries of a declaration, so
--- 'abstractOver' bumps the parameter counts.
-data DataRole n = DataRole
-  { dataRoleDataType  :: Foil.Name n
-    -- ^ the type former this entry belongs to
-  , dataRoleNumParams :: Int
-    -- ^ the datatype parameters the entry takes before anything else
-  , dataRoleKind      :: DataRoleKind
-  }
-
-data DataRoleKind
-  = DataConKind ConSort Int Int [Int]
-    -- ^ a constructor: its sort, its 0-based position among the
-    -- constructors (= the method index), the number of its own fields
-    -- after the parameters, and the 0-based positions of its recursive
-    -- fields (each contributes an induction hypothesis right after the
-    -- field in the method)
-  | DataElimKind TModality Int Int ElimKind
-    -- ^ an eliminator: the number of methods (one per constructor, in
-    -- declaration order) and the number of indices of the family; the
-    -- spine is parameters, motive, methods, indices, scrutinee
-
--- | A point constructor inhabits the datatype and the ι-rule dispatches on
--- it as a scrutinee head. A path constructor inhabits an identity type over
--- the datatype, so it can never head a well-typed scrutinee, and the ι-rule
--- must not fire on it: its computation rule is the propositional
--- @compute-@ lemma generated alongside the eliminators.
-data ConSort = PointCon | PathCon
-  deriving (Eq)
-
--- | Which eliminator; the ι-rule is the same for both.
-data ElimKind = ElimInd | ElimRec
-  deriving (Eq)
-
--- | Add one leading parameter (a section assumption made explicit).
-bumpDataRoleParams :: DataRole n -> DataRole n
-bumpDataRoleParams role = role { dataRoleNumParams = dataRoleNumParams role + 1 }
 
 -- | A tope, together with the modalities under which it is available.
 data ModalTope n = ModalTope
@@ -420,10 +374,8 @@ instance Foil.Sinkable VarInfo where
     { varType = Foil.sinkabilityProof rename (varType info)
     , varValue = Foil.sinkabilityProof rename <$> varValue info
     , varDeclaredAssumptions = rename <$> varDeclaredAssumptions info
-    , varDataRole = renameRole <$> varDataRole info
+    , varDataRole = Foil.sinkabilityProof rename <$> varDataRole info
     }
-    where
-      renameRole role = role { dataRoleDataType = rename (dataRoleDataType role) }
 
 instance Foil.Sinkable ModalTope where
   sinkabilityProof rename tope =

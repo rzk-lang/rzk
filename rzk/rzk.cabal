@@ -210,8 +210,8 @@ extra-source-files:
     test/typecheck/cases/ill-match-modal-inaccessible.rzk
     test/typecheck/cases/ill-match-modal-motive.rzk
     test/typecheck/cases/ill-match-modal-recursive.rzk
-    test/typecheck/cases/ill-match-modal-sharp.rzk
     test/typecheck/cases/ill-match-modal-sharp-multiple-constructors.rzk
+    test/typecheck/cases/ill-match-modal-sharp.rzk
     test/typecheck/cases/ill-match-not-data.rzk
     test/typecheck/cases/ill-match-unknown-branch.rzk
     test/typecheck/cases/ill-modal-b-no-dist.rzk
@@ -542,8 +542,8 @@ extra-source-files:
     test/typecheck/cases/ill-match-modal-inaccessible.expect.yaml
     test/typecheck/cases/ill-match-modal-motive.expect.yaml
     test/typecheck/cases/ill-match-modal-recursive.expect.yaml
-    test/typecheck/cases/ill-match-modal-sharp.expect.yaml
     test/typecheck/cases/ill-match-modal-sharp-multiple-constructors.expect.yaml
+    test/typecheck/cases/ill-match-modal-sharp.expect.yaml
     test/typecheck/cases/ill-match-not-data.expect.yaml
     test/typecheck/cases/ill-match-unknown-branch.expect.yaml
     test/typecheck/cases/ill-modal-b-no-dist.expect.yaml
@@ -725,6 +725,7 @@ library
       Rzk.Check.Syntax
       Rzk.Check.Topes
       Rzk.Check.Value
+      Rzk.Data.Role
       Rzk.Diagnostic
       Rzk.Format
       Rzk.Main

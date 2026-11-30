@@ -47,6 +47,7 @@ import           Language.Rzk.Foil.Names (Binder (..), TModality (..),
                                            ppVarIdentWithLocation,
                                            unmarkUnresolved)
 import qualified Language.Rzk.Syntax      as Rzk
+import           Rzk.Data.Role
 import           Rzk.TypeCheck.Context
 import           Rzk.TypeCheck.Display
 import           Rzk.TypeCheck.Error
