@@ -1,0 +1,12 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data Arrow
+  := src
+  | dst
+  | seg (t : 2 | TOP)
+    : Arrow [t === 0_2 |-> src, t === 1_2 |-> dst]
+
+-- Arrow has two constructors, so the singleton-only sharp eliminators are
+-- absent; the ordinary, op and flat variants are generated.
+#check rec-sharp-Arrow : U

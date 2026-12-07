@@ -1,0 +1,23 @@
+#lang rzk-1
+
+-- Application typing enters the domain modality. Conversion must do the same
+-- when comparing applications: f t and a are compared under Op/Flat here.
+#define op-application-conversion
+  (A :_op U)
+  (a :_op A)
+  (f :_op ((s : 2) -> A [s === 0_2 |-> a]))
+  (C : (x :_op A) -> U)
+  : (t :_op 2 | _op (t === 0_2))
+  -> C (f t)
+  -> C a
+  := \ t z -> z
+
+#define flat-application-conversion
+  (A :_b U)
+  (a :_b A)
+  (f :_b ((s : 2) -> A [s === 0_2 |-> a]))
+  (C : (x :_b A) -> U)
+  : (t :_b 2 | _b (t === 0_2))
+  -> C (f t)
+  -> C a
+  := \ t z -> z

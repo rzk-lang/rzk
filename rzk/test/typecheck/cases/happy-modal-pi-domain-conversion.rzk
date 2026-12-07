@@ -1,0 +1,10 @@
+#lang rzk-1
+
+-- The modal Pi domain supplies Op when comparing F t with F 0_2. The ordinary
+-- Id domain of F itself does not add or remove that lock.
+#define pi-domain-conversion
+  (F :_op ((s : 2) -> U))
+  : (t :_op 2 | _op (t === 0_2))
+  -> (g : (x :_op F t) -> Unit)
+  -> (x :_op F 0_2) -> Unit
+  := \ t g -> g

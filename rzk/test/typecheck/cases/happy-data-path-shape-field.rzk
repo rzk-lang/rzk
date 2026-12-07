@@ -6,10 +6,9 @@
 -- A path constructor may take a cube or shape field: a Φ-indexed family of
 -- *undirected* cells, i.e. identity paths. This cannot express a directed
 -- cell: the return type of a path constructor is an identity type, not a
--- hom, and there is no syntax for face equations, so the directed-cell
--- boundary holds. Deliberately kept and pinned here; the metatheoretic
--- status is by analogy with an ordinary field of the realisation type
--- (merid over ⌈Φ⌉), not by a written rule.
+-- hom; directed cells with restricted constructor results are covered by
+-- happy-data-directed-faces.rzk instead. This fixture pins the undirected
+-- path-with-shape behaviour.
 
 #data Loops := base | turn (t : 2 | ⊤) : base =_{Loops} base
 

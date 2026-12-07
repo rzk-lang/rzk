@@ -1,0 +1,7 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+-- Recursive directed declarations are outside the initial fragment.
+#data Bad
+  := base
+  | step (x : Bad) (t : 2 | TOP) : Bad [t === 0_2 |-> base]

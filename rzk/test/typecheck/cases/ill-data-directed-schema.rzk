@@ -1,0 +1,8 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+-- Although this face is definitionally equal to src, an arbitrary beta-redex
+-- has no constructor image and is outside the directed-HIT schema.
+#data Bad
+  := src
+  | seg (t : 2 | TOP) : Bad [t === 0_2 |-> (\ (z : Bad) -> z) src]

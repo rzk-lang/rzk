@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorOther
+message_contains:
+  - "face right-hand side"
+regression_for:
+  - directed-data-face-schema

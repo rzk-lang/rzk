@@ -111,8 +111,16 @@ unifyViaDecompose expected actual = do
         DontKnow -> case (expected, actual) of
           (AppT _ f x, AppT _ g y) -> do
             unifyTerms f g
-            unifyTerms x y
+            unifyApplicationArguments f x y
           _ -> issueTypeError (TypeErrorOther "cannot decompose")
+
+unifyApplicationArguments
+  :: Distinct n => TermT n -> TermT n -> TermT n -> TypeCheck n ()
+unifyApplicationArguments f x y = do
+  ty <- stripTypeRestrictions <$> typeOf f
+  case ty of
+    TypeFunT _ _ md _ _ _ -> enterModality md (unifyTerms x y)
+    _ -> panicImpossible "application comparison head does not have a function type"
 
 unifyTypes :: Distinct n => TermT n -> TermT n -> TermT n -> TypeCheck n ()
 unifyTypes = unify . Just
@@ -273,10 +281,13 @@ unifyInCurrentContext mterm expected actual = performing action $ do
               unifyTerms r r'
             _ -> err
 
-        PairT _ty l r ->
+        PairT ty l r ->
           case actual' of
             PairT _ty' l' r' -> do
-              unifyTerms l l'
+              case stripTypeRestrictions (infoType ty) of
+                TypeSigmaT _ _ md _ _ -> enterModality md (unifyTerms l l')
+                CubeProductT{} -> unifyTerms l l'
+                _ -> panicImpossible "pair comparison without a product type"
               unifyTerms r r'
             -- one part of eta-expansion for pairs
             -- FIXME: add symmetric version!
@@ -316,7 +327,7 @@ unifyInCurrentContext mterm expected actual = performing action $ do
                 issueTypeError (TypeErrorModalityMismatch
                   MismatchFunctionType md md' Nothing)
               switchVariance $  -- unifying in the negative position!
-                unify Nothing cube cube' -- FIXME: unifyCubes
+                enterModality md $ unify Nothing cube cube' -- FIXME: unifyCubes
               inScope2 orig' md cube' ret ret' $ \binder retBody retBody' -> do
                 scope <- asks ctxScope
                 let openTope = fmap (openWith scope (Foil.nameOf binder))
@@ -364,7 +375,7 @@ unifyInCurrentContext mterm expected actual = performing action $ do
               when (md /= md') $
                 issueTypeError (TypeErrorModalityMismatch
                   MismatchSigmaType md md' Nothing)
-              unify Nothing a a'
+              enterModality md $ unify Nothing a a'
               inScope2 orig' md a' b b' $ \_binder bBody bBody' ->
                 unify Nothing bBody bBody'
             _ -> err
@@ -388,7 +399,7 @@ unifyInCurrentContext mterm expected actual = performing action $ do
           case actual' of
             AppT _ty' f' x' -> do
               unifyTerms f f'
-              unifyTerms x x'
+              unifyApplicationArguments f x x'
             _ -> err
 
         LambdaT ty _orig _mparam body ->
@@ -401,7 +412,7 @@ unifyInCurrentContext mterm expected actual = performing action $ do
                       when (md /= md') $
                         issueTypeError (TypeErrorModalityMismatch
                           MismatchLambda md md' Nothing)
-                      unifyTerms param param' -- we (should) have already checked this in types!
+                      enterModality md $ unifyTerms param param' -- we (should) have already checked this in types!
                       inScope2 orig' md param body body' $ \binder bodyIn bodyIn' -> do
                         scope <- asks ctxScope
                         let openTope = fmap (openWith scope (Foil.nameOf binder))
@@ -432,7 +443,7 @@ unifyInCurrentContext mterm expected actual = performing action $ do
           case actual' of
             LetModT _ _ app' inn' _ _mmotive' val' body'
               | app == app', inn == inn' -> do
-                unifyTerms val val'
+                enterModality app $ unifyTerms val val'
                 bty <- requireTypeUnderModal inn val
                 inScope2 orig (comp app inn) bty body body' $ \_binder bodyIn bodyIn' ->
                   unifyTerms bodyIn bodyIn'

@@ -1,0 +1,50 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data Arrow
+  := src
+  | dst
+  | seg (t : 2 | TOP)
+    : Arrow [t === 0_2 |-> src, t === 1_2 |-> dst]
+
+-- Multiple-constructor directed data receives op/flat eliminators. Their
+-- fields and method boundaries keep the extension-type restrictions.
+#define rec-b-Arrow-type
+  : (C : U)
+  -> (m-src : C)
+  -> (m-dst : C)
+  -> (m-seg : (t :_b 2 | _b TOP)
+      -> C [_b (t === 0_2) |-> m-src, _b (t === 1_2) |-> m-dst])
+  -> (a :_b Arrow) -> C
+  := rec-b-Arrow
+
+#define rec-op-Arrow-type
+  : (C : U)
+  -> (m-src : C)
+  -> (m-dst : C)
+  -> (m-seg : (t :_op 2 | _op TOP)
+      -> C [_op (t === 0_2) |-> m-src, _op (t === 1_2) |-> m-dst])
+  -> (a :_op Arrow) -> C
+  := rec-op-Arrow
+
+-- The dependent variants are generated and their canonical types elaborate.
+#compute ind-b-Arrow
+#compute ind-op-Arrow
+
+#compute rec-b-Arrow
+#compute rec-op-Arrow
+
+-- Actual modal elimination, including a genuinely dependent eliminator. Both
+-- endpoint methods are src, so the constant directed method is coherent.
+#define modal-rec-collapse (a :_b Arrow) : Arrow
+  := rec-b-Arrow Arrow src src (\ _ -> src) a
+
+#define modal-ind-collapse (a :_b Arrow) : Arrow
+  := ind-b-Arrow (\ _ -> Arrow) src src (\ _ -> src) a
+
+#define modal-match-collapse (a :_b Arrow) : Arrow
+  := match _b a (src => src | dst => src | seg _ => src)
+
+#define modal-rec-beta : modal-rec-collapse src =_{Arrow} src := refl
+#define modal-ind-beta : modal-ind-collapse src =_{Arrow} src := refl
+#define modal-match-beta : modal-match-collapse src =_{Arrow} src := refl

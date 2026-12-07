@@ -1,0 +1,15 @@
+#lang rzk-1
+
+-- A stuck modal let compares its values under the external modality. Its
+-- binder body is unchanged and must not inherit that lock.
+#define letmod-value-conversion
+  (A B :_b U)
+  (a :_b A)
+  (b :_b B)
+  (f :_b ((s : 2) -> A [s === 0_2 |-> a]))
+  (K :_b (A -> _b Unit))
+  (t :_op 2 | _op (t === 0_2))
+  : (let _op mod _b u := K (f t) in b)
+    =_{B}
+    (let _op mod _b v := K a in b)
+  := refl
