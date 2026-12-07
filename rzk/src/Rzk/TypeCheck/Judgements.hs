@@ -1024,7 +1024,7 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
                     mapM_ checkNameShadowing (binderLeaves orig)
                     pure (Just cube)
                   _kind -> pure Nothing
-                unifyTerms param' (fromMaybe paramType mcube)
+                enterModality md $ unifyTerms param' (fromMaybe paramType mcube)
                 mapM_ checkNameShadowing (binderLeaves orig)
                 case mcube of
                   Nothing -> return ()
@@ -1041,7 +1041,7 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
                   issueTypeError (TypeErrorModalityMismatch
                     (MismatchLambdaParameter orig) md' md (Just term))
                 param'' <- enterModality md $ typecheck param =<< typeOf param'
-                unifyTerms param' param''
+                enterModality md $ unifyTerms param' param''
                 mapM_ checkNameShadowing (binderLeaves orig)
                 checkUnder orig md param' tope $ \binder topeTerm -> do
                   tope'' <- typecheck topeTerm topeT

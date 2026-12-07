@@ -1,0 +1,9 @@
+#lang rzk-1
+
+-- Checking a lambda annotation must compare it with the expected domain under
+-- the lambda's modality, just as the annotation itself was inferred there.
+#define lambda-annotation-conversion
+  (F :_op ((s : 2) -> U))
+  : (t :_op 2 | _op (t === 0_2))
+  -> (x :_op F 0_2) -> Unit
+  := \ t (x :_op F t) -> unit

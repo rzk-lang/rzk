@@ -1,0 +1,118 @@
+#lang rzk-1
+
+-- Directed cells use the ordinary extension-type restriction syntax on the
+-- constructor result. The simplest directed interval has two endpoints.
+#set-option "rstt-safe" = "off"
+
+#data Arrow
+  := src
+  | dst
+  | seg (t : 2 | TOP)
+    : Arrow [ t === 0_2 |-> src
+            , t === 1_2 |-> dst ]
+
+-- Constructor result restrictions are definitional face equations.
+#define seg-src : seg 0_2 =_{Arrow} src := refl
+#define seg-dst : seg 1_2 =_{Arrow} dst := refl
+
+-- The non-dependent eliminator has the corresponding restricted method.
+#define rec-Arrow-type
+  : (C : U)
+  -> (m-src : C)
+  -> (m-dst : C)
+  -> (m-seg : (t : 2 | TOP)
+      -> C [ t === 0_2 |-> m-src
+           , t === 1_2 |-> m-dst ])
+  -> Arrow -> C
+  := rec-Arrow
+
+#define rec-Arrow-id (a : Arrow) : Arrow
+  := rec-Arrow Arrow src dst (\ t -> seg t) a
+
+#define rec-src : rec-Arrow-id src =_{Arrow} src := refl
+#define rec-dst : rec-Arrow-id dst =_{Arrow} dst := refl
+#define rec-seg (t : 2 | TOP)
+  : rec-Arrow-id (seg t) =_{Arrow} seg t
+  := refl
+#define rec-seg-src : rec-Arrow-id (seg 0_2) =_{Arrow} src := refl
+#define rec-seg-dst : rec-Arrow-id (seg 1_2) =_{Arrow} dst := refl
+
+-- Dependent elimination needs no transport: on a face, C (seg t) converts
+-- to the type of the corresponding endpoint method.
+#define ind-Arrow-type
+  : (C : Arrow -> U)
+  -> (m-src : C src)
+  -> (m-dst : C dst)
+  -> (m-seg : (t : 2 | TOP)
+      -> C (seg t) [ t === 0_2 |-> m-src
+                   , t === 1_2 |-> m-dst ])
+  -> (a : Arrow) -> C a
+  := ind-Arrow
+
+#define self-path (a : Arrow) : a =_{Arrow} a
+  := ind-Arrow (\ x -> x =_{Arrow} x) refl refl (\ t -> refl) a
+
+#define ind-seg (t : 2 | TOP)
+  : self-path (seg t) =_{seg t =_{Arrow} seg t} refl
+  := refl
+#define ind-seg-src : self-path (seg 0_2) =_{src =_{Arrow} src} refl := refl
+
+-- match uses exactly the same restricted method types.
+#define match-Arrow-id (a : Arrow) : Arrow
+  := match a
+    ( src => src
+    | dst => dst
+    | seg t => seg t )
+
+#define match-seg (t : 2 | TOP)
+  : match-Arrow-id (seg t) =_{Arrow} seg t
+  := refl
+#define match-seg-src : match-Arrow-id (seg 0_2) =_{Arrow} src := refl
+
+-- WHNF/NF go through the same constructor beta reduction and face rules.
+#compute-whnf rec-Arrow-id (seg 0_2)
+#compute-nf match-Arrow-id (seg 1_2)
+
+-- Datatype parameters are uniform arguments of constructors, not extra
+-- arguments of their methods. Face images still see the ordinary fields.
+#data ArrowIn (A : U)
+  := point (a : A)
+  | segment (a : A) (t : 2 | TOP)
+    : ArrowIn A [t === 0_2 |-> point A a]
+
+#define param-face (A : U) (a : A)
+  : segment A a 0_2 =_{ArrowIn A} point A a
+  := refl
+
+#define rec-ArrowIn-type
+  : (A : U) -> (C : U)
+  -> (m-point : A -> C)
+  -> (m-segment : (a : A) -> (t : 2 | TOP)
+      -> C [t === 0_2 |-> m-point a])
+  -> ArrowIn A -> C
+  := rec-ArrowIn
+
+#define eval-param (A : U) (x : ArrowIn A) : A
+  := rec-ArrowIn A A (\ a -> a) (\ a _ -> a) x
+
+#define eval-param-segment (A : U) (a : A) (t : 2 | TOP)
+  : eval-param A (segment A a t) =_{A} a
+  := refl
+
+-- A boundary may apply a previously declared constructor to the current
+-- fields. Its image uses that constructor's method, not the raw constructor.
+#data Chain
+  := base
+  | link (t : 2 | TOP) : Chain [t === 0_2 |-> base]
+  | extend (t : 2 | TOP) : Chain [t === 0_2 |-> link t]
+
+#define rec-Chain-type
+  : (C : U)
+  -> (m-base : C)
+  -> (m-link : (t : 2 | TOP) -> C [t === 0_2 |-> m-base])
+  -> (m-extend : (t : 2 | TOP) -> C [t === 0_2 |-> m-link t])
+  -> Chain -> C
+  := rec-Chain
+
+#define chain-face : extend 0_2 =_{Chain} link 0_2 := refl
+#define chain-base : extend 0_2 =_{Chain} base := refl

@@ -1,0 +1,7 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+-- Directed face equations are intentionally limited to unindexed families.
+#data Bad : Unit -> U
+  := point : Bad unit
+  | seg (t : 2 | TOP) : Bad unit [t === 0_2 |-> point]

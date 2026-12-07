@@ -1425,12 +1425,12 @@ tryDataElimStep
   -> [(TypeInfo (TermT n), TermT n)]  -- ^ the collected spine arguments
   -> TypeCheck n (Maybe (TermT n))
 tryDataElimStep (Var v) pairs = asks (varDataRole . lookupVarInfo v) >>= \case
-  Just (DataRole dataType numParams (DataElimKind _md numMethods numIndices _elimKind))
+  Just (DataRole dataType numParams (DataElimKind md numMethods numIndices _elimKind))
     -- The spine is parameters, motive, methods, indices, scrutinee. The
     -- index arguments are dropped on a step: the scrutinee determines them.
     | (beforeIndices, rest) <- splitAt (numParams + 1 + numMethods) pairs
     , (_indices, (_, scrut) : after) <- splitAt numIndices rest ->
-        whnfT scrut >>= \scrut' -> case collectAppSpine scrut' of
+        enterModality md (whnfT scrut) >>= \scrut' -> case collectAppSpine scrut' of
           (Var c, cargs) -> asks (varDataRole . lookupVarInfo c) >>= \case
             Just (DataRole dataType' conNumParams (DataConKind PointCon conIndex conNumFields recIdxs))
               | Foil.nameId dataType' == Foil.nameId dataType
@@ -1705,6 +1705,9 @@ nfTope tt = performing (ActionNF tt) $ fmap termIsNF $ case tt of
           x' <- enterModality md $ nfTope x
           sideCondition <- instantiate tope x' >>= nfTope
           pure (topeAndT (termIsNF (AppT ty f' x')) sideCondition)
+        TypeFunT _ty _orig md _param _mtope _ret -> do
+          x' <- enterModality md (nfTope x)
+          pure (AppT ty f' x')
         _ -> AppT ty f' <$> nfTope x
 
   FirstT ty t ->
@@ -1846,6 +1849,14 @@ nfT tt = performing (ActionNF tt) $ case tt of
                 x' <- enterModality md $ nfT x
                 sideCondition <- instantiate tope x' >>= nfT
                 pure (topeAndT (termIsNF (AppT ty f'' x')) sideCondition)
+              TypeFunT _ty _orig md _param _mtope _ret -> do
+                let (h, pairs) = collectAppSpine (AppT ty f' x)
+                tryDataElimStep h pairs >>= \case
+                  Just stepped -> nfT stepped
+                  Nothing -> do
+                    f'' <- nfT f'
+                    x' <- enterModality md (nfT x)
+                    pure (AppT ty f'' x')
               _ -> do
                 -- The ι-redex of a generated eliminator only exists at the
                 -- node holding the full spine, which the recursion above

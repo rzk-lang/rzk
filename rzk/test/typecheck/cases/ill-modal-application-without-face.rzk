@@ -1,0 +1,13 @@
+#lang rzk-1
+
+-- No face justifies f t = a here. Modal argument comparison must not turn
+-- arbitrary applications into convertible ones.
+#define op-rejects-unrelated-application
+  (A :_op U)
+  (a :_op A)
+  (f :_op ((s : 2) -> A [s === 0_2 |-> a]))
+  (C : (x :_op A) -> U)
+  : (t :_op 2 | _op TOP)
+  -> C (f t)
+  -> C a
+  := \ t z -> z

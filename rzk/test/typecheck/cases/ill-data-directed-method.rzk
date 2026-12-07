@@ -1,0 +1,12 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data Arrow
+  := src
+  | dst
+  | seg (t : 2 | TOP)
+    : Arrow [t === 0_2 |-> src, t === 1_2 |-> dst]
+
+-- This method violates both endpoint restrictions and must not typecheck.
+#define bad-rec (a : Arrow) : Arrow
+  := rec-Arrow Arrow src dst (\ _ -> dst) a

@@ -90,6 +90,46 @@ Indexed families spell their index telescope in the sort. A constructor of an in
 
 The parameters (before the sort) are uniform: every constructor returns the declared type applied to exactly the parameter variables, followed by its index terms.
 
+## Directed constructors
+
+A constructor of an unindexed, nonrecursive declaration may put an [extension-type restriction](../tope-layer.rzk.md) on its result. The restriction is a definitional face equation:
+
+```rzk
+#data Arrow
+  :=
+    src
+  | dst
+  | seg (t : 2)
+    : Arrow [ t ≡ 0₂ ↦ src
+            , t ≡ 1₂ ↦ dst ]
+```
+
+Consequently `#!rzk seg 0₂` is definitionally `#!rzk src`, and `#!rzk seg 1₂` is definitionally `#!rzk dst`. At a generic `t`, `#!rzk seg t` is still a point-constructor application.
+
+The ordinary eliminators have correspondingly restricted methods:
+
+```rzk
+#check rec-Arrow
+  : (C : U)
+  → (m-src : C)
+  → (m-dst : C)
+  → (m-seg : (t : 2 | ⊤) → C [t ≡ 0₂ ↦ m-src, t ≡ 1₂ ↦ m-dst])
+  → Arrow → C
+```
+
+Supported:
+
+- parameters and fields of the permitted kinds, including modal ones
+- ordinary and modal `rec`/`ind`, `match`, and definitional β-reduction
+- boundaries built from previously declared constructors and the current constructor's fields
+
+Not supported:
+
+- indices
+- recursive fields in a declaration with directed faces
+- mixing directed and equality/path constructors
+
+
 ## Path constructors
 
 A constructor whose return type is an identity type over the declared type, spelled `#!rzk l =_{D} r`, declares a _path_: an identification between the two endpoint terms. This makes the declaration a higher inductive type in the style of the HoTT book. For example, the circle:
@@ -216,6 +256,6 @@ which is the total space of a family over the shape, and has no other spelling.
 
 The construction and its metatheory are due to Kudasov, [*Booleans, coproducts and shape types in type theory for synthetic ∞-categories*](https://fizruk.github.io/files/%5Bnotes%5D%20N.Kudasov.%20Booleans%2C%20coproducts%20and%20shape%20types%20in%20type%20theory%20for%20synthetic%20%E2%88%9E-categories.pdf), §4 "Shapes as types".
 
-One thing this deliberately does **not** provide: there is no way to give a field *face equations*, which is what would declare a directed cell such as the directed circle. The eliminator for those needs a Segal or covariant target, and the metatheory is open.
+A plain shape field has no face equations. Directed cells instead use the restricted constructor results described above.
 
 Note also that an inductive type comes with exactly its induction principle; how the type interacts with the simplicial structure is a separate matter. See the discreteness caveat in [Dependent types](../../getting-started/dependent-types.rzk.md#booleans).

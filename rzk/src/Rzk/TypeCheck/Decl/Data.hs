@@ -42,11 +42,11 @@ data SortIndex = SortIndex
   , sortIndexType :: Rzk.Term
   }
 
--- | The sort of a constructor: a point constructor returns the declared
--- type; a path constructor returns an identity type over it (spelled
--- @l =_{D …} r@), declaring an identification between the two endpoint
--- terms. Path β-rules are propositional (the generated @compute-@ lemmas),
--- following the HoTT-book treatment of higher inductive types.
+-- | The sort of a constructor: a point constructor returns the declared type,
+-- possibly with directed face restrictions; a path constructor returns an
+-- identity type over it (spelled @l =_{D …} r@). Path β-rules are
+-- propositional (the generated @compute-@ lemmas), following the HoTT-book
+-- treatment of higher inductive types.
 data DataConSort
   = DataConPoint
   | DataConPath Rzk.Term Rzk.Term
@@ -66,8 +66,9 @@ data DataConSurface = DataConSurface
     -- the eliminator's method
   , dataConRetIndices :: [Rzk.Term]
     -- ^ the index terms of the constructor's return type
+  , dataConFaces      :: [(Rzk.Term, Rzk.Term)]
   , dataConType       :: Rzk.Term
-    -- ^ the constructor's full surface type: params → fields → D params
+    -- ^ the constructor's full surface type, including any directed faces
   , dataConProbe      :: Rzk.Term
     -- ^ the non-recursive fields → Unit, for the positivity and largeness
     -- checks (a directly recursive field mentions the type legitimately)
@@ -228,10 +229,9 @@ recPositionsOf = map fst . dataConRecursive
 -- declaration's name, its parameters and index telescope, the fresh binders of
 -- the generated types (the motive, the scrutinee, the induction hypotheses,
 -- the path-method names, and the binders of the inlined transport), the
--- preprocessed constructors, and — for each path constructor — the images of
--- its endpoints under the section being defined. Assembled by
--- "Rzk.TypeCheck.Decl" once the fresh names are allocated and the endpoints
--- validated.
+-- preprocessed constructors, and the endpoint and directed-face images under
+-- the section being defined. Assembled by "Rzk.TypeCheck.Decl" once the fresh
+-- names are allocated and those images have been validated.
 data ElimSpec = ElimSpec
   { esName       :: Rzk.VarIdent
   , esModality   :: TModality
@@ -248,6 +248,7 @@ data ElimSpec = ElimSpec
   , esTransportV :: Rzk.VarIdent
   , esConsData   :: [DataConSurface]
   , esPathData   :: [Maybe ((Rzk.Term, Rzk.Term), (Rzk.Term, Rzk.Term))]
+  , esFaceData   :: [[(Rzk.Term, Rzk.Term)]]
   }
 
 -- | The generated surface types of a declaration's eliminators and the path
@@ -274,7 +275,7 @@ elimTerms spec = ElimTerms
       , esIndexVars = indexVars, esIndexDecls = indexDecls, esMotiveV = motiveV
       , esScrutV = scrutV, esIhNames = ihNames, esMethodVars = methodVars
       , esEndpointV = endpointV, esPathV = pathV, esTransportV = transportV
-      , esConsData = consData, esPathData = pathData } = spec
+      , esConsData = consData, esPathData = pathData, esFaceData = faceData } = spec
     dApplied = surfaceApps (surfaceVar name) (map surfaceVar paramVars)
     dAppliedIx = surfaceApps dApplied (map surfaceVar indexVars)
     motive = surfaceVar motiveV
@@ -305,17 +306,17 @@ elimTerms spec = ElimTerms
     -- hypothesis interleaved after each recursive field (HoTT-book
     -- style). A point method then ends in the motive at the
     -- constructor's return indices (and, for @ind-D@, at the
-    -- constructor applied to parameters and fields); a path method
-    -- ends in an equation between the images of the endpoints, over
-    -- the path for @ind-D@ (β on a path constructor stays
-    -- propositional: the equation is the type of the generated
-    -- @compute-@ lemma, not a rule the checker computes with).
-    methodTy dependent (con, mpath) = wrapFields (0 :: Int)
+    -- constructor applied to parameters and fields). Directed faces restrict
+    -- that codomain to the corresponding method images. A path method ends in
+    -- an equation between the images of the endpoints, over the path for
+    -- @ind-D@ (β on a path constructor stays propositional: the equation is
+    -- the type of the generated @compute-@ lemma, not a reduction rule).
+    methodTy dependent (con, mpath, faces) = wrapFields (0 :: Int)
       (zip [0 :: Int ..] (zip (dataConFields con) (dataConFieldPats con)))
       where
         wrapFields _ [] = case mpath of
-          Nothing -> surfaceApps motive $
-            dataConRetIndices con <> [ conApplied con | dependent ]
+          Nothing -> restrictFaces (surfaceApps motive $
+            dataConRetIndices con <> [ conApplied con | dependent ])
           Just ((l, r), (iL, iR))
             | dependent -> Rzk.TypeIdSimple Nothing
                 (transportAlong l r (conApplied con) iL) iR
@@ -328,6 +329,13 @@ elimTerms spec = ElimTerms
                   (wrapFields (nRec + 1) more)
           | otherwise =
               Rzk.TypeFun Nothing (modalizeParamDecl elimMd fieldDecl) (wrapFields nRec more)
+        restrictFaces codomain = case faces of
+          [] -> codomain
+          _  -> Rzk.TypeRestricted Nothing codomain
+            [ Rzk.Restriction Nothing (modalizeFaceTope elimMd tope) image
+            | (tope, image) <- faces ]
+    modalizeFaceTope Id tope = tope
+    modalizeFaceTope md tope = Rzk.ModType Nothing (fromMod md) tope
     elimTail dependent = addParamDecls (map (modalizeParamDecl elimMd) indexDecls) $
       if dependent
         then surfacePiModal elimMd scrutV dAppliedIx $
@@ -335,11 +343,12 @@ elimTerms spec = ElimTerms
         else surfaceArrowModal elimMd dAppliedIx $
           surfaceApps motive (map surfaceVar indexVars)
     conWithPath = zip consData pathData
+    methodsData = zip3 consData pathData faceData
     methodsPis dependent inner = case methodVars of
-      Nothing -> foldr (surfaceArrow . methodTy dependent) inner conWithPath
+      Nothing -> foldr (surfaceArrow . methodTy dependent) inner methodsData
       Just ms -> foldr
         (\(m, cp) rest -> surfacePi m (methodTy dependent cp) rest)
-        inner (zip ms conWithPath)
+        inner (zip ms methodsData)
     elimTy dependent = addParamDecls (map (modalizeParamDecl elimMd) paramDecls) $
       surfacePi motiveV (motiveSort dependent) $
         methodsPis dependent (elimTail dependent)

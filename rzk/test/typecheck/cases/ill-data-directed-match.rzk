@@ -1,0 +1,12 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data Arrow
+  := src
+  | dst
+  | seg (t : 2 | TOP)
+    : Arrow [t === 0_2 |-> src, t === 1_2 |-> dst]
+
+-- The target face requires dst, so this branch must be rejected.
+#define bad-match (a : Arrow) : Arrow
+  := match a (src => src | dst => dst | seg t => src)

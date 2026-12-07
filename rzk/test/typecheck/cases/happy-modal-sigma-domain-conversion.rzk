@@ -1,0 +1,10 @@
+#lang rzk-1
+
+-- The first type of a modal Sigma supplies Op when comparing F t with F 0_2.
+-- F has an ordinary Id function domain and cannot supply that lock itself.
+#define sigma-domain-conversion
+  (F :_op ((s : 2) -> U))
+  : (t :_op 2 | _op (t === 0_2))
+  -> (p : Sigma (x :_op F t), Unit)
+  -> Sigma (x :_op F 0_2), Unit
+  := \ t p -> p

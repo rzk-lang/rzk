@@ -1,0 +1,11 @@
+#lang rzk-1
+
+-- The second Sigma component is checked outside the first component's
+-- modality. Entering Sharp here would incorrectly expose the Op face.
+#define no-sharp-lock-in-sigma-second
+  (t :_b 2)
+  (C :_b (2 -> U))
+  (p : Sigma (x :_# Unit), C t)
+  : (u : 1 | _op (t === 0_2)) ->
+    Sigma (x :_# Unit), C 0_2
+  := \ _ -> p
