@@ -33,6 +33,7 @@ import           Rzk.Diagnostic          (Diagnostic (..), Severity (..),
                                           ppHoleInfo)
 import           Rzk.Format              (formatFile, formatFileWrite,
                                           isWellFormattedFile)
+import qualified Rzk.Check               as Check
 import           Rzk.Main
 import           Rzk.TypeCheck
 import           Rzk.Version             (ppVersionInfo, versionInfo,
@@ -52,6 +53,7 @@ data TypecheckOptions = TypecheckOptions
   { typecheckAllowHoles :: Bool
   , typecheckJson       :: Bool
   , typecheckRSTTSafe   :: Maybe String
+  , typecheckChecker    :: Maybe String
   } deriving (Generic, Show, ParseRecord, Read, ParseField)
 
 instance ParseFields TypecheckOptions where
@@ -59,6 +61,7 @@ instance ParseFields TypecheckOptions where
     <$> parseFields (Just "Allow unsolved holes: report each hole's goal and local context instead of failing") (Just "allow-holes") (Just 'H') Nothing
     <*> parseFields (Just "Output diagnostics (type errors and holes) as JSON on stdout") (Just "json") (Just 'j') Nothing
     <*> parseFields (Just "Enforce RSTT fragment checks throughout the run: warn, error, or off") (Just "rstt-safe") Nothing Nothing
+    <*> parseFields (Just "The checker to run: classic (the default) or nbe") (Just "checker") Nothing Nothing
 
 data VersionOptions = VersionOptions
   { versionFull :: Bool
@@ -87,6 +90,38 @@ main = do
   withUtf8 $
 #endif
     O.customExecParser (O.prefs (O.multiSuffix "...")) (O.info (versionFlag <*> parseRecord) (O.fullDesc <> O.header "rzk: an experimental proof assistant for synthetic ∞-categories")) >>= \case
+    Typecheck (TypecheckOptions {typecheckAllowHoles = allowHolesFlag, typecheckJson = jsonFlag, typecheckRSTTSafe = safeFlag, typecheckChecker = Just checker}) paths
+      | checker == "nbe" -> do
+      when jsonFlag $ do
+        putStrLn "--json is not supported with --checker=nbe"
+        exitFailure
+      case safeFlag of
+        Nothing -> pure ()
+        Just _ -> do
+          putStrLn "--rstt-safe is not supported with --checker=nbe"
+          exitFailure
+      modules <- parseRzkFilesOrStdin paths
+      let options = Check.defaultOptions
+            { Check.optHoles = if allowHolesFlag then Check.HolesDeferred else Check.HolesAreErrors }
+      case Check.checkModules options modules of
+        Check.Checked _ctx _decls errors warnings hints holes -> do
+          forM_ warnings (putStrLn . Check.ppWarning)
+          forM_ hints (putStrLn . Check.ppHint)
+          forM_ holes (putStr . Check.ppHoleInfo)
+          case errors of
+            [] -> putStrLn "Everything is ok!"
+            _  -> do
+              forM_ errors $ \err -> putStrLn $ unlines
+                [ "An error occurred when typechecking!"
+                , "Type Error:"
+                , Check.ppErrorInContext err ]
+              exitFailure
+
+    Typecheck (TypecheckOptions {typecheckChecker = Just checker}) _
+      | checker /= "classic" -> do
+      putStrLn "Unknown --checker (use classic or nbe)"
+      exitFailure
+
     Typecheck (TypecheckOptions {typecheckAllowHoles = allowHolesFlag, typecheckJson = jsonFlag, typecheckRSTTSafe = safeFlag}) paths -> do
       safeOverride <- case safeFlag of
         Nothing -> pure Nothing

@@ -26,7 +26,7 @@ module Rzk.TypeCheck.Decl where
 
 import           Control.Monad             (forM, forM_, unless, when)
 import           Control.Monad.Except      (catchError)
-import           Data.Data                 (Data, cast, gmapQ)
+import           Data.Data                 (Data, cast)
 import           Control.Monad.Reader      (ask, asks, local)
 import           Data.List                 (intercalate)
 import qualified Data.IntMap.Strict as IntMap
@@ -41,6 +41,7 @@ import qualified Control.Monad.Foil        as Foil
 import           Control.Monad.Free.Foil   (AST (Var), ScopedAST (..))
 
 import           Language.Rzk.Foil.Convert (Env, toTerm)
+import           Language.Rzk.Data         (foldData)
 import           Language.Rzk.Foil.Syntax
 import           Language.Rzk.Foil.Names   (Binder (..), TModality (..),
                                             VarIdent, binderName, markUnresolved,
@@ -1117,11 +1118,14 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
             , esScrutV = scrutV, esIhNames = ihNames, esMethodVars = methodVars
             , esEndpointV = endpointV, esPathV = pathV, esTransportV = transportV
             , esConsData = consData, esPathData = pathData }
-          -- Modal eliminators are crisp induction (Shulman 2018, §5), valid
-          -- for the left adjoints ♭ and ᵒᵖ. There is none for ♯: a right
-          -- adjoint does not preserve coproducts or initial algebras (MTT,
-          -- §10.5), and rec-sharp-Bool would retract ♯ Bool onto Bool.
-          modalities = if hasPaths then [Id] else [Id, Op, Flat]
+          isRecursive = any (not . null . dataConRecursive) consData
+          -- TODO: Determine whether Op-eliminators can be generated for recursive types.
+          -- For now, they are conservatively generated only for non-recursive types.
+          -- Extend this support once the recursive case has been validated.
+          modalities
+            | hasPaths || isRecursive = [Id]
+            | length consData == 1 = [Id, Op, Flat, Sharp]
+            | otherwise = [Id, Op, Flat]
           modalTerms = [ (md, elimTerms (spec md)) | md <- modalities ]
           generated = concat
             [ [ (md, ElimInd, elimIdent "ind" md name, indTypeTerm et)
@@ -1266,11 +1270,10 @@ withCommand command k action =
 -- duplicate inside one group can only be a mistake, and the silent
 -- freshening it used to get showed names the user never wrote (issue #321).
 duplicateBinders :: Data a => a -> [(VarIdent, [VarIdent])]
-duplicateBinders x = concat
+duplicateBinders = foldData $ \x -> concat
   [ maybe [] termGroup (cast x)
   , maybe [] commandGroup (cast x)
   , maybe [] constructorGroup (cast x)
-  , concat (gmapQ duplicateBinders x)
   ]
   where
     termGroup :: Rzk.Term -> [(VarIdent, [VarIdent])]
