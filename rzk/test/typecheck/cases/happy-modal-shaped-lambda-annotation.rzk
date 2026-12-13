@@ -1,0 +1,9 @@
+#lang rzk-1
+
+-- The explicit cube in a shaped lambda annotation follows the same rule.
+#define shaped-lambda-annotation-conversion
+  (I :_b CUBE)
+  (F :_b ((s : 2) -> CUBE [s === 0_2 |-> I]))
+  (t :_op 2 | _op (t === 0_2))
+  : (x :_op I | TOP) -> Unit
+  := \ (x :_op (F t as CUBE) | TOP) -> unit

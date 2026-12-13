@@ -30,7 +30,7 @@ module Rzk.Check.Decl
   ) where
 
 import           Control.Applicative      ((<|>))
-import           Control.Monad            (forM, forM_, when)
+import           Control.Monad            (forM, forM_, unless, when)
 import           Control.Monad.Foil       (DExt, Distinct)
 import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..))
@@ -51,6 +51,7 @@ import           Rzk.Check.Error
 import           Rzk.Check.Monad
 import           Rzk.Check.Rules
 import           Rzk.Check.Syntax
+import qualified Rzk.Check.Topes          as Topes
 import           Rzk.Check.Value
 import           Rzk.TypeCheck.Decl       (duplicateBinders)
 import           Rzk.TypeCheck.Decl.Data
@@ -284,6 +285,50 @@ checkDataConFieldLayers cname numParams fieldDecls =
               go rest (codomainAt scope' ctx' (Foil.sink env) ret (NbE.vvar x))
         Nothing -> panicImpossible "constructor type has fewer Π binders than parameters and fields"
 
+-- | Validate the cell and its face guards without assuming its shape tope.
+checkDirectedShape :: Distinct n => Rzk.VarIdent -> Value n -> Check n ()
+checkDirectedShape con ty = do
+  scope <- askScope
+  ctx <- askContext
+  case piOf ty of
+    Just (Pi env Id domain mshape ret) | isCellCube (cubeOfType domain) ->
+      underFreshVar scope ctx Id domain Nothing $ \scope' ctx' x -> do
+        let point = NbE.vvar x
+            tope = isCellTope x . topeOf scope' ctx'
+            guard = fmap (\shape -> appValue scope' ctx' (Foil.sink shape) point) mshape
+            faces = restrictionsOf (codomainAt scope' ctx' (Foil.sink env) ret point)
+        unless (all tope guard && all (tope . fst) faces) reject
+    _ -> reject
+  where
+    reject :: Distinct m => Check m ()
+    reject = issueTypeError (TypeErrorOther (directedShapeError con))
+    isCellCube = \case
+      Topes.K2        -> True
+      Topes.KUnit     -> True
+      Topes.KProd l r -> isCellCube l && isCellCube r
+      _               -> False
+    isCellTope x = tope
+      where
+        tope = \case
+          Topes.TTop      -> True
+          Topes.TBot      -> True
+          Topes.TEq l r   -> point l && point r
+          Topes.TLeq l r  -> point l && point r
+          Topes.TAnd l r  -> tope l && tope r
+          Topes.TOr l r   -> tope l && tope r
+          _               -> False
+        point = \case
+          Topes.PVar v _ -> v == x
+          Topes.P2_0     -> True
+          Topes.P2_1     -> True
+          Topes.PStar    -> True
+          Topes.PPair l r -> point l && point r
+          Topes.PFst p   -> point p
+          Topes.PSnd p   -> point p
+          Topes.PSup l r -> point l && point r
+          Topes.PInf l r -> point l && point r
+          _              -> False
+
 dataDomainKindName :: DomainKind -> String
 dataDomainKindName = \case
   DomainType            -> "a type"
@@ -307,6 +352,8 @@ withDataDecls
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> Check l r)
   -> Check n r
 withDataDecls path used name paramVars paramDecls sortIndices consData elims k = do
+  either (issueTypeError . TypeErrorOther) pure $
+    validateDirectedData (not (null used)) paramDecls consData
   let sortTerm = foldr wrapIndex (Rzk.Universe Nothing) sortIndices
       wrapIndex (SortIndex mv ty) body = case mv of
         Just v  -> surfacePi v ty body
@@ -321,6 +368,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   where
     numParams  = length paramDecls
     numMethods = length consData
+    hasDirected = hasDirectedConstructors consData
     indexArity = length sortIndices
 
     bindCons
@@ -354,6 +402,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           (varIdentAt path (dataConName con))
           (ctxLocation ctx)
       (conTyC, conTyV) <- checkGeneratedType (dataConType con)
+      when (hasDirected && not (null (dataConFields con))) $
+        checkDirectedShape (dataConName con) conTyV
       checkDataConFieldLayers (dataConName con) numParams (dataConFields con) conTyV
       conDeps <- assumptionDepsOf conTyC
       let conSort = case dataConSort con of
@@ -399,7 +449,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
       let hasPaths = or [ True | DataConPath{} <- map dataConSort consData ]
           avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
           methodVars =
-            if not hasPaths then Nothing else Just $
+            if not (hasPaths || hasDirected) then Nothing else Just $
               let go _ [] = []
                   go av (con : rest) =
                     let Rzk.VarIdentToken t = identTokenOf (dataConName con)
@@ -413,6 +463,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
             (identTokenOf endpointV : identTokenOf pathV : avoidM') "y"
       pathData <- either (issueTypeError . TypeErrorOther) pure $
         pathEndpointImages name paramVars consData ihNames methodVars
+      faceData <- either (issueTypeError . TypeErrorOther) pure $
+        directedFaceImages consData methodVars
       let terms = elimTerms ElimSpec
             { esName = name, esModality = Id
             , esParamVars = paramVars, esParamDecls = paramDecls
@@ -420,7 +472,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
             , esMotiveV = motiveV, esScrutV = scrutV, esIhNames = ihNames
             , esMethodVars = methodVars
             , esEndpointV = endpointV, esPathV = pathV, esTransportV = transportV
-            , esConsData = consData, esPathData = pathData }
+            , esConsData = consData, esPathData = pathData
+            , esFaceData = faceData }
           generated =
             [ (ElimInd, elimIdent "ind" Id name, indTypeTerm terms)
             , (ElimRec, elimIdent "rec" Id name, recTypeTerm terms) ]

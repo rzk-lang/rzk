@@ -352,6 +352,7 @@ spec = describe "Typecheck fixtures" $ do
       [ "happy-data-empty.rzk"
       , "happy-data-bool.rzk"
       , "happy-data-coprod.rzk"
+      , "happy-data-directed-faces.rzk"
       , "happy-data-nat.rzk"
       , "happy-data-vec.rzk"
       , "happy-data-section.rzk"

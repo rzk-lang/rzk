@@ -16,7 +16,7 @@
 -- nothing here constructs core terms or touches the type-checking monad.
 module Rzk.TypeCheck.Decl.Data where
 
-import           Control.Monad      (forM, forM_, unless)
+import           Control.Monad      (forM, forM_, unless, when)
 import           Data.Data          (Data, cast)
 import           Data.List          (intercalate)
 import qualified Data.Text          as T
@@ -45,11 +45,11 @@ data SortIndex = SortIndex
   , sortIndexType :: Rzk.Term
   }
 
--- | The sort of a constructor: a point constructor returns the declared
--- type; a path constructor returns an identity type over it (spelled
--- @l =_{D …} r@), declaring an identification between the two endpoint
--- terms. Path β-rules are propositional (the generated @compute-@ lemmas),
--- following the HoTT-book treatment of higher inductive types.
+-- | The sort of a constructor: a point constructor returns the declared type,
+-- possibly with directed face restrictions; a path constructor returns an
+-- identity type over it (spelled @l =_{D …} r@). Path β-rules are
+-- propositional (the generated @compute-@ lemmas), following the HoTT-book
+-- treatment of higher inductive types.
 data DataConSort
   = DataConPoint
   | DataConPath Rzk.Term Rzk.Term
@@ -69,8 +69,9 @@ data DataConSurface = DataConSurface
     -- the eliminator's method
   , dataConRetIndices :: [Rzk.Term]
     -- ^ the index terms of the constructor's return type
+  , dataConFaces      :: [(Rzk.Term, Rzk.Term)]
   , dataConType       :: Rzk.Term
-    -- ^ the constructor's full surface type: params → fields → D params
+    -- ^ the constructor's full surface type, including any directed faces
   , dataConProbe      :: Rzk.Term
     -- ^ the non-recursive fields → Unit, for the positivity and largeness
     -- checks (a directly recursive field mentions the type legitimately)
@@ -225,6 +226,57 @@ nthByConstruction what xs i = case drop i xs of
 recPositionsOf :: DataConSurface -> [Int]
 recPositionsOf = map fst . dataConRecursive
 
+hasDirectedConstructors :: [DataConSurface] -> Bool
+hasDirectedConstructors = any (not . null . dataConFaces)
+
+-- | The finite-cell fragment of Talipov's directed constructor schema.
+-- Actual cube and tope types are checked after elaboration.
+validateDirectedData :: Bool -> [Rzk.ParamDecl] -> [DataConSurface] -> Either String ()
+validateDirectedData usesAssumptions params cons = when (hasDirectedConstructors cons) $ do
+  when (usesAssumptions || not (null params)) $
+    Left "experimental directed HITs must be closed and have no parameters"
+  forM_ cons $ \con -> do
+    case dataConSort con of
+      DataConPath{} -> Left "experimental directed HITs cannot include path constructors"
+      DataConPoint  -> pure ()
+    case (dataConFaces con, dataConFields con) of
+      ([], [])                       -> pure ()
+      (_, [Rzk.ParamTermType{}])      -> pure ()
+      (_, [Rzk.ParamTermShape{}])     -> pure ()
+      _ -> Left $
+        "experimental directed HIT constructor " <> Rzk.printTree (dataConName con)
+          <> " must be a vertex or a cell with one unmodalised shape argument"
+    let coordinates = drop 1 (dataConLocalNames con)
+    forM_ (dataConFaces con) $ \(_, rhs) -> do
+      let (_, args) = surfaceAppSpine rhs
+      unless (all (isFacePoint coordinates) args) $ Left $
+        "a face right-hand side in an experimental directed HIT must use only coordinates and endpoints as arguments: "
+          <> Rzk.printTree rhs
+  where
+    isFacePoint coords = go
+      where
+        go = \case
+          Rzk.Var _ v          -> identTokenOf v `elem` coords
+          Rzk.Cube2_0{}        -> True
+          Rzk.Cube2_1{}        -> True
+          Rzk.ASCII_Cube2_0{}  -> True
+          Rzk.ASCII_Cube2_1{}  -> True
+          Rzk.CubeUnitStar{}   -> True
+          Rzk.Pair _ l r       -> go l && go r
+          Rzk.Tuple _ l r rest -> all go (l : r : rest)
+          Rzk.First _ t        -> go t
+          Rzk.Second _ t       -> go t
+          Rzk.ASCII_First _ t  -> go t
+          Rzk.ASCII_Second _ t -> go t
+          Rzk.CubeSup _ l r    -> go l && go r
+          Rzk.CubeInf _ l r    -> go l && go r
+          _                    -> False
+
+directedShapeError :: Rzk.VarIdent -> String
+directedShapeError con =
+  "experimental directed HIT constructor " <> Rzk.printTree con
+    <> " requires a fixed shape in a finite product of 2 and fixed face guards"
+
 -- * Declaration preprocessing
 
 -- | Surface parameters as binders of a declaration's type.
@@ -300,19 +352,25 @@ dataConSurface dataName paramVars paramDecls indexArity (Rzk.Constructor _loc cn
   fieldDecls <- concat <$> mapM (dataFieldToParamDecl cname) cparams
   let defaultRet = surfaceApps (surfaceVar dataName) (map surfaceVar paramVars)
       recIndicesOf = dataAppliedIndices dataName paramVars indexArity
-  (ret, retIndices, sort) <- case ctype of
+  (ret, retIndices, faces, sort) <- case ctype of
     Rzk.NoConstructorType _
-      | indexArity == 0 -> pure (defaultRet, [], DataConPoint)
+      | indexArity == 0 -> pure (defaultRet, [], [], DataConPoint)
       | otherwise -> Left $
           "constructor " <> Rzk.printTree cname
             <> " must spell out its return type: the family has "
             <> show indexArity <> " index(es)"
     Rzk.SomeConstructorType _ ret
-      | Just ixs <- recIndicesOf ret -> pure (ret, ixs, DataConPoint)
+      | Just ixs <- recIndicesOf ret -> pure (ret, ixs, [], DataConPoint)
+    Rzk.SomeConstructorType _ ret@(Rzk.TypeRestricted _ carrier restrictions)
+      | indexArity /= 0 -> Left $
+          "directed constructor " <> Rzk.printTree cname
+            <> " in an indexed family is not supported"
+      | Just [] <- recIndicesOf carrier ->
+          pure (ret, [], map faceOf restrictions, DataConPoint)
     Rzk.SomeConstructorType _ ret@(Rzk.TypeId _ l carrier r)
       | Just _ <- recIndicesOf carrier ->
           if indexArity == 0
-            then pure (ret, [], DataConPath l r)
+            then pure (ret, [], [], DataConPath l r)
             else Left $
               "path constructor " <> Rzk.printTree cname
                 <> " in an indexed family is not supported"
@@ -346,6 +404,7 @@ dataConSurface dataName paramVars paramDecls indexArity (Rzk.Constructor _loc cn
     , dataConFieldPats = concatMap fieldPats cparams
     , dataConRecursive = recursive
     , dataConRetIndices = retIndices
+    , dataConFaces = faces
     , dataConType = addParamDecls (paramDecls <> fieldDecls) ret
     , dataConProbe = addParamDecls nonRecDecls (Rzk.TypeUnit Nothing)
     , dataConNonRec = nonRecTypes
@@ -354,6 +413,9 @@ dataConSurface dataName paramVars paramDecls indexArity (Rzk.Constructor _loc cn
     , dataConSort = sort
     }
   where
+    faceOf = \case
+      Rzk.Restriction _ tope rhs       -> (tope, rhs)
+      Rzk.ASCII_Restriction _ tope rhs -> (tope, rhs)
     fieldVars = \case
       Rzk.ParamPatternType _ pats _           -> concatMap surfacePatternVars pats
       Rzk.ParamPatternShape _ pats _ _        -> concatMap surfacePatternVars pats
@@ -429,6 +491,26 @@ pathEndpointImages name paramVars consData ihNames methodVars = forM consData $ 
             pure (surfaceVar ih)
       _ -> endpointErr c t
 
+-- | Apply each earlier method to the same point arguments as its constructor.
+directedFaceImages
+  :: [DataConSurface] -> Maybe [Rzk.VarIdent] -> Either String [[(Rzk.Term, Rzk.Term)]]
+directedFaceImages consData = \case
+  Nothing -> pure (map (const []) consData)
+  Just ms -> go [] (zip ms consData)
+  where
+    go _ [] = pure []
+    go earlier ((method, con) : rest) = do
+      faces <- forM (dataConFaces con) $ \(tope, rhs) ->
+        case surfaceAppSpine rhs of
+          (Rzk.Var _ v, args)
+            | Just (m, arity) <- lookup (identTokenOf v) earlier
+            , length args == arity -> pure (tope, surfaceApps (surfaceVar m) args)
+          _ -> Left $
+            "a face right-hand side in directed constructor " <> Rzk.printTree (dataConName con)
+              <> " must be a fully applied earlier constructor, got " <> Rzk.printTree rhs
+      let entry = (identTokenOf (dataConName con), (method, length (dataConFields con)))
+      (faces :) <$> go (entry : earlier) rest
+
 -- | Split re-ascription clauses by the generated entry they name.
 splitDataClauses
   :: Rzk.VarIdent -> [Rzk.VarIdent] -> [Rzk.VarIdent] -> [Rzk.DataElim]
@@ -490,10 +572,9 @@ freshIdentsWith isBound count avoid base = go count avoid []
 -- declaration's name, its parameters and index telescope, the fresh binders of
 -- the generated types (the motive, the scrutinee, the induction hypotheses,
 -- the path-method names, and the binders of the inlined transport), the
--- preprocessed constructors, and — for each path constructor — the images of
--- its endpoints under the section being defined. Assembled by
--- "Rzk.TypeCheck.Decl" once the fresh names are allocated and the endpoints
--- validated.
+-- preprocessed constructors, and the endpoint and directed-face images under
+-- the section being defined. Assembled by "Rzk.TypeCheck.Decl" once the fresh
+-- names are allocated and those images have been validated.
 data ElimSpec = ElimSpec
   { esName       :: Rzk.VarIdent
   , esModality   :: TModality
@@ -510,6 +591,7 @@ data ElimSpec = ElimSpec
   , esTransportV :: Rzk.VarIdent
   , esConsData   :: [DataConSurface]
   , esPathData   :: [Maybe ((Rzk.Term, Rzk.Term), (Rzk.Term, Rzk.Term))]
+  , esFaceData   :: [[(Rzk.Term, Rzk.Term)]]
   }
 
 -- | The generated surface types of a declaration's eliminators and the path
@@ -536,7 +618,7 @@ elimTerms spec = ElimTerms
       , esIndexVars = indexVars, esIndexDecls = indexDecls, esMotiveV = motiveV
       , esScrutV = scrutV, esIhNames = ihNames, esMethodVars = methodVars
       , esEndpointV = endpointV, esPathV = pathV, esTransportV = transportV
-      , esConsData = consData, esPathData = pathData } = spec
+      , esConsData = consData, esPathData = pathData, esFaceData = faceData } = spec
     dApplied = surfaceApps (surfaceVar name) (map surfaceVar paramVars)
     dAppliedIx = surfaceApps dApplied (map surfaceVar indexVars)
     motive = surfaceVar motiveV
@@ -567,17 +649,17 @@ elimTerms spec = ElimTerms
     -- hypothesis interleaved after each recursive field (HoTT-book
     -- style). A point method then ends in the motive at the
     -- constructor's return indices (and, for @ind-D@, at the
-    -- constructor applied to parameters and fields); a path method
-    -- ends in an equation between the images of the endpoints, over
-    -- the path for @ind-D@ (β on a path constructor stays
-    -- propositional: the equation is the type of the generated
-    -- @compute-@ lemma, not a rule the checker computes with).
-    methodTy dependent (con, mpath) = wrapFields (0 :: Int)
+    -- constructor applied to parameters and fields). Directed faces restrict
+    -- that codomain to the corresponding method images. A path method ends in
+    -- an equation between the images of the endpoints, over the path for
+    -- @ind-D@ (β on a path constructor stays propositional: the equation is
+    -- the type of the generated @compute-@ lemma, not a reduction rule).
+    methodTy dependent (con, mpath, faces) = wrapFields (0 :: Int)
       (zip [0 :: Int ..] (zip (dataConFields con) (dataConFieldPats con)))
       where
         wrapFields _ [] = case mpath of
-          Nothing -> surfaceApps motive $
-            dataConRetIndices con <> [ conApplied con | dependent ]
+          Nothing -> restrictFaces (surfaceApps motive $
+            dataConRetIndices con <> [ conApplied con | dependent ])
           Just ((l, r), (iL, iR))
             | dependent -> Rzk.TypeIdSimple Nothing
                 (transportAlong l r (conApplied con) iL) iR
@@ -590,6 +672,11 @@ elimTerms spec = ElimTerms
                   (wrapFields (nRec + 1) more)
           | otherwise =
               Rzk.TypeFun Nothing (modalizeParamDecl elimMd fieldDecl) (wrapFields nRec more)
+        restrictFaces codomain = case faces of
+          [] -> codomain
+          _  -> Rzk.TypeRestricted Nothing codomain
+            [ Rzk.Restriction Nothing tope image
+            | (tope, image) <- faces ]
     elimTail dependent = addParamDecls (map (modalizeParamDecl elimMd) indexDecls) $
       if dependent
         then surfacePiModal elimMd scrutV dAppliedIx $
@@ -597,11 +684,12 @@ elimTerms spec = ElimTerms
         else surfaceArrowModal elimMd dAppliedIx $
           surfaceApps motive (map surfaceVar indexVars)
     conWithPath = zip consData pathData
+    methodsData = zip3 consData pathData faceData
     methodsPis dependent inner = case methodVars of
-      Nothing -> foldr (surfaceArrow . methodTy dependent) inner conWithPath
+      Nothing -> foldr (surfaceArrow . methodTy dependent) inner methodsData
       Just ms -> foldr
         (\(m, cp) rest -> surfacePi m (methodTy dependent cp) rest)
-        inner (zip ms conWithPath)
+        inner (zip ms methodsData)
     elimTy dependent = addParamDecls (map (modalizeParamDecl elimMd) paramDecls) $
       surfacePi motiveV (motiveSort dependent) $
         methodsPis dependent (elimTail dependent)
