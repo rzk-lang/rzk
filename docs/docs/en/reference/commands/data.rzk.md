@@ -24,7 +24,7 @@ compute with <name> : <type>
 
 ## Description
 
-The declaration introduces the type former, one ordinary top-level name per constructor, and the generated eliminators: the induction principle `ind-<name>` and its non-dependent version `rec-<name>`, and, for a declaration without path constructors, their [modal variants](../match.rzk.md#modal-matching) `ind-op-<name>`, `rec-op-<name>`, `ind-b-<name>` and `rec-b-<name>`. All of them live in the same namespace as every other top-level name, so a clash with an existing name is an error. The second form (no `:=`) declares the empty family.
+The declaration introduces the type former, one ordinary top-level name per constructor, and the generated eliminators: the induction principle `ind-<name>` and its non-dependent version `rec-<name>`, and, for eligible non-recursive declarations with neither path constructors nor directed faces, their [modal variants](../match.rzk.md#modal-matching) `ind-op-<name>`, `rec-op-<name>`, `ind-b-<name>` and `rec-b-<name>`. All of them live in the same namespace as every other top-level name, so a clash with an existing name is an error. The second form (no `:=`) declares the empty family.
 
 For example:
 
@@ -90,45 +90,40 @@ Indexed families spell their index telescope in the sort. A constructor of an in
 
 The parameters (before the sort) are uniform: every constructor returns the declared type applied to exactly the parameter variables, followed by its index terms.
 
-## Directed constructors
+## Experimental directed HITs
 
-A constructor of an unindexed, nonrecursive declaration may put an [extension-type restriction](../tope-layer.rzk.md) on its result. The restriction is a definitional face equation:
+Both checkers support finite directed cell attachments. A constructor result can use an [extension-type restriction](../tope-layer.rzk.md) to give definitional face equations.
 
 ```rzk
 #data Arrow
   :=
     src
   | dst
-  | seg (t : 2)
+  | arrow-edge (t : 2)
     : Arrow [ t ≡ 0₂ ↦ src
             , t ≡ 1₂ ↦ dst ]
 ```
 
-Consequently `#!rzk seg 0₂` is definitionally `#!rzk src`, and `#!rzk seg 1₂` is definitionally `#!rzk dst`. At a generic `t`, `#!rzk seg t` is still a point-constructor application.
+Consequently `#!rzk arrow-edge 0₂` is definitionally `#!rzk src`, and `#!rzk arrow-edge 1₂` is definitionally `#!rzk dst`. For a generic `t`, the eliminator computes by applying the method for `arrow-edge` to `t`.
 
 The ordinary eliminators have correspondingly restricted methods:
 
 ```rzk
 #check rec-Arrow
-  : (C : U)
-  → (m-src : C)
-  → (m-dst : C)
-  → (m-seg : (t : 2 | ⊤) → C [t ≡ 0₂ ↦ m-src, t ≡ 1₂ ↦ m-dst])
+  : ( C : U)
+  → ( m-src : C)
+  → ( m-dst : C)
+  → ( m-arrow-edge : (t : 2 | ⊤) → C [t ≡ 0₂ ↦ m-src , t ≡ 1₂ ↦ m-dst])
   → Arrow → C
 ```
 
-Supported:
+A declaration with directed faces has sort `U` and is closed, with no parameters. A vertex has no fields. A cell takes one point of a fixed shape in a finite product of copies of `2`. For example, a triangle can bind `((t, s) : 2 × 2 | s ≤ t)`. Shape predicates and face guards use equality, order, and the tope connectives on the coordinates and endpoints. Earlier definitions of shapes can be used if they unfold to this form.
 
-- parameters and fields of the permitted kinds, including modal ones
-- ordinary and modal `rec`/`ind`, `match`, and definitional β-reduction
-- boundaries built from previously declared constructors and the current constructor's fields
+Each face is a fully applied earlier constructor, with point arguments built from the cell's coordinates and endpoints. The faces must agree definitionally where they overlap. A triangle can use earlier edge constructors for its three faces.
 
-Not supported:
+The ordinary `rec` and `ind` methods must have the corresponding face equations. A `match` branch is checked as such a method, binding the cell's point argument. The resulting eliminator computes definitionally on vertices and cells. Any Segal structure, such as a composition operation obtained from `is-segal`, must be supplied separately.
 
-- indices
-- recursive fields in a declaration with directed faces
-- mixing directed and equality/path constructors
-
+The restricted constructor syntax is due to [Islam Talipov](https://github.com/rzk-lang/rzk/pull/396).
 
 ## Path constructors
 
