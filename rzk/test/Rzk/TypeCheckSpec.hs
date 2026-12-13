@@ -544,6 +544,16 @@ spec = describe "Typecheck fixtures" $ do
             CheckSyntax.TypeFun Id CheckSyntax.Universe mshape
               (ScopedAST (CheckValue.singlePattern binder) CheckSyntax.Unit)
     CheckValue.conv Foil.emptyScope Check.emptyContext (piWith Nothing) (piWith (Just topC)) `shouldBe` False
+  it "compares opaque Π domain faces by congruence" $ do
+    (errors, _) <- runNewSource $ T.unlines
+      [ "#lang rzk-1"
+      , "#define compare-opaque-shapes (phi : (s : II) -> TOPE)"
+      , "  : (t : II | t === 0_2)"
+      , "  -> (p : Sigma (_ : Unit), ((w : 1 | phi t) -> Unit))"
+      , "  -> Sigma (_ : Unit), ((w : 1 | phi 0_2) -> Unit)"
+      , "  := \\ t p -> p"
+      ]
+    map Check.errorTag errors `shouldBe` []
 
 -- * The new checker
 

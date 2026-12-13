@@ -1,0 +1,8 @@
+#lang rzk-1
+
+#define widen-inner-domain
+  (A : U)
+  (B : A -> U)
+  (p : Sigma (a : A), ((w : 1 | BOT) -> B a))
+  : Sigma (a : A), ((w : 1 | TOP) -> B a)
+  := p

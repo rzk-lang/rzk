@@ -1,0 +1,17 @@
+#lang rzk-1
+
+-- Reduced from Islam Talipov's sHoTT diruniv.
+#define narrow-inner-domain
+  (A : U)
+  (B : A -> U)
+  (p : Sigma (a : A), ((w : 1 | TOP) -> B a))
+  : Sigma (a : A), ((w : 1 | BOT) -> B a)
+  := p
+
+#define varying-sigma (p : II × II) : U
+  := Sigma (_ : Unit), ((w : 1 | first p === 0_2) -> Unit)
+
+#define agree-on-face
+  : (t : II) -> U [t === 0_2 |-> varying-sigma (0_2, 0_2)]
+  := let d : (II × II) -> U := varying-sigma in
+     \ t -> d (t, 0_2)

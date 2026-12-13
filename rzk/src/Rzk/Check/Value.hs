@@ -144,6 +144,7 @@ module Rzk.Check.Value
   , cubeOfType
   , entailsValue
   , assumeValue
+  , piDomainEntails
   , topeAndValue
   , recOrType
     -- * Types of neutrals
@@ -153,6 +154,7 @@ module Rzk.Check.Value
     -- * Holes
   ) where
 
+import qualified Control.Monad               as Monad
 import           Control.Monad.Foil          (DExt, Distinct, NameBinder, Scope)
 import qualified Control.Monad.Foil          as Foil
 import           Control.Monad.Free.Foil     (AST (..), ScopedAST (..))
@@ -464,21 +466,28 @@ instance Eval Context Pattern Sig where
                  Just (domain <> term sL top ctx)
                _ -> Nothing
 
-    -- Π: the domain in the opposite variance, the shapes as shapes, the
-    -- codomain under the binder
+    -- As in classic unification, the supertype's Π domain entails the
+    -- subtype's domain in the current face context.
     (TypeFunF md domL mshapeL retL, TypeFunF md' domR mshapeR retR)
       | md == md' ->
-          let ctx' = withVariance (opposite (ctxVariance ctx)) ctx
-              domain = term domL domR (lockContext md ctx')
-              shapes = case (mshapeL, mshapeR) of
-                (Nothing, Nothing) -> Just mempty
-                (Just sL, Just sR) -> Just (term sL sR ctx')
-                (Nothing, Just sR) | Just top <- shapeOrTop scope ctx domL Nothing ->
-                  Just (term top sR ctx')
-                (Just sL, Nothing) | Just top <- shapeOrTop scope ctx domR Nothing ->
-                  Just (term sL top ctx')
-                _ -> Nothing
-          in fmap (\s -> domain <> s <> scoped retL retR ctx (pisBinder md domR mshapeL mshapeR)) shapes
+          let variance = ctxVariance ctx
+              locked = lockContext md ctx
+              domainCtx = withSubject Nothing (withVariance (opposite variance) locked)
+              codomain dom = scoped retL retR ctx (pisBinder md dom mshapeL mshapeR)
+          in case (mshapeL, mshapeR) of
+               (Nothing, Nothing) -> Just (compareTerm domL domR domainCtx <> codomain domR)
+               _ -> do
+                 -- Check the cubes before applying both shapes to one point.
+                 Monad.guard (conv scope domainCtx domL domR)
+                 shapeL <- shapeOrTop scope locked domL mshapeL
+                 shapeR <- shapeOrTop scope locked domR mshapeR
+                 let dom = case variance of
+                       Covariant -> domL
+                       _         -> domR
+                 Monad.guard $ underFreshVar scope ctx md dom Nothing $ \scope' opened name ->
+                   let atPoint shape = appValue scope' opened (Foil.sink shape) (NbE.vvar name)
+                   in piDomainEntails scope' opened (atPoint shapeL) (atPoint shapeR)
+                 pure (compareTerm domL domR domainCtx <> codomain dom)
     (TypeSigmaF md aL bL, TypeSigmaF md' aR bR)
       | md == md' -> Just (term aL aR (lockContext md ctx) <> scoped bL bR ctx (sigmaBinder md aR))
     -- identity types: the carrier and the endpoints are terms, which agree
@@ -1397,6 +1406,23 @@ assumeValue scope ctx tope = ctx { ctxTopes = assume (topeOf scope ctx tope) (ct
 -- | Does the context entail a tope value?
 entailsValue :: Distinct n => Scope n -> Context n -> Value n -> Bool
 entailsValue scope ctx tope = entails (ctxTopes ctx) (topeOf scope ctx tope)
+
+-- | Compare Π domain faces at a common point under the ambient assumptions.
+-- The arguments are the expected and actual face, in that order.
+piDomainEntails :: Distinct n => Scope n -> Context n -> Value n -> Value n -> Bool
+piDomainEntails scope ctx faceE faceA =
+  expected == actual || entailsInVariance || conv scope equality faceE faceA
+  where
+    expected = topeOf scope ctx faceE
+    actual = topeOf scope ctx faceA
+    topes = ctxTopes ctx
+    implies antecedent consequent = entails (assume antecedent topes) consequent
+    entailsInVariance = case ctxVariance ctx of
+      Covariant     -> implies expected actual
+      Contravariant -> implies actual expected
+      Invariant     -> implies expected actual && implies actual expected
+    -- Opaque tope families can agree by congruence of their arguments.
+    equality = withSubject Nothing (withVariance Invariant ctx)
 
 -- | The type of a @recOR@, as a @recOR@ of its branch types. Select a branch
 -- whose guard the context entails, or the common type if all are convertible.

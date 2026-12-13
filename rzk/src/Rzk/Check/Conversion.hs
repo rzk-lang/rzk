@@ -143,18 +143,15 @@ explain mterm variance expected actual = do
           case (mshapeE, mshapeA) of
             (Nothing, Nothing) -> pure ()
             (Just sE, Just sA) -> do
-              let tE = topeOf scope' ctx' (appValue scope' ctx' (Foil.sink sE) x)
-                  tA = topeOf scope' ctx' (appValue scope' ctx' (Foil.sink sA) x)
-                  topes = ctxTopes ctx'
-                  holds = case variance of
-                    Covariant     -> entails (assume tE topes) tA
-                    Contravariant -> entails (assume tA topes) tE
-                    Invariant     -> entails (assume tE topes) tA && entails (assume tA topes) tE
-                  (super, sub) = case variance of
-                    Contravariant -> (tA, tE)
-                    _             -> (tE, tA)
-              unless holds $
-                issueTypeError (TypeErrorTopeNotSatisfied (accessibleTopes (assume super topes)) sub)
+              let faceE = appValue scope' ctx' (Foil.sink sE) x
+                  faceA = appValue scope' ctx' (Foil.sink sA) x
+              unless (piDomainEntails scope' (withVariance variance ctx') faceE faceA) $ do
+                let tE = topeOf scope' ctx' faceE
+                    tA = topeOf scope' ctx' faceA
+                    (super, sub) = case variance of
+                      Contravariant -> (tA, tE)
+                      _             -> (tE, tA)
+                issueTypeError (TypeErrorTopeNotSatisfied (accessibleTopes (assume super (ctxTopes ctx'))) sub)
             _ -> inContext (ContextWithScope scope ctx) mismatch
           compareWith mterm' variance codE codA
     -- two lambdas: their bodies under a fresh variable of the actual one's
