@@ -465,8 +465,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
         pathEndpointImages name paramVars consData ihNames methodVars
       faceData <- either (issueTypeError . TypeErrorOther) pure $
         directedFaceImages consData methodVars
-      let terms = elimTerms ElimSpec
-            { esName = name, esModality = Id
+      let spec md = ElimSpec
+            { esName = name, esModality = md
             , esParamVars = paramVars, esParamDecls = paramDecls
             , esIndexVars = indexVars, esIndexDecls = indexDecls
             , esMotiveV = motiveV, esScrutV = scrutV, esIhNames = ihNames
@@ -474,13 +474,15 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
             , esEndpointV = endpointV, esPathV = pathV, esTransportV = transportV
             , esConsData = consData, esPathData = pathData
             , esFaceData = faceData }
-          generated =
-            [ (ElimInd, elimIdent "ind" Id name, indTypeTerm terms)
-            , (ElimRec, elimIdent "rec" Id name, recTypeTerm terms) ]
-          computes = computeRules terms
+          modalTerms = [ (md, elimTerms (spec md)) | md <- dataElimModalities consData ]
+          generated = concat
+            [ [ (md, ElimInd, elimIdent "ind" md name, indTypeTerm terms)
+              , (md, ElimRec, elimIdent "rec" md name, recTypeTerm terms) ]
+            | (md, terms) <- modalTerms ]
+          computes = concatMap (computeRules . snd) modalTerms
       (elimReasc, computeReasc) <- either (issueTypeError . TypeErrorOther) pure $
         splitDataClauses name
-        [ n | (_, n, _) <- generated ] (map fst computes) elims
+        [ n | (_, _, n, _) <- generated ] (map fst computes) elims
       bindEliminators dName usedHere elimReasc computeReasc computes generated declsAcc
 
     bindEliminators
@@ -489,17 +491,17 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
       -> [(Rzk.VarIdentToken, Rzk.Term)]
       -> [(Rzk.VarIdentToken, Rzk.Term)]
       -> [(Rzk.VarIdent, Rzk.Term)]
-      -> [(ElimKind, Rzk.VarIdent, Rzk.Term)] -> [Decl m] -> Check m r
+      -> [(TModality, ElimKind, Rzk.VarIdent, Rzk.Term)] -> [Decl m] -> Check m r
     bindEliminators _dName usedHere _elimReasc computeReasc computes [] acc =
       bindComputes usedHere computeReasc computes acc
     bindEliminators dName usedHere elimReasc computeReasc computes
-        ((kind, elimName, elimTy) : rest) acc = do
+        ((md, kind, elimName, elimTy) : rest) acc = do
       canonical <- checkGeneratedType elimTy
       (tyC, tyV) <- reascribe elimName canonical (lookup (identTokenOf elimName) elimReasc)
       deps <- assumptionDepsOf tyC
       withTopLevel (varIdentAt path elimName) tyC tyV Nothing EntryTopLevel
         (nub (usedHere <> deps))
-        (Just (DataRole dName numParams (DataElimKind Id numMethods indexArity kind))) $ \decl ->
+        (Just (DataRole dName numParams (DataElimKind md numMethods indexArity kind))) $ \decl ->
           bindEliminators (Foil.sink dName) (Foil.sink1 usedHere)
             elimReasc computeReasc computes rest (sinkDecls acc <> [decl])
 

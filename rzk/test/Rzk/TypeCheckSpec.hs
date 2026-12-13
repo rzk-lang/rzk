@@ -5,6 +5,7 @@
 {-# LANGUAGE RecordWildCards   #-}
 module Rzk.TypeCheckSpec (spec) where
 
+import           Control.Applicative      ((<|>))
 import           Control.Monad            (forM, forM_, unless, when)
 import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..))
@@ -45,6 +46,7 @@ import           Test.Hspec
 data Expect = Expect
   { expectStatus          :: String
   , expectErrorTag        :: Maybe String
+  , expectNbeErrorTag     :: Maybe String
   , expectMessageContains :: Maybe [String]
   , expectLine            :: Maybe Int
   , expectColumn          :: Maybe Int
@@ -59,6 +61,7 @@ instance FromJSON Expect where
   parseJSON = withObject "Expect" $ \o -> Expect
     <$> o .:  "status"
     <*> o .:? "error_tag"
+    <*> o .:? "nbe_error_tag"
     <*> o .:? "message_contains"
     <*> o .:? "line"
     <*> o .:? "column"
@@ -541,6 +544,16 @@ spec = describe "Typecheck fixtures" $ do
             CheckSyntax.TypeFun Id CheckSyntax.Universe mshape
               (ScopedAST (CheckValue.singlePattern binder) CheckSyntax.Unit)
     CheckValue.conv Foil.emptyScope Check.emptyContext (piWith Nothing) (piWith (Just topC)) `shouldBe` False
+  it "compares opaque Π domain faces by congruence" $ do
+    (errors, _) <- runNewSource $ T.unlines
+      [ "#lang rzk-1"
+      , "#define compare-opaque-shapes (phi : (s : II) -> TOPE)"
+      , "  : (t : II | t === 0_2)"
+      , "  -> (p : Sigma (_ : Unit), ((w : 1 | phi t) -> Unit))"
+      , "  -> Sigma (_ : Unit), ((w : 1 | phi 0_2) -> Unit)"
+      , "  := \\ t p -> p"
+      ]
+    map Check.errorTag errors `shouldBe` []
 
 -- * The new checker
 
@@ -603,7 +616,7 @@ assertExpectNew label expect@Expect{..} collect sources (errs, warnings) = case 
       [] -> expectationFailure "expected type error (status: error), but typechecking succeeded"
       err : _ -> do
         let tag = Check.errorTag err
-        case expectErrorTag of
+        case expectNbeErrorTag <|> expectErrorTag of
           Nothing -> expectationFailure "expect.yaml missing error_tag for status: error"
           Just want | want /= tag ->
             expectationFailure $ "wrong error constructor in " <> label <> ": wanted "

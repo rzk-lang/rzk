@@ -6,13 +6,11 @@
 -- ordering keys a set. The solver is the saturation solver of
 -- "Rzk.TypeCheck.Eval" (Riehl and Shulman's tope logic, the lattice
 -- operations on the intervals, and the cover of a disjunction by
--- alternatives), made pure and without inversion under @ᵒᵖ@ (see
--- 'saturateInv'). The context caches its saturation lazily, and a query
--- reads it.
+-- alternatives), made pure. The context caches its saturation lazily.
 --
 -- The modal layer (topes assumed under a modality, locks, and ex falso
--- across modalities) follows the modal topes of LIshy2 in the old checker
--- (#230). Inversion under @ᵒᵖ@ is not implemented yet.
+-- across modalities) follows Islam Talipov's modal topes in the classic
+-- checker, including inversion under @ᵒᵖ@.
 module Rzk.Check.Topes
   ( -- * Topes
     Cube (..)
@@ -107,6 +105,7 @@ data Tope n
   | TUninv (Tope n)
   | TModal TModality (Tope n)
   | TModApp TModality (Tope n)
+  | TExtract TModality TModality (Tope n)
   | TNeutral (Point n)
     -- ^ a tope family applied, or a tope variable: a neutral point of the
     -- tope universe
@@ -211,6 +210,7 @@ instance Foil.Sinkable Tope where
     TUninv t      -> TUninv (sinkabilityProof rename t)
     TModal md t   -> TModal md (sinkabilityProof rename t)
     TModApp md t  -> TModApp md (sinkabilityProof rename t)
+    TExtract app inn t -> TExtract app inn (sinkabilityProof rename t)
     TNeutral p    -> TNeutral (sinkabilityProof rename p)
     THole m       -> THole m
 
@@ -246,9 +246,17 @@ data TopeContext n = TopeContext
   , tcAlternatives  :: [[ModalTope n]]
     -- ^ the context split at its disjunctions
   , tcEntailsBottom :: Bool
-  , tcSaturated     :: [[ModalTope n]]
+  , tcSaturated     :: [SaturatedTopes n]
     -- ^ each alternative saturated
   }
+
+-- | Keep the assumptions available for a modal goal, which shifts their
+-- locks and recomputes the consequences in the new context.
+data SaturatedTopes n = SaturatedTopes [ModalTope n] [ModalTope n]
+
+instance Foil.Sinkable SaturatedTopes where
+  sinkabilityProof rename (SaturatedTopes assumptions derived) =
+    SaturatedTopes (map (sinkabilityProof rename) assumptions) (map (sinkabilityProof rename) derived)
 
 instance Foil.Sinkable TopeContext where
   sinkabilityProof rename tc = tc
@@ -256,7 +264,7 @@ instance Foil.Sinkable TopeContext where
     , tcDiscrete = map (sinkabilityProof rename) (tcDiscrete tc)
     , tcAlternatives = map (map (sinkabilityProof rename)) (tcAlternatives tc)
     , tcEntailsBottom = tcEntailsBottom tc
-    , tcSaturated = map (map (sinkabilityProof rename)) (tcSaturated tc)
+    , tcSaturated = map (sinkabilityProof rename) (tcSaturated tc)
     }
 
 -- | The empty context: ⊤ holds under every modality.
@@ -305,25 +313,23 @@ assume tope tc
       TEq x y | x == y -> True
       _              -> mt `elem` tcTopes tc
 
--- | Add a discreteness axiom (a flat point of an interval is an endpoint).
+-- | Add a discreteness axiom, available at every lock since the point is flat.
 assumeDiscrete :: Tope n -> TopeContext n -> TopeContext n
 assumeDiscrete tope tc = refresh tc { tcDiscrete = plainTope tope : tcDiscrete tc }
 
 -- | Accumulate a lock over the assumed topes.
 applyModality :: TModality -> TopeContext n -> TopeContext n
 applyModality Id tc = tc
-applyModality md tc = refresh tc
-  { tcTopes = map lock (tcTopes tc)
-  , tcDiscrete = map lock (tcDiscrete tc)
-  }
-  where
-    lock mt = mt { tModAccum = comp (tModAccum mt) md }
+applyModality md tc = refresh tc { tcTopes = shiftTopes md (tcTopes tc) }
+
+shiftTopes :: TModality -> [ModalTope n] -> [ModalTope n]
+shiftTopes md = map (\mt -> mt { tModAccum = comp (tModAccum mt) md })
 
 -- * Queries
 
 -- | Does the context entail the tope?
 entails :: TopeContext n -> Tope n -> Bool
-entails tc goal = all (`solveRHS` goal) (tcSaturated tc)
+entails tc goal = all (\topes -> solveRHS (tcDiscrete tc) topes goal) (tcSaturated tc)
 
 -- | Is the context contradictory?
 entailsBottom :: TopeContext n -> Bool
@@ -371,17 +377,21 @@ inAlternatives tc check = case alternatives tc of
 -- axioms.
 entailsFrom :: TopeContext n -> [ModalTope n] -> Tope n -> Bool
 entailsFrom tc modalTopes goal =
-  all (`solveRHS` goal) (saturateForEntailment (tcDiscrete tc) modalTopes)
+  all (\topes -> solveRHS (tcDiscrete tc) topes goal) (saturateForEntailment (tcDiscrete tc) modalTopes)
 
 -- * Saturation
 
 -- | The preprocessing before a search: dedup, split off the context's
 -- disjunctions, and saturate each alternative.
-saturateForEntailment :: [ModalTope n] -> [ModalTope n] -> [[ModalTope n]]
+saturateForEntailment :: [ModalTope n] -> [ModalTope n] -> [SaturatedTopes n]
 saturateForEntailment discrete modalTopes =
-  map (saturateTopes . saturateBottom . saturateInv) alts
+  concatMap saturate (simplifyLHSwithDisjunctions (nub (modalTopes <> discrete)))
   where
-    alts = simplifyLHSwithDisjunctions (nub (modalTopes <> discrete))
+    saturate = map saturateAlternative . simplifyLHSwithDisjunctions . saturateInv
+
+saturateAlternative :: [ModalTope n] -> SaturatedTopes n
+saturateAlternative assumptions =
+  SaturatedTopes assumptions (saturateTopes (saturateBottom assumptions))
 
 saturateTopes :: [ModalTope n] -> [ModalTope n]
 saturateTopes topes = saturated <> inaccessible
@@ -391,11 +401,80 @@ saturateTopes topes = saturated <> inaccessible
       (\new old -> map plainTope (generateTopes (map tTope new) (map tTope old)))
       accessible
 
--- | Inversion under @ᵒᵖ@, not implemented yet, so the identity. This loses
--- nothing in the non-modal fragment, where every tope sits at the identity
--- modality. Under @ᵒᵖ@ the solver misses the entailments inversion gives.
+-- | Transport facts between the current context and the opposite one.
 saturateInv :: [ModalTope n] -> [ModalTope n]
-saturateInv = id
+saturateInv topes
+  | all (\mt -> tModAccum mt == Id && tModVar mt == Id) topes = topes
+  | otherwise = topes <> nub (filter (`notElem` topes) (inverted <> uninverted))
+  where
+    inverted =
+      [ ModalTope (tModAccum mt) Op (extractTope Id Op (invert (tTope mt)))
+      | mt <- topes, isAccessible mt || coe (tModVar mt) Id ]
+    uninverted =
+      [ ModalTope acc' md (uninvert (boxTope phi))
+      | ModalTope acc md phi <- topes
+      , let acc' = comp acc Op
+      , coe md acc' ]
+
+extractTope :: TModality -> TModality -> Tope n -> Tope n
+extractTope _ inn (TModApp md t) | md == inn = t
+extractTope app inn t = TExtract app inn t
+
+-- | Reintroducing an extracted opposite recovers the original modal tope.
+boxTope :: Tope n -> Tope n
+boxTope (TExtract _ Op t) = t
+boxTope t = TModApp Op t
+
+invert :: Tope n -> Tope n
+invert (TUninv t) = t
+invert t = case t of
+  TTop -> underOp TTop
+  TBot -> underOp TBot
+  TAnd l r -> distribute topeAnd l r
+  TOr l r -> distribute topeOr l r
+  TEq l r -> reflect TEq l r
+  TLeq l r -> reflect TLeq l r
+  _ -> TInv t
+  where
+    underOp = boxTope
+    distribute mk l r = underOp (mk (extractTope Id Op (invert l)) (extractTope Id Op (invert r)))
+    reflect mk l r = underOp (mk (flipPayload r) (flipPayload l))
+
+uninvert :: Tope n -> Tope n
+uninvert (TInv t) = t
+uninvert (TModApp Op t) = case t of
+  TTop -> TTop
+  TBot -> TBot
+  TAnd l r -> topeAnd (unbox l) (unbox r)
+  TOr l r -> topeOr (unbox l) (unbox r)
+  TEq l r -> TEq (unflipPayload r) (unflipPayload l)
+  TLeq l r -> TLeq (unflipPayload r) (unflipPayload l)
+  _ -> TUninv (TModApp Op t)
+  where
+    unbox = uninvert . boxTope
+uninvert t = TUninv t
+
+flipPayload :: Point n -> Point n
+flipPayload (PUnflip p) = case p of
+  PModApp Op q -> q
+  _ -> PModExtract Id Op p
+flipPayload p = case oppositeEndpoint p of
+  Just q -> q
+  Nothing -> PModExtract Id Op (PFlip p)
+
+unflipPayload :: Point n -> Point n
+unflipPayload (PModExtract _ Op (PFlip p)) = p
+unflipPayload p = case oppositeEndpoint p of
+  Just q -> q
+  Nothing -> PUnflip (PModApp Op p)
+
+oppositeEndpoint :: Point n -> Maybe (Point n)
+oppositeEndpoint = \case
+  P2_0 -> Just P2_1
+  P2_1 -> Just P2_0
+  PI_0 -> Just PI_1
+  PI_1 -> Just PI_0
+  _ -> Nothing
 
 -- | Ex falso for ⊥, lifted across modalities: a contradiction among the
 -- topes available at the identity modality entails @_μ ⊥@ at every lock
@@ -408,8 +487,9 @@ saturateBottom modalTopes
   where
     idAccessible  = filter (\mt -> coe (tModVar mt) Id) modalTopes
     droppedAccums = nub [ tModAccum mt | mt <- idAccessible, not (isAccessible mt) ]
-    saturatedId   = saturateWith generateTopes (map tTope idAccessible)
-    botDerivable  = TBot `elem` saturatedId
+    atIdentity = [mt { tModAccum = Id } | mt <- idAccessible]
+    botDerivable = all (elem TBot . saturateWith generateTopes . map tTope)
+      (simplifyLHSwithDisjunctions atIdentity)
     fresh = [ mt
             | acc <- droppedAccums
             , let mt = ModalTope acc acc TBot
@@ -561,12 +641,13 @@ simplifyLHSwithDisjunctions :: [ModalTope n] -> [[ModalTope n]]
 simplifyLHSwithDisjunctions topes = map nub $ case topes of
   [] -> [[]]
   ModalTope _ _ TTop : topes' -> simplifyLHSwithDisjunctions topes'
-  ModalTope mAcc mVar TBot : _ -> [[ModalTope mAcc mVar TBot]]
+  t@(ModalTope _ _ TBot) : _ | isAccessible t -> [[t]]
   ModalTope mAcc mVar (TAnd l r) : topes' ->
     simplifyLHSwithDisjunctions (ModalTope mAcc mVar l : ModalTope mAcc mVar r : topes')
-  ModalTope mAcc mVar (TOr l r) : topes' ->
-    simplifyLHSwithDisjunctions (ModalTope mAcc mVar l : topes')
-      <> simplifyLHSwithDisjunctions (ModalTope mAcc mVar r : topes')
+  t@(ModalTope mAcc mVar (TOr l r)) : topes'
+    | isAccessible t ->
+        simplifyLHSwithDisjunctions (ModalTope mAcc mVar l : topes')
+          <> simplifyLHSwithDisjunctions (ModalTope mAcc mVar r : topes')
   ModalTope mAcc mVar (TEq (PPair x y) (PPair x' y')) : topes' ->
     simplifyLHSwithDisjunctions
       (ModalTope mAcc mVar (TEq x x') : ModalTope mAcc mVar (TEq y y') : topes')
@@ -577,21 +658,21 @@ simplifyLHSwithDisjunctions topes = map nub $ case topes of
 -- * Solving the right-hand side
 
 -- | Search a saturated context for the goal.
-solveRHS :: [ModalTope n] -> Tope n -> Bool
-solveRHS modalTopes goal =
-  let topes = topesOf modalTopes
+solveRHS :: [ModalTope n] -> SaturatedTopes n -> Tope n -> Bool
+solveRHS discrete saturated@(SaturatedTopes assumptions derived) goal =
+  let topes = topesOf derived
   in case goal of
     _ | TBot `elem` topes -> True
     TTop -> True
     TModal md inTope ->
-      let shifted = map (\mt -> mt { tModAccum = comp (tModAccum mt) md }) modalTopes
-      in solveRHS (saturateInv (saturateTopes shifted)) inTope
+      all (\shifted -> solveRHS discrete shifted inTope)
+        (saturateForEntailment discrete (shiftTopes md assumptions))
     TEq (PPair x y) (PPair x' y') ->
-      solveRHS modalTopes (TAnd (TEq x x') (TEq y y'))
+      solveRHS discrete saturated (TAnd (TEq x x') (TEq y y'))
     TEq l@(PPair x y) r | KProd _ _ <- cubeOf l ->
-      solveRHS modalTopes (TAnd (TEq x (pointFirst r)) (TEq y (pointSecond r)))
+      solveRHS discrete saturated (TAnd (TEq x (pointFirst r)) (TEq y (pointSecond r)))
     TEq l r@(PPair x y) | KProd _ _ <- cubeOf r ->
-      solveRHS modalTopes (TAnd (TEq (pointFirst l) x) (TEq (pointSecond l) y))
+      solveRHS discrete saturated (TAnd (TEq (pointFirst l) x) (TEq (pointSecond l) y))
     TEq P2_0 PI_0 -> True
     TEq PI_0 P2_0 -> True
     TEq P2_1 PI_1 -> True
@@ -604,7 +685,7 @@ solveRHS modalTopes goal =
           (KUnit, KUnit) -> True
           -- antisymmetry proves an equation between lattice points
           _ | isLatticePoint l || isLatticePoint r ->
-                solveRHS modalTopes (TAnd (TLeq l r) (TLeq r l))
+                solveRHS discrete saturated (TAnd (TLeq l r) (TLeq r l))
           _ -> False
     TLeq l r
       | l == r -> True
@@ -615,28 +696,27 @@ solveRHS modalTopes goal =
       | solveTopes topes (TEq r P2_1) -> True
       | solveTopes topes (TEq r PI_1) -> True
     TLeq (PSup a b) r ->
-      solveRHS modalTopes (TAnd (TLeq a r) (TLeq b r))
+      solveRHS discrete saturated (TAnd (TLeq a r) (TLeq b r))
     TLeq l (PInf a b) ->
-      solveRHS modalTopes (TAnd (TLeq l a) (TLeq l b))
+      solveRHS discrete saturated (TAnd (TLeq l a) (TLeq l b))
     TLeq l (PSup a b) ->
-      solveRHS modalTopes (TOr (TLeq l a) (TLeq l b))
+      solveRHS discrete saturated (TOr (TLeq l a) (TLeq l b))
     TLeq (PInf a b) r ->
-      solveRHS modalTopes (TOr (TLeq a r) (TLeq b r))
-    TAnd l r -> solveRHS modalTopes l && solveRHS modalTopes r
+      solveRHS discrete saturated (TOr (TLeq a r) (TLeq b r))
+    TAnd l r -> solveRHS discrete saturated l && solveRHS discrete saturated r
     _ | goal `elem` topes -> True
     TInv{} -> False
     TUninv{} -> False
     TOr l r
-      | solveRHS modalTopes l || solveRHS modalTopes r -> True
+      | solveRHS discrete saturated l || solveRHS discrete saturated r -> True
       | otherwise ->
           -- case on a lemma about the goal's points whose sides are not
           -- yet in the context
           let lems = [ lem | lem@(TOr t1 t2) <- generateTopesForPoints (allTopePoints goal)
                            , all (`notElem` topes) [t1, t2] ]
-              (accessible, hidden) = partitionAccessible modalTopes
-              withTope t = hidden ++ saturateTopes (plainTope t : accessible)
+              withTope t = saturateAlternative (plainTope t : assumptions)
           in case lems of
-               TOr t1 t2 : _ -> solveRHS (withTope t1) goal && solveRHS (withTope t2) goal
+               TOr t1 t2 : _ -> solveRHS discrete (withTope t1) goal && solveRHS discrete (withTope t2) goal
                _ -> False
     _ -> False
 

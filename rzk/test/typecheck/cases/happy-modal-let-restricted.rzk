@@ -69,3 +69,10 @@
   (x : (_b A) [ i === 0_2 |-> mod _b a ])
   : C x
   := let mod _b y := x into C in c y
+
+-- The opposite face is recovered through an extraction under two locks.
+-- Adapted from Islam Talipov's op-ext-flip in sHoTT's diruniv branch.
+#define unwrap-op-face (A :_op U) (a :_op A) (p :_op TOPE)
+  (k : (u : 1) -> (_op A) [uninv_op (mod _op p) |-> mod _op a])
+  : _op ((u : 1) -> A [p |-> a])
+  := mod _op (\ _ -> let _op mod _op b := k *_1 in b)

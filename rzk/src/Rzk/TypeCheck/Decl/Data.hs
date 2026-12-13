@@ -229,6 +229,19 @@ recPositionsOf = map fst . dataConRecursive
 hasDirectedConstructors :: [DataConSurface] -> Bool
 hasDirectedConstructors = any (not . null . dataConFaces)
 
+-- | The modal eliminators supported for an ordinary nonrecursive declaration.
+-- Path and directed constructors use the ordinary eliminators.
+dataElimModalities :: [DataConSurface] -> [TModality]
+dataElimModalities cons
+  | hasDirectedConstructors cons = [Id]
+  | any hasPath cons || any (not . null . dataConRecursive) cons = [Id]
+  | [_] <- cons = [Id, Op, Flat, Sharp]
+  | otherwise   = [Id, Op, Flat]
+  where
+    hasPath con = case dataConSort con of
+      DataConPath{} -> True
+      DataConPoint  -> False
+
 -- | The finite-cell fragment of Talipov's directed constructor schema.
 -- Actual cube and tope types are checked after elaboration.
 validateDirectedData :: Bool -> [Rzk.ParamDecl] -> [DataConSurface] -> Either String ()

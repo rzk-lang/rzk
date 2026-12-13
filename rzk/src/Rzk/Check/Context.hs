@@ -51,6 +51,7 @@ module Rzk.Check.Context
   , insertEntry
   , withVariance
   , withSubject
+  , lockContext
   ) where
 
 import           Control.Monad.Foil          (DExt, Distinct, NameMap, Scope,
@@ -64,10 +65,11 @@ import           FreeFoil.NbE.Definitions    (Unfolding (..))
 
 import           Language.Rzk.Foil.Names     (RzkPosition (..), TModality (..),
                                               VarIdent)
-import           Rzk.Check.Foil.Extras       (replaceName)
+import           Rzk.Check.Foil.Extras       (mapNameMap, replaceName)
+import           Rzk.Check.Modality         (comp)
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes             (Tope, TopeContext,
-                                              emptyTopeContext)
+                                              applyModality, emptyTopeContext)
 import           Rzk.Data.Role
 
 -- * Values
@@ -147,17 +149,15 @@ defaultOptions = Options
   , optRender = Nothing
   }
 
--- | The state of a conversion check, after the approximate conversion
--- checking of Kovács's smalltt. A check starts 'ApproxRigid'. Two glued
--- values of one defined name compare their folded sides 'ApproxFlex', with
--- no unfolding, and if these differ their unfolded sides 'ApproxFull'.
+-- | How conversion treats defined names. It starts in 'ApproxRigid',
+-- which tries congruence for a shared head before unfolding it.
 data Approximation
   = ApproxRigid
-    -- ^ unfold distinct definitions; equal ones may first compare folded
+    -- ^ compare the arguments of a shared head, then try unfolding
   | ApproxFlex
-    -- ^ compare folded sides of one definition, without unfolding
+    -- ^ request a comparison without unfolding
   | ApproxFull
-    -- ^ allow a full unfolded comparison after the folded attempt
+    -- ^ compare the unfolded values after a failed congruence check
   deriving (Eq, Show)
 
 -- * Entries
@@ -181,7 +181,7 @@ data Entry n = Entry
   , entryModality :: TModality
     -- ^ the modality at which the name was bound
   , entryLocks    :: TModality
-    -- ^ accumulated locks; reserved for modal term checking
+    -- ^ locks accumulated since the name was bound
   , entryKind     :: EntryKind
     -- ^ whether the name is local, an assumption, or a top-level entry
   , entryName     :: Maybe VarIdent
@@ -403,3 +403,15 @@ withVariance v ctx = ctx { ctxVariance = v }
 -- | Set the actual term whose type is being compared.
 withSubject :: Maybe (Core n) -> Context n -> Context n
 withSubject term ctx = ctx { ctxSubject = term }
+
+-- | Enter a lock after every local binder already in scope.
+lockContext :: TModality -> Context n -> Context n
+lockContext Id ctx = ctx
+lockContext md ctx = ctx
+  { ctxEntries = mapNameMap lock (ctxEntries ctx)
+  , ctxTopes = applyModality md (ctxTopes ctx)
+  }
+  where
+    lock entry
+      | entryKind entry == EntryLocal = entry { entryLocks = comp (entryLocks entry) md }
+      | otherwise = entry
