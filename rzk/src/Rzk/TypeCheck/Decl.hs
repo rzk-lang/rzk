@@ -915,7 +915,6 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
             (identTokenOf motiveV : identTokenOf scrutV : avoid') "ih"
       -- Path endpoints and directed faces refer to named methods.
       let hasPaths = or [ True | DataConPath{} <- map dataConSort consData ]
-          hasRecursive = any (not . null . dataConRecursive) consData
           avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
           methodVars =
             if not (hasPaths || hasDirected) then Nothing else Just $
@@ -949,14 +948,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
             , esScrutV = scrutV, esIhNames = ihNames, esMethodVars = methodVars
             , esEndpointV = endpointV, esPathV = pathV, esTransportV = transportV
             , esConsData = consData, esPathData = pathData, esFaceData = faceData }
-          -- TODO: Determine whether Op-eliminators can be generated for recursive types.
-          -- For now, they are conservatively generated only for non-recursive types.
-          -- Extend this support once the recursive case has been validated.
-          modalities
-            | hasPaths || hasDirected || hasRecursive = [Id]
-            | length consData == 1 = [Id, Op, Flat, Sharp]
-            | otherwise = [Id, Op, Flat]
-          modalTerms = [ (md, elimTerms (spec md)) | md <- modalities ]
+          modalTerms = [ (md, elimTerms (spec md)) | md <- dataElimModalities consData ]
           generated = concat
             [ [ (md, ElimInd, elimIdent "ind" md name, indTypeTerm et)
               , (md, ElimRec, elimIdent "rec" md name, recTypeTerm et) ]
