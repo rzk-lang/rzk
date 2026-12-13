@@ -51,6 +51,7 @@ module Rzk.Check.Context
   , insertEntry
   , withVariance
   , withSubject
+  , lockContext
   ) where
 
 import           Control.Monad.Foil          (DExt, Distinct, NameMap, Scope,
@@ -64,10 +65,11 @@ import           FreeFoil.NbE.Definitions    (Unfolding (..))
 
 import           Language.Rzk.Foil.Names     (RzkPosition (..), TModality (..),
                                               VarIdent)
-import           Rzk.Check.Foil.Extras       (replaceName)
+import           Rzk.Check.Foil.Extras       (mapNameMap, replaceName)
+import           Rzk.Check.Modality         (comp)
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes             (Tope, TopeContext,
-                                              emptyTopeContext)
+                                              applyModality, emptyTopeContext)
 import           Rzk.Data.Role
 
 -- * Values
@@ -181,7 +183,7 @@ data Entry n = Entry
   , entryModality :: TModality
     -- ^ the modality at which the name was bound
   , entryLocks    :: TModality
-    -- ^ accumulated locks; reserved for modal term checking
+    -- ^ locks accumulated since the name was bound
   , entryKind     :: EntryKind
     -- ^ whether the name is local, an assumption, or a top-level entry
   , entryName     :: Maybe VarIdent
@@ -403,3 +405,15 @@ withVariance v ctx = ctx { ctxVariance = v }
 -- | Set the actual term whose type is being compared.
 withSubject :: Maybe (Core n) -> Context n -> Context n
 withSubject term ctx = ctx { ctxSubject = term }
+
+-- | Enter a lock after every local binder already in scope.
+lockContext :: TModality -> Context n -> Context n
+lockContext Id ctx = ctx
+lockContext md ctx = ctx
+  { ctxEntries = mapNameMap lock (ctxEntries ctx)
+  , ctxTopes = applyModality md (ctxTopes ctx)
+  }
+  where
+    lock entry
+      | entryKind entry == EntryLocal = entry { entryLocks = comp (entryLocks entry) md }
+      | otherwise = entry

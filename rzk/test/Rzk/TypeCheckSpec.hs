@@ -5,6 +5,7 @@
 {-# LANGUAGE RecordWildCards   #-}
 module Rzk.TypeCheckSpec (spec) where
 
+import           Control.Applicative      ((<|>))
 import           Control.Monad            (forM, forM_, unless, when)
 import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..))
@@ -45,6 +46,7 @@ import           Test.Hspec
 data Expect = Expect
   { expectStatus          :: String
   , expectErrorTag        :: Maybe String
+  , expectNbeErrorTag     :: Maybe String
   , expectMessageContains :: Maybe [String]
   , expectLine            :: Maybe Int
   , expectColumn          :: Maybe Int
@@ -59,6 +61,7 @@ instance FromJSON Expect where
   parseJSON = withObject "Expect" $ \o -> Expect
     <$> o .:  "status"
     <*> o .:? "error_tag"
+    <*> o .:? "nbe_error_tag"
     <*> o .:? "message_contains"
     <*> o .:? "line"
     <*> o .:? "column"
@@ -603,7 +606,7 @@ assertExpectNew label expect@Expect{..} collect sources (errs, warnings) = case 
       [] -> expectationFailure "expected type error (status: error), but typechecking succeeded"
       err : _ -> do
         let tag = Check.errorTag err
-        case expectErrorTag of
+        case expectNbeErrorTag <|> expectErrorTag of
           Nothing -> expectationFailure "expect.yaml missing error_tag for status: error"
           Just want | want /= tag ->
             expectationFailure $ "wrong error constructor in " <> label <> ": wanted "

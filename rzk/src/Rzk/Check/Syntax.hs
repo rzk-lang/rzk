@@ -57,8 +57,8 @@ module Rzk.Check.Syntax
   , pattern TopeTop, pattern TopeBottom, pattern TopeEQ, pattern TopeLEQ, pattern TopeAnd, pattern TopeOr
   , pattern TopeInv, pattern TopeUninv
   , pattern RecBottom, pattern RecOr
-  , pattern TypeFun, pattern TypeShape, pattern TypeSigma, pattern TypeId, pattern App, pattern Let, pattern Lambda
-  , pattern Pair, pattern First, pattern Second, pattern Refl, pattern IdJ
+  , pattern TypeFun, pattern TypeShape, pattern TypeSigma, pattern TypeId, pattern App, pattern AppAt, pattern Let, pattern Lambda
+  , pattern Pair, pattern PairAt, pattern First, pattern Second, pattern Refl, pattern IdJ
   , pattern Match, pattern MatchArm, pattern Unit, pattern TypeUnit, pattern TypeAsc, pattern Ann
   , pattern TypeRestricted, pattern TypeModal, pattern ModApp, pattern ModExtract, pattern LetMod
   , pattern Hole
@@ -270,13 +270,13 @@ data Sig scope term
     -- ^ a dependent pair type, with the modality and type of its first component
   | TypeIdF term (Maybe term) term
     -- ^ an identity type: the endpoints and, once elaborated, their carrier
-  | AppF term term
+  | AppF TModality term term
     -- ^ application of a function or a tope family
   | LetF (Maybe term) term scope
     -- ^ a local definition: its optional type, value, and body
   | LambdaF (Maybe (Param term)) scope
     -- ^ a λ abstraction, with an optional parameter annotation and its body
-  | PairF term term
+  | PairF TModality term term
     -- ^ a pair of terms or cube points
   | FirstF term
     -- ^ the first projection of a pair
@@ -442,13 +442,21 @@ pattern TypeSigma md a b = Node (TypeSigmaF md a b)
 pattern TypeId :: Core n -> Maybe (Core n) -> Core n -> Core n
 pattern TypeId x mtA y = Node (TypeIdF x mtA y)
 pattern App :: Core n -> Core n -> Core n
-pattern App f x = Node (AppF f x)
+pattern App f x <- Node (AppF _ f x) where
+  App f x = AppAt Id f x
+
+pattern AppAt :: TModality -> Core n -> Core n -> Core n
+pattern AppAt md f x = Node (AppF md f x)
 pattern Let :: Maybe (Core n) -> Core n -> ScopedCore n -> Core n
 pattern Let mty val body = Node (LetF mty val body)
 pattern Lambda :: Maybe (Param (Core n)) -> ScopedCore n -> Core n
 pattern Lambda mparam body = Node (LambdaF mparam body)
 pattern Pair :: Core n -> Core n -> Core n
-pattern Pair l r = Node (PairF l r)
+pattern Pair l r <- Node (PairF _ l r) where
+  Pair l r = PairAt Id l r
+
+pattern PairAt :: TModality -> Core n -> Core n -> Core n
+pattern PairAt md l r = Node (PairF md l r)
 pattern First :: Core n -> Core n
 pattern First t = Node (FirstF t)
 pattern Second :: Core n -> Core n
@@ -561,13 +569,13 @@ pattern RTypeSigma x1 x2 x3 <- RawNode (TypeSigmaF x1 x2 x3)
 pattern RTypeId :: Raw n -> Maybe (Raw n) -> Raw n -> Raw n
 pattern RTypeId x1 x2 x3 <- RawNode (TypeIdF x1 x2 x3)
 pattern RApp :: Raw n -> Raw n -> Raw n
-pattern RApp x1 x2 <- RawNode (AppF x1 x2)
+pattern RApp x1 x2 <- RawNode (AppF _ x1 x2)
 pattern RLet :: Maybe (Raw n) -> Raw n -> ScopedRaw n -> Raw n
 pattern RLet x1 x2 x3 <- RawNode (LetF x1 x2 x3)
 pattern RLambda :: Maybe (Param (Raw n)) -> ScopedRaw n -> Raw n
 pattern RLambda x1 x2 <- RawNode (LambdaF x1 x2)
 pattern RPair :: Raw n -> Raw n -> Raw n
-pattern RPair x1 x2 <- RawNode (PairF x1 x2)
+pattern RPair x1 x2 <- RawNode (PairF _ x1 x2)
 pattern RFirst :: Raw n -> Raw n
 pattern RFirst x1 <- RawNode (FirstF x1)
 pattern RSecond :: Raw n -> Raw n

@@ -78,6 +78,7 @@ extra-source-files:
     test/typecheck/cases/happy-modal-let-dependent-payload.rzk
     test/typecheck/cases/happy-modal-let-into.rzk
     test/typecheck/cases/happy-modal-let-restricted.rzk
+    test/typecheck/cases/happy-modal-let-sigma.rzk
     test/typecheck/cases/happy-modal-let-value-conversion.rzk
     test/typecheck/cases/happy-modal-pair-conversion.rzk
     test/typecheck/cases/happy-modal-pi-domain-conversion.rzk
@@ -432,6 +433,7 @@ extra-source-files:
     test/typecheck/cases/happy-modal-let-dependent-payload.expect.yaml
     test/typecheck/cases/happy-modal-let-into.expect.yaml
     test/typecheck/cases/happy-modal-let-restricted.expect.yaml
+    test/typecheck/cases/happy-modal-let-sigma.expect.yaml
     test/typecheck/cases/happy-modal-let-value-conversion.expect.yaml
     test/typecheck/cases/happy-modal-pair-conversion.expect.yaml
     test/typecheck/cases/happy-modal-pi-domain-conversion.expect.yaml

@@ -80,6 +80,9 @@ data TypeError n
     -- ^ a user hole whose type cannot be inferred
   | TypeErrorUnsolvedHole (Maybe VarIdent) (Value n)
     -- ^ a user hole and the goal it leaves unsolved in strict mode
+  | TypeErrorUnaccessibleVar (Foil.Name n) TModality TModality
+  | TypeErrorModalityMismatch TModality TModality
+  | TypeErrorNotModal (Raw n) TModality (Value n)
   | TypeErrorUndefined VarIdent
     -- ^ an unresolved surface identifier
   | TypeErrorTopeNotSatisfied [Tope n] (Tope n)
@@ -130,6 +133,9 @@ typeErrorTag = \case
   TypeErrorCannotInferBareRefl{}  -> "TypeErrorCannotInferBareRefl"
   TypeErrorCannotInferHole{}      -> "TypeErrorCannotInferHole"
   TypeErrorUnsolvedHole{}         -> "TypeErrorUnsolvedHole"
+  TypeErrorUnaccessibleVar{}      -> "TypeErrorUnaccessibleVar"
+  TypeErrorModalityMismatch{}     -> "TypeErrorModalityMismatch"
+  TypeErrorNotModal{}             -> "TypeErrorNotModal"
   TypeErrorUndefined{}            -> "TypeErrorUndefined"
   TypeErrorTopeNotSatisfied{}     -> "TypeErrorTopeNotSatisfied"
   TypeErrorTopeContextDisjoint{}  -> "TypeErrorTopeContextDisjoint"
@@ -234,6 +240,17 @@ ppTypeError scope ctx = \case
     [ "found an unsolved hole" <> maybe "" (\name -> " ?" <> show name) mname
     , "expected type (goal):"
     , "  " <> ppV goal ]
+  TypeErrorUnaccessibleVar name md locks -> block
+    [ "variable " <> ppName naming name <> " is inaccessible"
+    , "bound under " <> show md <> ", with locks " <> show locks ]
+  TypeErrorModalityMismatch expected actual -> block
+    [ "modality mismatch"
+    , "expected " <> show expected <> ", got " <> show actual ]
+  TypeErrorNotModal term md ty -> block
+    [ "expected a value under " <> show md
+    , "  " <> ppR term
+    , "with type"
+    , "  " <> ppV ty ]
   TypeErrorUndefined var -> "undefined variable: " <> show var
   TypeErrorTopeNotSatisfied topes tope -> block
     [ "local context is not included in (does not entail) the tope"
@@ -397,6 +414,7 @@ ppTope naming = go
       TUninv t -> "uninv " <> paren (go t)
       TModal md t -> ppModality md <> " " <> paren (go t)
       TModApp md t -> "mod " <> ppModality md <> " " <> paren (go t)
+      TExtract app inn t -> "$extract$ " <> ppModality app <> "/" <> ppModality inn <> " " <> paren (go t)
       TNeutral p -> ppPoint naming p
       THole m -> maybe "?" (("?" <>) . show) m
     paren s = if ' ' `elem` s then "(" <> s <> ")" else s

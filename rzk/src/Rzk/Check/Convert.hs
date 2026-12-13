@@ -167,8 +167,8 @@ toRaw scope env = go
       Rzk.TypeIdSimple _loc x y -> node (TypeIdF (go x) Nothing (go y))
       Rzk.TypeUnit _loc -> node TypeUnitF
       Rzk.Unit _loc -> node UnitF
-      Rzk.App _loc f x -> node (AppF (go f) (go x))
-      Rzk.Pair _loc l r -> node (PairF (go l) (go r))
+      Rzk.App _loc f x -> node (AppF Id (go f) (go x))
+      Rzk.Pair _loc l r -> node (PairF Id (go l) (go r))
       Rzk.Tuple loc p1 p2 (p : ps) -> go (Rzk.Tuple loc (Rzk.Pair loc p1 p2) p ps)
       Rzk.Tuple loc p1 p2 [] -> go (Rzk.Pair loc p1 p2)
       Rzk.First _loc term -> node (FirstF (go term))

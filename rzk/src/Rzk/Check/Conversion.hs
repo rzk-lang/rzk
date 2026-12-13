@@ -111,7 +111,7 @@ explain mterm variance expected actual = do
     -- two family types: the cubes, then the shapes, covariantly and on
     -- their own
     ((VTypeShape md cubeE mshapeE), (VTypeShape md' cubeA mshapeA)) | md == md' -> do
-      compareWith Nothing (opposite variance) cubeE cubeA
+      localContext (lockContext md) $ compareWith Nothing (opposite variance) cubeE cubeA
       case (mshapeE, mshapeA) of
         (Nothing, Nothing) -> pure ()
         (Just sE, Just sA) -> underFreshVar scope ctx md cubeA Nothing $ \scope' ctx' name -> do
@@ -131,12 +131,12 @@ explain mterm variance expected actual = do
         _ -> mismatch
     -- a function is a subtype of another when its applications are
     (VPi (Pi envE md domE mshapeE retE), VPi (Pi envA md' domA mshapeA retA)) | md == md' -> do
-      compareWith Nothing (opposite variance) domE domA
+      localContext (lockContext md) $ compareWith Nothing (opposite variance) domE domA
       underFreshVar scope ctx md domA Nothing $ \scope' ctx' name -> do
         let x = NbE.vvar name
             codE = codomainAt scope' ctx' (Foil.sink envE) retE x
             codA = codomainAt scope' ctx' (Foil.sink envA) retA x
-            mterm' = fmap (\term -> App (Foil.sink term) (Var name)) mterm
+            mterm' = fmap (\term -> AppAt md (Foil.sink term) (Var name)) mterm
         inContext (ContextWithScope scope' ctx') $ do
           -- the shapes: the expected one entails the actual one, as the
           -- domain is contravariant

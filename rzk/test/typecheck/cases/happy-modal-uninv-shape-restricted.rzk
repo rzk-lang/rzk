@@ -24,3 +24,9 @@
   : ( t : 2 | let mod _op ft := flip_op t in _op (psi ft)) ->
     let mod _op ft := flip_op t in
     (_op (A ft)) [ uninv_op (mod _op (phi ft)) |-> mod _op (x ft) ]
+
+-- The opposite of an extracted tope is the original modal tope
+-- (as in Islam Talipov's op-shape-commute in sHoTT's diruniv branch).
+#define uninv-extracted-tope (p : _op TOPE)
+  : (i : 1 | let mod _op q := p in _op q) -> Unit
+  := \ _ -> recOR (uninv_op p |-> unit)
