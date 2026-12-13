@@ -198,20 +198,19 @@ instance HasDefinitions Context Pattern Sig where
   contextUnfolding _ ctx folded unfolded = case ctxUnfolding ctx of
     Folded   -> folded
     Unfolded -> unfolded
+  -- As in the classic checker's spine comparison, congruence keeps a
+  -- shared definition folded while comparing its arguments by conversion.
+  -- Unfolding the head first can duplicate those arguments throughout its body.
   {-# INLINE contextGlueSpeculation #-}
   contextGlueSpeculation _ ctx x _ y _ = case ctxApproximation ctx of
     ApproxRigid
-      | x == y    -> TryFolded ctx { ctxApproximation = ApproxFlex } (Just ctx { ctxApproximation = ApproxFull })
+      | x == y    -> TryFolded ctx (Just ctx { ctxApproximation = ApproxFull })
       | otherwise -> CompareUnfolded ctx
     ApproxFlex
       | x == y    -> TryFolded ctx Nothing
       | otherwise -> Unrelated
-    -- Two equal names are compared by their arguments first here too:
-    -- unfolding them again at every level would normalise a repeated
-    -- definition once per occurrence, exponentially in its nesting, where
-    -- the old checker compared spines on one definition by congruence.
     ApproxFull
-      | x == y    -> TryFolded ctx { ctxApproximation = ApproxFlex } (Just ctx)
+      | x == y    -> TryFolded ctx (Just ctx)
       | otherwise -> CompareUnfolded ctx
   {-# INLINE contextUnfoldGlued #-}
   contextUnfoldGlued _ ctx _ _ = case ctxApproximation ctx of

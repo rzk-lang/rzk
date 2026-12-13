@@ -149,17 +149,15 @@ defaultOptions = Options
   , optRender = Nothing
   }
 
--- | The state of a conversion check, after the approximate conversion
--- checking of Kovács's smalltt. A check starts 'ApproxRigid'. Two glued
--- values of one defined name compare their folded sides 'ApproxFlex', with
--- no unfolding, and if these differ their unfolded sides 'ApproxFull'.
+-- | How conversion treats defined names. It starts in 'ApproxRigid',
+-- which tries congruence for a shared head before unfolding it.
 data Approximation
   = ApproxRigid
-    -- ^ unfold distinct definitions; equal ones may first compare folded
+    -- ^ compare the arguments of a shared head, then try unfolding
   | ApproxFlex
-    -- ^ compare folded sides of one definition, without unfolding
+    -- ^ request a comparison without unfolding
   | ApproxFull
-    -- ^ allow a full unfolded comparison after the folded attempt
+    -- ^ compare the unfolded values after a failed congruence check
   deriving (Eq, Show)
 
 -- * Entries
