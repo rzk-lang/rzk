@@ -24,7 +24,7 @@
 -- (@makeAssumptionExplicit@), rewriting the later definitions to apply them to it.
 module Rzk.TypeCheck.Decl where
 
-import           Control.Monad             (forM, forM_, when)
+import           Control.Monad             (forM, forM_, unless, when)
 import           Control.Monad.Except      (catchError)
 import           Data.Data                 (Data, cast)
 import           Control.Monad.Reader      (ask, asks, local)
@@ -723,6 +723,51 @@ checkDataConFieldLayers cname numParams fieldDecls =
         inScope orig md param ret (go rest)
       _ -> panicImpossible "constructor type has fewer Π binders than parameters and fields"
 
+-- | Validate the cell and its face guards without assuming its shape tope.
+checkDirectedShape :: Distinct n => Rzk.VarIdent -> TermT n -> TypeCheck n ()
+checkDirectedShape con = \case
+  TypeFunT _ _ Id domain mshape ret -> do
+    cube <- nfTope domain
+    unless (isCellCube cube) reject
+    withBinder (BinderVar Nothing) Id cube $ \binder -> do
+      let x = Foil.nameOf binder
+          atX t = instantiate (Foil.sink t) (Var x)
+          checkTope t = nfTope t >>= \nf -> unless (isCellTope x nf) reject
+      forM_ mshape (\shape -> atX shape >>= checkTope)
+      atX ret >>= \case
+        TypeRestrictedT _ _ faces -> mapM_ (checkTope . fst) faces
+        _                         -> pure ()
+  _ -> reject
+  where
+    reject :: Distinct m => TypeCheck m ()
+    reject = issueTypeError (TypeErrorOther (directedShapeError con))
+    isCellCube = \case
+      Cube2T{}           -> True
+      CubeUnitT{}        -> True
+      CubeProductT _ l r -> isCellCube l && isCellCube r
+      _                  -> False
+    isCellTope x = tope
+      where
+        tope = \case
+          TopeTopT{}      -> True
+          TopeBottomT{}   -> True
+          TopeEQT _ l r   -> point l && point r
+          TopeLEQT _ l r  -> point l && point r
+          TopeAndT _ l r  -> tope l && tope r
+          TopeOrT _ l r   -> tope l && tope r
+          _               -> False
+        point = \case
+          Var v           -> v == x
+          Cube2_0T{}      -> True
+          Cube2_1T{}      -> True
+          CubeUnitStarT{} -> True
+          PairT _ l r     -> point l && point r
+          FirstT _ p      -> point p
+          SecondT _ p     -> point p
+          CubeSupT _ l r  -> point l && point r
+          CubeInfT _ l r  -> point l && point r
+          _               -> False
+
 dataConSurfaceM
   :: Distinct n
   => Rzk.VarIdent -> [Rzk.VarIdent] -> [Rzk.ParamDecl] -> Int -> Rzk.Constructor
@@ -756,6 +801,8 @@ withDataDecls
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> TypeCheck l r)
   -> TypeCheck n r
 withDataDecls path used name paramVars paramDecls sortIndices consData elims k = do
+  either (issueTypeError . TypeErrorOther) pure $
+    validateDirectedData (not (null used)) paramDecls consData
   safe <- asks rsttSafeEnabled
   when safe $ do
     loc <- asks ctxLocation
@@ -776,6 +823,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   where
     numParams  = length paramDecls
     numMethods = length consData
+    hasDirected = hasDirectedConstructors consData
     indexArity = length sortIndices
 
     bindCons
@@ -817,6 +865,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           loc
       conTyTerm <- elaborate (dataConType con)
       conTy <- memoizeWHNF =<< typecheck conTyTerm universeT
+      when (hasDirected && not (null (dataConFields con))) $
+        checkDirectedShape (dataConName con) conTy
       checkDataConFieldLayers (dataConName con) numParams (dataConFields con) conTy
       conDeps <- assumptionDepsOf conTy
       let conSort = case dataConSort con of
@@ -865,7 +915,6 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
             (identTokenOf motiveV : identTokenOf scrutV : avoid') "ih"
       -- Path endpoints and directed faces refer to named methods.
       let hasPaths = or [ True | DataConPath{} <- map dataConSort consData ]
-          hasDirected = any (not . null . dataConFaces) consData
           hasRecursive = any (not . null . dataConRecursive) consData
           avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
           methodVars =
@@ -888,16 +937,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
             (identTokenOf endpointV : identTokenOf pathV : avoidM') "y"
       pathData <- either (issueTypeError . TypeErrorOther) pure $
         pathEndpointImages name paramVars consData ihNames methodVars
-      when (hasDirected && hasRecursive) $
-        issueTypeError $ TypeErrorOther $
-          "recursive fields in directed #data " <> Rzk.printTree name
-            <> " are not supported"
-      when (hasDirected && hasPaths) $
-        issueTypeError $ TypeErrorOther $
-          "mixing directed and path constructors in #data " <> Rzk.printTree name
-            <> " is not supported"
       faceData <- either (issueTypeError . TypeErrorOther) pure $
-        directedFaceImages name paramVars consData methodVars
+        directedFaceImages consData methodVars
       -- The surface types of the eliminators and the path computation rules
       -- (see "Rzk.TypeCheck.Decl.Data"), pushed through the ordinary
       -- elaborator below just like any user-written type.
@@ -912,7 +953,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           -- For now, they are conservatively generated only for non-recursive types.
           -- Extend this support once the recursive case has been validated.
           modalities
-            | hasPaths || hasRecursive = [Id]
+            | hasPaths || hasDirected || hasRecursive = [Id]
             | length consData == 1 = [Id, Op, Flat, Sharp]
             | otherwise = [Id, Op, Flat]
           modalTerms = [ (md, elimTerms (spec md)) | md <- modalities ]

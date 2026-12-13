@@ -1842,30 +1842,25 @@ nfT tt = performing (ActionNF tt) $ case tt of
           whnfT f >>= \case
             LambdaT _ty _orig _arg body ->
               instantiate body x >>= nfT
-            f' -> typeOf f' >>= \case
-              TypeFunT _ty _orig md _param (Just tope) (ScopedAST _ UniverseTopeT{}) -> do
-                -- marked as a normal form, as in 'applyWhnfFun', so the head is
-                -- normalised too
-                f'' <- nfT f'
-                x' <- enterModality md $ nfT x
-                sideCondition <- instantiate tope x' >>= nfT
-                pure (topeAndT (termIsNF (AppT ty f'' x')) sideCondition)
-              TypeFunT _ty _orig md _param _mtope _ret -> do
-                let (h, pairs) = collectAppSpine (AppT ty f' x)
-                tryDataElimStep h pairs >>= \case
-                  Just stepped -> nfT stepped
-                  Nothing -> do
-                    f'' <- nfT f'
-                    x' <- enterModality md (nfT x)
-                    pure (AppT ty f'' x')
-              _ -> do
-                -- The ι-redex of a generated eliminator only exists at the
-                -- node holding the full spine, which the recursion above
-                -- never hands to 'whnfT' as a whole.
-                let (h, pairs) = collectAppSpine (AppT ty f' x)
-                tryDataElimStep h pairs >>= \case
-                  Just stepped -> nfT stepped
-                  Nothing      -> AppT ty <$> nfT f' <*> nfT x
+            f' -> do
+              fTy <- typeOf f'
+              case fTy of
+                TypeFunT _ _ md _ (Just tope) (ScopedAST _ UniverseTopeT{}) -> do
+                  -- Mark the application as normal so the head stays normalised.
+                  f'' <- nfT f'
+                  x' <- enterModality md $ nfT x
+                  sideCondition <- instantiate tope x' >>= nfT
+                  pure (topeAndT (termIsNF (AppT ty f'' x')) sideCondition)
+                _ -> do
+                  -- The ι-redex of a generated eliminator needs the full spine.
+                  let (h, pairs) = collectAppSpine (AppT ty f' x)
+                  tryDataElimStep h pairs >>= \case
+                    Just stepped -> nfT stepped
+                    Nothing -> do
+                      let md = case fTy of
+                            TypeFunT _ _ modality _ _ _ -> modality
+                            _                            -> Id
+                      AppT ty <$> nfT f' <*> enterModality md (nfT x)
         LetT _ty _orig _mparam val body ->
           instantiate body val >>= nfT
         LetModT ty orig app inn mparam mmotive val body -> do

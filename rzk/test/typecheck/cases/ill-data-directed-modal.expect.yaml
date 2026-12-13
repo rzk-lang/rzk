@@ -1,4 +1,4 @@
 status: error
 error_tag: TypeErrorUndefined
 regression_for:
-  - directed-data-no-sharp-for-multiple-constructors
+  - directed-data-ordinary-eliminators

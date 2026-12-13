@@ -73,32 +73,6 @@
 #compute-whnf rec-Arrow-id (seg 0_2)
 #compute-nf match-Arrow-id (seg 1_2)
 
--- Datatype parameters are uniform arguments of constructors, not extra
--- arguments of their methods. Face images still see the ordinary fields.
-#data ArrowIn (A : U)
-  := point (a : A)
-  | segment (a : A) (t : 2 | TOP)
-    : ArrowIn A [t === 0_2 |-> point A a]
-
-#define param-face (A : U) (a : A)
-  : segment A a 0_2 =_{ArrowIn A} point A a
-  := refl
-
-#define rec-ArrowIn-type
-  : (A : U) -> (C : U)
-  -> (m-point : A -> C)
-  -> (m-segment : (a : A) -> (t : 2 | TOP)
-      -> C [t === 0_2 |-> m-point a])
-  -> ArrowIn A -> C
-  := rec-ArrowIn
-
-#define eval-param (A : U) (x : ArrowIn A) : A
-  := rec-ArrowIn A A (\ a -> a) (\ a _ -> a) x
-
-#define eval-param-segment (A : U) (a : A) (t : 2 | TOP)
-  : eval-param A (segment A a t) =_{A} a
-  := refl
-
 -- A boundary may apply a previously declared constructor to the current
 -- fields. Its image uses that constructor's method, not the raw constructor.
 #data Chain
@@ -116,3 +90,39 @@
 
 #define chain-face : extend 0_2 =_{Chain} link 0_2 := refl
 #define chain-base : extend 0_2 =_{Chain} base := refl
+
+-- A triangle attaches along three earlier edges which agree at the corners.
+#define dir-triangle : (2 * 2) -> TOPE := \ (t, s) -> s <= t
+
+#data History
+  := start
+  | sent
+  | done
+  | send (t : 2) : History [t === 0_2 |-> start, t === 1_2 |-> sent]
+  | receive (s : 2) : History [s === 0_2 |-> sent, s === 1_2 |-> done]
+  | run (t : 2) : History [t === 0_2 |-> start, t === 1_2 |-> done]
+  | history ((t, s) : dir-triangle)
+    : History [s === 0_2 |-> send t, t === 1_2 |-> receive s, t === s |-> run t]
+
+#define rebuild (h : History) : History
+  := match h
+    ( start => start
+    | sent => sent
+    | done => done
+    | send t => send t
+    | receive s => receive s
+    | run t => run t
+    | history q => history q )
+
+#define triangle-beta (q : dir-triangle)
+  : rebuild (history q) =_{History} history q
+  := refl
+#define triangle-face (t : 2)
+  : rebuild (history (t, t)) =_{History} run t
+  := refl
+#define triangle-face-under-tope ((t, s) : (2 * 2) | t === s)
+  : rebuild (history (t, s)) =_{History} run t
+  := refl
+#define triangle-corner
+  : rebuild (history (1_2, 0_2)) =_{History} sent
+  := refl

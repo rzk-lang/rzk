@@ -16,7 +16,7 @@
 -- nothing here constructs core terms or touches the type-checking monad.
 module Rzk.TypeCheck.Decl.Data where
 
-import           Control.Monad      (forM, forM_, unless)
+import           Control.Monad      (forM, forM_, unless, when)
 import           Data.Data          (Data, cast)
 import           Data.List          (intercalate)
 import qualified Data.Text          as T
@@ -226,6 +226,57 @@ nthByConstruction what xs i = case drop i xs of
 recPositionsOf :: DataConSurface -> [Int]
 recPositionsOf = map fst . dataConRecursive
 
+hasDirectedConstructors :: [DataConSurface] -> Bool
+hasDirectedConstructors = any (not . null . dataConFaces)
+
+-- | The finite-cell fragment of Talipov's directed constructor schema.
+-- Actual cube and tope types are checked after elaboration.
+validateDirectedData :: Bool -> [Rzk.ParamDecl] -> [DataConSurface] -> Either String ()
+validateDirectedData usesAssumptions params cons = when (hasDirectedConstructors cons) $ do
+  when (usesAssumptions || not (null params)) $
+    Left "experimental directed HITs must be closed and have no parameters"
+  forM_ cons $ \con -> do
+    case dataConSort con of
+      DataConPath{} -> Left "experimental directed HITs cannot include path constructors"
+      DataConPoint  -> pure ()
+    case (dataConFaces con, dataConFields con) of
+      ([], [])                       -> pure ()
+      (_, [Rzk.ParamTermType{}])      -> pure ()
+      (_, [Rzk.ParamTermShape{}])     -> pure ()
+      _ -> Left $
+        "experimental directed HIT constructor " <> Rzk.printTree (dataConName con)
+          <> " must be a vertex or a cell with one unmodalised shape argument"
+    let coordinates = drop 1 (dataConLocalNames con)
+    forM_ (dataConFaces con) $ \(_, rhs) -> do
+      let (_, args) = surfaceAppSpine rhs
+      unless (all (isFacePoint coordinates) args) $ Left $
+        "a face right-hand side in an experimental directed HIT must use only coordinates and endpoints as arguments: "
+          <> Rzk.printTree rhs
+  where
+    isFacePoint coords = go
+      where
+        go = \case
+          Rzk.Var _ v          -> identTokenOf v `elem` coords
+          Rzk.Cube2_0{}        -> True
+          Rzk.Cube2_1{}        -> True
+          Rzk.ASCII_Cube2_0{}  -> True
+          Rzk.ASCII_Cube2_1{}  -> True
+          Rzk.CubeUnitStar{}   -> True
+          Rzk.Pair _ l r       -> go l && go r
+          Rzk.Tuple _ l r rest -> all go (l : r : rest)
+          Rzk.First _ t        -> go t
+          Rzk.Second _ t       -> go t
+          Rzk.ASCII_First _ t  -> go t
+          Rzk.ASCII_Second _ t -> go t
+          Rzk.CubeSup _ l r    -> go l && go r
+          Rzk.CubeInf _ l r    -> go l && go r
+          _                    -> False
+
+directedShapeError :: Rzk.VarIdent -> String
+directedShapeError con =
+  "experimental directed HIT constructor " <> Rzk.printTree con
+    <> " requires a fixed shape in a finite product of 2 and fixed face guards"
+
 -- * Declaration preprocessing
 
 -- | Surface parameters as binders of a declaration's type.
@@ -399,32 +450,9 @@ pathEndpointImages name paramVars consData ihNames methodVars = forM consData $ 
       iR <- imageOf con r
       pure (Just ((l, r), (iL, iR)))
   where
-    imageOf con = constructorImage name paramVars consData ihNames
-      (maybe [] (`zip` consData) methodVars) con "path" "an endpoint"
-
--- | Compute each face method using only the preceding constructors.
-directedFaceImages
-  :: Rzk.VarIdent -> [Rzk.VarIdent] -> [DataConSurface] -> Maybe [Rzk.VarIdent]
-  -> Either String [[(Rzk.Term, Rzk.Term)]]
-directedFaceImages name paramVars consData = \case
-  Nothing -> pure (map (const []) consData)
-  Just ms -> go [] (zip ms consData)
-  where
-    go _ [] = pure []
-    go earlier (entry@(_, con) : rest) = do
-      faces <- forM (dataConFaces con) $ \(tope, rhs) -> do
-        image <- constructorImage name paramVars consData [] earlier con
-          "directed" "a face right-hand side" rhs
-        pure (tope, image)
-      (faces :) <$> go (entry : earlier) rest
-
-constructorImage
-  :: Rzk.VarIdent -> [Rzk.VarIdent] -> [DataConSurface] -> [Rzk.VarIdent]
-  -> [(Rzk.VarIdent, DataConSurface)] -> DataConSurface -> String -> String
-  -> Rzk.Term -> Either String Rzk.Term
-constructorImage name paramVars consData ihNames methods con sort what = imageOf
-  where
-    conMethods = [ (identTokenOf (dataConName c), (m, c)) | (m, c) <- methods ]
+    conMethods = case methodVars of
+      Just ms -> zip (map (identTokenOf . dataConName) consData) (zip ms consData)
+      Nothing -> []
     dataTok = identTokenOf name
     conToks = map (identTokenOf . dataConName) consData
     ihByFieldTok c =
@@ -432,16 +460,16 @@ constructorImage name paramVars consData ihNames methods con sort what = imageOf
       | (ih, j) <- zip ihNames (recPositionsOf c)
       , Rzk.Var _ v <-
           [nthByConstruction "constructor field patterns" (dataConFieldPats c) j] ]
-    endpointErr t = Left $
-      "in " <> sort <> " constructor " <> Rzk.printTree (dataConName con)
-        <> ": " <> what <> " must be built from the declaration's"
+    endpointErr c t = Left $
+      "in path constructor " <> Rzk.printTree (dataConName c)
+        <> ": an endpoint must be built from the declaration's"
         <> " constructors and the constructor's fields, but "
         <> Rzk.printTree t <> " is not"
-    ensureDFree t =
-      let bad = dataTok : conToks <> map fst (ihByFieldTok con)
+    ensureDFree c t =
+      let bad = dataTok : conToks <> map fst (ihByFieldTok c)
        in unless (null [ () | tk <- surfaceVarTokens t, tk `elem` bad ])
-            (endpointErr t)
-    imageOf t = case surfaceAppSpine t of
+            (endpointErr c t)
+    imageOf c t = case surfaceAppSpine t of
       (Rzk.Var _ v, args)
         | Just (m, target) <- lookup (identTokenOf v) conMethods -> do
             let nP = length paramVars
@@ -452,16 +480,36 @@ constructorImage name paramVars consData ihNames methods con sort what = imageOf
                   _           -> Nothing
             unless (length args == nP + arity
                 && map varTokOf pArgs == map (Just . identTokenOf) paramVars) $
-              endpointErr t
+              endpointErr c t
             imgArgs <- forM (zip [0 :: Int ..] fArgs) $ \(j, a) ->
               if j `elem` recPositionsOf target
-                then do { ia <- imageOf a; pure [a, ia] }
-                else do { ensureDFree a; pure [a] }
+                then do { ia <- imageOf c a; pure [a, ia] }
+                else do { ensureDFree c a; pure [a] }
             pure (surfaceApps (surfaceVar m) (concat imgArgs))
         | null args
-        , Just ih <- lookup (identTokenOf v) (ihByFieldTok con) ->
+        , Just ih <- lookup (identTokenOf v) (ihByFieldTok c) ->
             pure (surfaceVar ih)
-      _ -> endpointErr t
+      _ -> endpointErr c t
+
+-- | Apply each earlier method to the same point arguments as its constructor.
+directedFaceImages
+  :: [DataConSurface] -> Maybe [Rzk.VarIdent] -> Either String [[(Rzk.Term, Rzk.Term)]]
+directedFaceImages consData = \case
+  Nothing -> pure (map (const []) consData)
+  Just ms -> go [] (zip ms consData)
+  where
+    go _ [] = pure []
+    go earlier ((method, con) : rest) = do
+      faces <- forM (dataConFaces con) $ \(tope, rhs) ->
+        case surfaceAppSpine rhs of
+          (Rzk.Var _ v, args)
+            | Just (m, arity) <- lookup (identTokenOf v) earlier
+            , length args == arity -> pure (tope, surfaceApps (surfaceVar m) args)
+          _ -> Left $
+            "a face right-hand side in directed constructor " <> Rzk.printTree (dataConName con)
+              <> " must be a fully applied earlier constructor, got " <> Rzk.printTree rhs
+      let entry = (identTokenOf (dataConName con), (method, length (dataConFields con)))
+      (faces :) <$> go (entry : earlier) rest
 
 -- | Split re-ascription clauses by the generated entry they name.
 splitDataClauses
@@ -627,10 +675,8 @@ elimTerms spec = ElimTerms
         restrictFaces codomain = case faces of
           [] -> codomain
           _  -> Rzk.TypeRestricted Nothing codomain
-            [ Rzk.Restriction Nothing (modalizeFaceTope elimMd tope) image
+            [ Rzk.Restriction Nothing tope image
             | (tope, image) <- faces ]
-    modalizeFaceTope Id tope = tope
-    modalizeFaceTope md tope = Rzk.ModType Nothing (fromMod md) tope
     elimTail dependent = addParamDecls (map (modalizeParamDecl elimMd) indexDecls) $
       if dependent
         then surfacePiModal elimMd scrutV dAppliedIx $

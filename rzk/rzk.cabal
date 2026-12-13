@@ -26,7 +26,6 @@ extra-source-files:
     test/typecheck/cases/happy-data-circle.rzk
     test/typecheck/cases/happy-data-coprod.rzk
     test/typecheck/cases/happy-data-directed-faces.rzk
-    test/typecheck/cases/happy-data-directed-modal.rzk
     test/typecheck/cases/happy-data-eliminator-reascription.rzk
     test/typecheck/cases/happy-data-empty.rzk
     test/typecheck/cases/happy-data-eta-short.rzk
@@ -154,9 +153,13 @@ extra-source-files:
     test/typecheck/cases/ill-data-cube-universe-field.rzk
     test/typecheck/cases/ill-data-cube-universe-index.rzk
     test/typecheck/cases/ill-data-directed-index.rzk
+    test/typecheck/cases/ill-data-directed-lattice-interval.rzk
     test/typecheck/cases/ill-data-directed-match.rzk
     test/typecheck/cases/ill-data-directed-method.rzk
     test/typecheck/cases/ill-data-directed-modal.rzk
+    test/typecheck/cases/ill-data-directed-opaque-guard.rzk
+    test/typecheck/cases/ill-data-directed-overlap.rzk
+    test/typecheck/cases/ill-data-directed-parameter.rzk
     test/typecheck/cases/ill-data-directed-recursive.rzk
     test/typecheck/cases/ill-data-directed-schema.rzk
     test/typecheck/cases/ill-data-duplicate-constructor.rzk
@@ -377,7 +380,6 @@ extra-source-files:
     test/typecheck/cases/happy-data-circle.expect.yaml
     test/typecheck/cases/happy-data-coprod.expect.yaml
     test/typecheck/cases/happy-data-directed-faces.expect.yaml
-    test/typecheck/cases/happy-data-directed-modal.expect.yaml
     test/typecheck/cases/happy-data-eliminator-reascription.expect.yaml
     test/typecheck/cases/happy-data-empty.expect.yaml
     test/typecheck/cases/happy-data-eta-short.expect.yaml
@@ -505,9 +507,13 @@ extra-source-files:
     test/typecheck/cases/ill-data-cube-universe-field.expect.yaml
     test/typecheck/cases/ill-data-cube-universe-index.expect.yaml
     test/typecheck/cases/ill-data-directed-index.expect.yaml
+    test/typecheck/cases/ill-data-directed-lattice-interval.expect.yaml
     test/typecheck/cases/ill-data-directed-match.expect.yaml
     test/typecheck/cases/ill-data-directed-method.expect.yaml
     test/typecheck/cases/ill-data-directed-modal.expect.yaml
+    test/typecheck/cases/ill-data-directed-opaque-guard.expect.yaml
+    test/typecheck/cases/ill-data-directed-overlap.expect.yaml
+    test/typecheck/cases/ill-data-directed-parameter.expect.yaml
     test/typecheck/cases/ill-data-directed-recursive.expect.yaml
     test/typecheck/cases/ill-data-directed-schema.expect.yaml
     test/typecheck/cases/ill-data-duplicate-constructor.expect.yaml

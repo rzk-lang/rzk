@@ -1,0 +1,8 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#postulate guard : 2 -> TOPE
+
+#data Bad
+  := point
+  | edge (t : 2) : Bad [guard t |-> point]
