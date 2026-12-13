@@ -964,10 +964,11 @@ tryDataElimStep scope ctx fun arg =
       args = headArgs <> [arg]
    in case NbE.force headValue of
     NbE.VVar elimName -> case entryDataRole (lookupEntry elimName ctx) of
-      Just (DataRole dataType numParams (DataElimKind _md numMethods numIndices _kind))
+      Just (DataRole dataType numParams (DataElimKind md numMethods numIndices _kind))
         | (prefix, rest) <- splitAt (numParams + 1 + numMethods) args
         , (_indices, scrutinee : after) <- splitAt numIndices rest ->
-            let (conHead, conArgs) = collectValueSpine scrutinee
+            let locked = lockContext md ctx
+                (conHead, conArgs) = collectValueSpine (NbE.refine scope locked scrutinee)
              in case NbE.force conHead of
               NbE.VVar conName -> case entryDataRole (lookupEntry conName ctx) of
                 Just (DataRole conDataType conNumParams (DataConKind PointCon conIndex conNumFields recPositions))

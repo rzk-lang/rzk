@@ -112,3 +112,35 @@
   := match _# x into
        (\ (b :_# A) (_ :_# Id A a b) -> _# Unit)
        (refl-con => mod _# unit)
+
+-- Adapted from Islam Talipov's is-covariant-op-function in sHoTT.
+-- A match can reduce when its scrutinee is given by a restriction face.
+#data Shape (I : CUBE) (phi : I -> TOPE) := point (t : phi)
+
+#define whole-interval : II -> TOPE := \ _ -> TOP
+#define Point : U := Shape II whole-interval
+#define pt (i : II) : Point := point II whole-interval i
+
+#define point-flip (s : Point) : _op Point
+  := match s (point i =>
+       let mod _op j : II := flip_op i in mod _op (pt j))
+
+#define op-family-at (C : _op (Point -> U)) (s : _op Point) : U
+  := let mod _op C0 := C in let mod _op s0 := s in _op (C0 s0)
+
+#define Hom (x y : Point) : U
+  := (i : II) -> Point [(i === 0_2 \/ i === 1_2) |->
+      recOR(i === 0_2 |-> x, i === 1_2 |-> y)]
+
+#define family-lift (C : II -> U) (x : Point) : U
+  := match x (point i => C i)
+
+#define op-family-match-lift
+  (C : _op (Point -> U)) (r s : Point)
+  : (f : Hom r s) ->
+    family-lift (\ i -> op-family-at C (point-flip (pt i)) -> Unit) s
+  := let endpoint : (l : II -> Point) -> op-family-at C (point-flip (l 1_2)) -> Unit
+       := \ l x -> unit in
+     match s into (\ s' -> Hom r s' ->
+       family-lift (\ i -> op-family-at C (point-flip (pt i)) -> Unit) s')
+       (point i => \ f u -> endpoint f u)
