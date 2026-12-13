@@ -29,7 +29,7 @@ Here `ih` stands for `plus k m`, the result of the recursion on `k`. Recursion h
 
 Branches must be in bijection with the constructors: every constructor appears exactly once (in any order), with exactly as many binders as its method takes. There are no nested patterns and no wildcards.
 
-A branch for an [experimental directed HIT](commands/data.rzk.md#experimental-directed-hits) binds the cell's point argument. On each face, the result must agree with the branch for the constructor named there.
+The [experimental directed HIT](commands/data.rzk.md#experimental-directed-hits) rules give each cell branch one binder for its point argument. On each face, the result must agree with the branch for the constructor named there.
 
 ## Modal matching
 
