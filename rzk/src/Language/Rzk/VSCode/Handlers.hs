@@ -29,9 +29,6 @@ import           Control.Exception             (SomeAsyncException (..),
                                                 fromException, throwIO, try)
 import           Control.Lens
 import           Control.Monad                 (forM, forM_, unless, when)
-import           Control.Monad.Except          (ExceptT (ExceptT),
-                                                MonadError (throwError),
-                                                modifyError, runExceptT)
 import           Control.Monad.IO.Class        (MonadIO (..))
 import           Data.Default.Class
 import           Data.List                     (find, intercalate, isSuffixOf,
@@ -888,50 +885,6 @@ provideWorkspaceSymbols req res = do
       ]
   res $ Right $ InR $ InL symbols
 
-
-data IsChanged
-  = HasChanged
-  | NotChanged
-
--- | Detects if the given path has changes in its declaration compared to what's in the cache
-isChanged :: RzkTypecheckCache -> FilePath -> LSP IsChanged
-isChanged cache path = toIsChanged $ do
-  cached <- maybeToEitherLSP $ lookup path cache
-  module' <- toExceptTLifted $ parseModuleFile path
-  let prefix = case reverse (takeWhile ((/= path) . fst) cache) of
-        (_, entry) : _ -> cachedModuleChecked entry
-        []             -> emptyCheckerState ClassicChecker
-  e <- toExceptTLifted $ tryTypecheck $ evaluate $
-    checkEditorModule prefix (path, module')
-  checkedNow <- toExceptT $ return e
-  return $ if not (cachedModuleHasErrors checkedNow || cachedModuleHasErrors cached)
-                && cachedModuleDecls checkedNow == cachedModuleDecls cached
-    then NotChanged
-    else HasChanged
-  where
-    toExceptT = modifyError (const ()) . ExceptT
-    toExceptTLifted = toExceptT . liftIO
-    maybeToEitherLSP = \case
-      Nothing -> throwError ()
-      Just x -> return x
-    toIsChanged m = runExceptT m >>= \case
-      Left _ -> return HasChanged -- in case of error consider the file has changed
-      Right x -> return x
-
-hasNotChanged :: RzkTypecheckCache -> FilePath -> LSP Bool
-hasNotChanged cache path = isChanged cache path >>= \case
-  HasChanged -> return False
-  NotChanged -> return True
-
--- | Monadic 'dropWhile'
-dropWhileM :: (Monad m) => (a -> m Bool) -> [a] -> m [a]
-dropWhileM _ []     = return []
-dropWhileM p (x:xs) = do
-  q <- p x
-  if q
-    then dropWhileM p xs
-    else return (x:xs)
-
 -- | The cache eviction and the re-typecheck run on the typecheck worker
 -- thread, so this handler returns immediately and later requests (e.g. a
 -- formatting request from format-on-save) are answered while the project
@@ -945,13 +898,8 @@ handleFilesChanged msg = do
       then do
         logDebug "rzk.yaml modified. Clearing module cache"
         resetCacheForAllFiles
-      else do
-        cache <- getCachedTypecheckedModules
-        checker <- getEditorChecker
-        actualModified <- case checker of
-          ClassicChecker -> dropWhileM (hasNotChanged cache) modifiedPaths
-          -- A body edit can affect later conversions even when the displayed
-          -- declaration types agree.
-          NbeChecker -> pure modifiedPaths
-        resetCacheForFiles actualModified
+      else
+        -- A body edit can affect later conversions even when the displayed
+        -- declaration types agree.
+        resetCacheForFiles modifiedPaths
     typecheckFromConfigFile
