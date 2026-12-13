@@ -613,7 +613,7 @@ refinedNeutral scope ctx value = do
   let ty = neutralType scope ctx neutral
   case NbE.force (stripRestrictions ty) of
     VTypeUnit -> Just vunit
-    _ -> refineNeutral scope ctx <$>
+    _ -> NbE.refine scope ctx <$>
            listToMaybe [ t | (tope, t) <- restrictionsOf ty, entailsValue scope ctx tope ]
 
 -- | The first branch of a @recOR@ whose guard the context entails.

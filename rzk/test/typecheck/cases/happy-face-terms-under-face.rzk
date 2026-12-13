@@ -14,3 +14,10 @@
   (p : P ((t : 2) → A [t ≡ 0₂ ↦ g t]))
   : P ((t : 2) → A [t ≡ 0₂ ↦ a])
   := p
+
+-- A face can expose a recOR whose branch is selected by the current tope.
+#define recOR-under-face
+  (A : U) (x y : A)
+  (k : (t : 2) -> A [(t === 0_2 \/ t === 1_2) |-> recOR(t === 0_2 |-> x, t === 1_2 |-> y)])
+  : (t : 2) -> A [t === 0_2 |-> x, t === 1_2 |-> y]
+  := \ t -> k t
