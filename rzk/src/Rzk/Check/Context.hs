@@ -28,6 +28,11 @@ module Rzk.Check.Context
   , Unfolding (..)
     -- * Entries
   , EntryKind (..)
+  , DataRole (..)
+  , DataRoleKind (..)
+  , ConSort (..)
+  , ElimKind (..)
+  , bumpDataRoleParams
   , Entry (..)
   , localEntry
   , Section (..)
@@ -63,6 +68,7 @@ import           Rzk.Check.Foil.Extras       (replaceName)
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes             (Tope, TopeContext,
                                               emptyTopeContext)
+import           Rzk.Data.Role
 
 -- * Values
 
@@ -189,6 +195,8 @@ data Entry n = Entry
     -- reads its dependencies off and abstracts
   , entryValueCore :: Maybe (Core n)
     -- ^ a definition's body as elaborated
+  , entryDataRole :: Maybe (DataRole n)
+    -- ^ the entry's role in a @#data@ declaration, if any
   }
 
 instance Foil.Sinkable Entry where
@@ -198,6 +206,7 @@ instance Foil.Sinkable Entry where
     , entryUses = map rename (entryUses entry)
     , entryTypeCore = Foil.sinkabilityProof rename <$> entryTypeCore entry
     , entryValueCore = Foil.sinkabilityProof rename <$> entryValueCore entry
+    , entryDataRole = Foil.sinkabilityProof rename <$> entryDataRole entry
     }
 
 -- | The entry of a local name of a type.
@@ -213,6 +222,7 @@ localEntry md mname loc ty = Entry
   , entryUses = []
   , entryTypeCore = Nothing
   , entryValueCore = Nothing
+  , entryDataRole = Nothing
   }
 
 -- | An open section: its name, and the top-level entries made in it,

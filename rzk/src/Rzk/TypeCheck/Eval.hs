@@ -36,6 +36,7 @@ import           Control.Monad.Free.Foil.Annotated (AnnSig (..))
 import           Language.Rzk.Foil.Syntax
 import           Language.Rzk.Foil.Names    (Binder (..), TModality (..),
                                               TypeInfo (..), VarIdent)
+import           Rzk.Data.Role
 import           Rzk.TypeCheck.Context
 import           Rzk.TypeCheck.Display
 import           Rzk.TypeCheck.Error

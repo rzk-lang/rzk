@@ -21,7 +21,8 @@
 -- dependencies are read off the elaborated 'Core' each top-level entry
 -- keeps, as the old checker read them off its terms ("Rzk.TypeCheck.Decl").
 --
--- @#data@ is not covered yet: such a command is reported and skipped.
+-- @#data@ declarations elaborate to opaque top-level entries, with computation
+-- driven by their data roles. Modal eliminators are not covered yet.
 module Rzk.Check.Decl
   ( Decl (..)
   , checkModules
@@ -33,18 +34,18 @@ import           Control.Monad            (forM, forM_, when)
 import           Control.Monad.Foil       (DExt, Distinct)
 import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..))
-import           Data.List                (genericLength)
+import           Data.List                (genericLength, nub)
 import qualified Data.Map                 as Map
 import           Data.Maybe               (fromMaybe)
 import qualified FreeFoil.NbE             as NbE
 import           Debug.Trace              (trace)
 
 import           Language.Rzk.Foil.Names  (TModality (..),
-                                           VarIdent, markUnresolved,
-                                           patternToTerm, varIdentAt)
+                                           VarIdent, markUnresolved, varIdentAt)
 import qualified Language.Rzk.Syntax      as Rzk
 import           Rzk.Check.Context
 import           Rzk.Check.Convert
+import           Rzk.Check.Conversion     (convertTypes)
 import           Rzk.Check.Display
 import           Rzk.Check.Error
 import           Rzk.Check.Monad
@@ -52,6 +53,7 @@ import           Rzk.Check.Rules
 import           Rzk.Check.Syntax
 import           Rzk.Check.Value
 import           Rzk.TypeCheck.Decl       (duplicateBinders)
+import           Rzk.TypeCheck.Decl.Data
 
 -- | A top-level declaration, as checked.
 data Decl n = Decl
@@ -98,9 +100,10 @@ resolveNames term = do
 withTopLevel
   :: (Distinct n)
   => VarIdent -> Core n -> Value n -> Maybe (Core n) -> EntryKind -> [Foil.Name n]
+  -> Maybe (DataRole n)
   -> (forall l. (DExt n l, Distinct l) => Decl l -> Check l r)
   -> Check n r
-withTopLevel name tyCore ty mval kind uses k = do
+withTopLevel name tyCore ty mval kind uses mrole k = do
   checkTopLevelDuplicate name
   ctx <- askContext
   scope <- askScope
@@ -119,6 +122,7 @@ withTopLevel name tyCore ty mval kind uses k = do
           , entryUses = Foil.sink1 uses
           , entryTypeCore = Just (Foil.sink tyCore)
           , entryValueCore = Foil.sink1 mval
+          , entryDataRole = Foil.sink1 mrole
           }
         ctx' = recordInSection (Foil.nameOf binder) (enterPattern pat [entry] ctx)
         decl = Decl
@@ -146,7 +150,7 @@ assume
   -> Check n r
 assume [] _ _ k = k []
 assume (name : names) tyCore ty k =
-  withTopLevel name tyCore ty Nothing EntryAssumption [] $ \decl ->
+  withTopLevel name tyCore ty Nothing EntryAssumption [] Nothing $ \decl ->
     assume names (Foil.sink tyCore) (Foil.sink ty) $ \decls ->
       k (Foil.sink decl : decls)
 
@@ -168,23 +172,6 @@ checkTopLevelDuplicate name = do
 
 -- * Commands
 
--- | The surface parameters of a declaration as binders of its type.
-paramToParamDecl :: Rzk.Param -> Either String [Rzk.ParamDecl]
-paramToParamDecl = \case
-  Rzk.ParamPatternShape loc pats cube tope ->
-    Right [ Rzk.ParamTermShape loc (patternToTerm pat) cube tope | pat <- pats ]
-  Rzk.ParamPatternType loc pats ty ->
-    Right [ Rzk.ParamTermType loc (patternToTerm pat) ty | pat <- pats ]
-  Rzk.ParamPattern{} -> Left "untyped pattern in parameters"
-  Rzk.ParamPatternModalType loc pats mc ty ->
-    Right [ Rzk.ParamTermModalType loc (patternToTerm pat) mc ty | pat <- pats ]
-  Rzk.ParamPatternModalShape loc pats mc cube tope ->
-    Right [ Rzk.ParamTermModalShape loc (patternToTerm pat) mc cube tope | pat <- pats ]
-
-addParamDecls :: [Rzk.ParamDecl] -> Rzk.Term -> Rzk.Term
-addParamDecls [] = id
-addParamDecls (paramDecl : paramDecls) = Rzk.TypeFun Nothing paramDecl . addParamDecls paramDecls
-
 addParams :: [Rzk.Param] -> Rzk.Term -> Rzk.Term
 addParams []     = id
 addParams params = Rzk.Lambda Nothing params
@@ -197,10 +184,297 @@ checkDeclType
   -> Check n ([Foil.Name n], Core n, Value n)
 checkDeclType path vars params ty = do
   used <- usedNames path vars
-  paramDecls <- either (issueTypeError . TypeErrorOther) (pure . concat) (mapM paramToParamDecl params)
+  paramDecls <- either (issueTypeError . TypeErrorOther) (pure . concat) (mapM paramDeclsOf params)
   tyTerm <- resolveNames (addParamDecls paramDecls ty)
   ty' <- atSurface ty $ check tyTerm universe
   (used, ty',) <$> evalM ty'
+
+-- * Inductive declarations
+
+checkGeneratedType :: Distinct n => Rzk.Term -> Check n (Core n, Value n)
+checkGeneratedType surface = do
+  raw <- resolveNames surface
+  core <- atSurface surface $ check raw universe
+  (core,) <$> evalM core
+
+assumptionDepsOf :: Distinct n => Core n -> Check n [Foil.Name n]
+assumptionDepsOf ty = do
+  ctx <- askContext
+  let close seen [] = seen
+      close seen (x : xs)
+        | x `elem` seen = close seen xs
+        | otherwise = close (x : seen)
+            (maybe [] freeNamesOf (entryTypeCore (lookupEntry x ctx)) <> xs)
+      deep = close [] (freeNamesOf ty)
+  pure [ x | x <- deep, entryKind (lookupEntry x ctx) == EntryAssumption ]
+
+
+checkDataSortLayers :: Distinct n => [Rzk.ParamDecl] -> [SortIndex] -> Value n -> Check n ()
+checkDataSortLayers paramDecls sortIndices = go positions
+  where
+    positions =
+      [ (True, spelledParam p) | p <- paramDecls ]
+        <> [ (False, Rzk.printTree (sortIndexType si)) | si <- sortIndices ]
+    spelledParam = \case
+      Rzk.ParamTermType _ _ ty -> Rzk.printTree ty
+      p                        -> Rzk.printTree p
+    go :: Distinct m => [(Bool, String)] -> Value m -> Check m ()
+    go [] _ = pure ()
+    go ((isParam, spelled) : rest) ty = do
+      ctx <- askContext
+      scope <- askScope
+      case piOf ty of
+        Just (Pi env md dom mshape ret) -> do
+          let position
+                | isParam   = "a parameter of a #data must be a type, CUBE, TOPE, or a tope family, got "
+                | otherwise = "an index of a #data sort must be a type, got "
+              reject kind = issueTypeError $ TypeErrorOther $
+                position <> kind <> ": " <> spelled
+          case mshape of
+            Just _  -> reject "a shape"
+            Nothing
+              | isCube scope ctx dom -> reject "a cube"
+              | otherwise -> case classifyType scope ctx dom of
+                  DomainType -> pure ()
+                  DomainCubeUniverse | isParam -> pure ()
+                  DomainTopeUniverse | isParam -> pure ()
+                  DomainTopeFamily   | isParam -> pure ()
+                  DomainModalTope    | isParam -> pure ()
+                  kind -> reject (dataDomainKindName kind)
+          underFreshVar scope ctx md dom mshape $ \scope' ctx' x ->
+            inContext (ContextWithScope scope' ctx') $
+              go rest (codomainAt scope' ctx' (Foil.sink env) ret (NbE.vvar x))
+        Nothing -> panicImpossible "#data sort has fewer Π binders than parameters and indices"
+
+checkDataConFieldLayers
+  :: Distinct n
+  => Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n ()
+checkDataConFieldLayers cname numParams fieldDecls =
+  go (replicate numParams Nothing <> map fieldInfo fieldDecls)
+  where
+    fieldInfo d = Just (isModalTypeSpelling d, spelledField d)
+    isModalTypeSpelling = \case
+      Rzk.ParamTermModalType{} -> True
+      _                        -> False
+    spelledField = \case
+      Rzk.ParamTermType _ _ ty -> Rzk.printTree ty
+      d                        -> Rzk.printTree d
+    go :: Distinct m => [Maybe (Bool, String)] -> Value m -> Check m ()
+    go [] _ = pure ()
+    go (checkInfo : rest) ty = do
+      ctx <- askContext
+      scope <- askScope
+      case piOf ty of
+        Just (Pi env md dom mshape ret) -> do
+          forM_ checkInfo $ \(modalSpelled, spelled) -> case mshape of
+            Just _ -> pure ()
+            Nothing
+              | isCube scope ctx dom -> pure ()
+              | otherwise -> case classifyType scope ctx dom of
+                  DomainType
+                    | modalSpelled -> issueTypeError $ TypeErrorOther $
+                        "modal type fields are not supported yet in constructor " <> Rzk.printTree cname
+                    | otherwise -> pure ()
+                  kind -> issueTypeError $ TypeErrorOther $
+                    "a field of constructor " <> Rzk.printTree cname
+                      <> " must be a type, a cube point, or a shape, got "
+                      <> dataDomainKindName kind <> ": " <> spelled
+          underFreshVar scope ctx md dom mshape $ \scope' ctx' x ->
+            inContext (ContextWithScope scope' ctx') $
+              go rest (codomainAt scope' ctx' (Foil.sink env) ret (NbE.vvar x))
+        Nothing -> panicImpossible "constructor type has fewer Π binders than parameters and fields"
+
+dataDomainKindName :: DomainKind -> String
+dataDomainKindName = \case
+  DomainType            -> "a type"
+  DomainCubeUniverse    -> "the cube universe"
+  DomainCubeFamily      -> "a cube family"
+  DomainTopeUniverse    -> "the tope universe"
+  DomainTopeFamily      -> "a tope family"
+  DomainOtherTopeFamily -> "a tope family over a non-cube domain"
+  DomainModalTope       -> "a modal cube or tope kind"
+
+withDataDecls
+  :: forall n r. Distinct n
+  => Maybe FilePath
+  -> [Foil.Name n]
+  -> Rzk.VarIdent
+  -> [Rzk.VarIdent]
+  -> [Rzk.ParamDecl]
+  -> [SortIndex]
+  -> [DataConSurface]
+  -> [Rzk.DataElim]
+  -> (forall l. (DExt n l, Distinct l) => [Decl l] -> Check l r)
+  -> Check n r
+withDataDecls path used name paramVars paramDecls sortIndices consData elims k = do
+  let sortTerm = foldr wrapIndex (Rzk.Universe Nothing) sortIndices
+      wrapIndex (SortIndex mv ty) body = case mv of
+        Just v  -> surfacePi v ty body
+        Nothing -> surfaceArrow ty body
+  (dTyC, dTyV) <- checkGeneratedType (addParamDecls paramDecls sortTerm)
+  checkDataSortLayers paramDecls sortIndices dTyV
+  dDeps <- assumptionDepsOf dTyC
+  withTopLevel (varIdentAt path name) dTyC dTyV Nothing EntryTopLevel
+    (nub (used <> dDeps)) Nothing $ \dDecl ->
+      bindCons (declNameOf dDecl) (Foil.sink1 used) 0 consData [Foil.sink dDecl] $
+        \dName usedL declsAcc -> bindElims dName usedL declsAcc
+  where
+    numParams  = length paramDecls
+    numMethods = length consData
+    indexArity = length sortIndices
+
+    bindCons
+      :: forall m. DExt n m
+      => Foil.Name m -> [Foil.Name m] -> Int -> [DataConSurface] -> [Decl m]
+      -> (forall l. (DExt n l, Distinct l)
+            => Foil.Name l -> [Foil.Name l] -> [Decl l] -> Check l r)
+      -> Check m r
+    bindCons dName usedHere _index [] acc kk = kk dName usedHere acc
+    bindCons dName usedHere index (con : rest) acc kk = do
+      probe <- stripPositions <$> resolveNames (dataConProbe con)
+      let dOccursIn t = dName `elem` freeNamesOf t
+      when (dOccursIn probe) $ do
+        offending <- forM (dataConNonRec con) $ \ty -> do
+          t <- stripPositions <$> resolveNames ty
+          pure (ty, dOccursIn t)
+        funRec <- case [ ty | (ty, True) <- offending ] of
+          ty : _ -> do
+            let (domains, codomain) = surfacePiSpine ty
+            domainsClean <- mapM (fmap (not . dOccursIn . stripPositions) . resolveNames) domains
+            pure (matchesDataApplied name paramVars indexArity codomain && and domainsClean)
+          [] -> pure False
+        issueTypeError $ TypeErrorOther $ if funRec
+          then "constructor " <> Rzk.printTree (dataConName con)
+            <> " has a function-typed recursive field; only directly recursive fields are supported for now"
+          else "constructor " <> Rzk.printTree (dataConName con)
+            <> " is not strictly positive: the declared type may occur in a field only as the type of the whole field"
+      when (containsUniverse probe) $ recordWarning $ \ctx ->
+        LargeInductiveTypeWarning
+          (varIdentAt path name)
+          (varIdentAt path (dataConName con))
+          (ctxLocation ctx)
+      (conTyC, conTyV) <- checkGeneratedType (dataConType con)
+      checkDataConFieldLayers (dataConName con) numParams (dataConFields con) conTyV
+      conDeps <- assumptionDepsOf conTyC
+      let conSort = case dataConSort con of
+            DataConPoint  -> PointCon
+            DataConPath{} -> PathCon
+          role = DataRole dName numParams
+            (DataConKind conSort index (length (dataConFields con))
+              (map fst (dataConRecursive con)))
+      withTopLevel (varIdentAt path (dataConName con)) conTyC conTyV Nothing EntryTopLevel
+        (nub (usedHere <> conDeps)) (Just role) $ \conDecl ->
+          bindCons (Foil.sink dName) (Foil.sink1 usedHere) (index + 1) rest
+            (sinkDecls acc <> [conDecl]) kk
+
+    bindElims
+      :: forall m. DExt n m
+      => Foil.Name m -> [Foil.Name m] -> [Decl m] -> Check m r
+    bindElims dName usedHere declsAcc = do
+      ctx <- askContext
+      let isBound cand = case lookupNamed (varIdentAt path cand) ctx of
+            Nothing -> False
+            Just _  -> True
+          avoid = identTokenOf name
+            : map identTokenOf paramVars
+            <> [ identTokenOf v | SortIndex (Just v) _ <- sortIndices ]
+            <> concatMap dataConLocalNames consData
+      let freshIx = freshIdentsWith isBound (length [ () | SortIndex Nothing _ <- sortIndices ]) avoid "i"
+      let indexVars = go sortIndices freshIx
+            where
+              go [] _ = []
+              go (SortIndex (Just v) _ : rest) fresh = v : go rest fresh
+              go (SortIndex Nothing _ : rest) (f : fresh) = f : go rest fresh
+              go (SortIndex Nothing _ : _) [] =
+                panicImpossible "not enough fresh index names"
+          indexDecls =
+            [ Rzk.ParamTermType Nothing (surfaceVar v) (sortIndexType si)
+            | (v, si) <- zip indexVars sortIndices ]
+          avoid' = map identTokenOf indexVars <> avoid
+      let motiveV = freshIdentWith isBound avoid' "C"
+          scrutV = freshIdentWith isBound (identTokenOf motiveV : avoid') "x"
+      let maxRec = maximum (0 : map (length . dataConRecursive) consData)
+          ihNames = freshIdentsWith isBound maxRec
+            (identTokenOf motiveV : identTokenOf scrutV : avoid') "ih"
+      let hasPaths = or [ True | DataConPath{} <- map dataConSort consData ]
+          avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
+          methodVars =
+            if not hasPaths then Nothing else Just $
+              let go _ [] = []
+                  go av (con : rest) =
+                    let Rzk.VarIdentToken t = identTokenOf (dataConName con)
+                        m = freshIdentWith isBound av ("m-" <> t)
+                     in m : go (identTokenOf m : av) rest
+               in go avoidM consData
+      let avoidM' = maybe [] (map identTokenOf) methodVars <> avoidM
+      let endpointV = freshIdentWith isBound avoidM' "y"
+          pathV = freshIdentWith isBound (identTokenOf endpointV : avoidM') "q"
+          transportV = freshIdentWith isBound
+            (identTokenOf endpointV : identTokenOf pathV : avoidM') "y"
+      pathData <- either (issueTypeError . TypeErrorOther) pure $
+        pathEndpointImages name paramVars consData ihNames methodVars
+      let terms = elimTerms ElimSpec
+            { esName = name, esModality = Id
+            , esParamVars = paramVars, esParamDecls = paramDecls
+            , esIndexVars = indexVars, esIndexDecls = indexDecls
+            , esMotiveV = motiveV, esScrutV = scrutV, esIhNames = ihNames
+            , esMethodVars = methodVars
+            , esEndpointV = endpointV, esPathV = pathV, esTransportV = transportV
+            , esConsData = consData, esPathData = pathData
+            , esFaceData = map (const []) consData }
+          generated =
+            [ (ElimInd, elimIdent "ind" Id name, indTypeTerm terms)
+            , (ElimRec, elimIdent "rec" Id name, recTypeTerm terms) ]
+          computes = computeRules terms
+      (elimReasc, computeReasc) <- either (issueTypeError . TypeErrorOther) pure $
+        splitDataClauses name
+        [ n | (_, n, _) <- generated ] (map fst computes) elims
+      bindEliminators dName usedHere elimReasc computeReasc computes generated declsAcc
+
+    bindEliminators
+      :: forall m. DExt n m
+      => Foil.Name m -> [Foil.Name m]
+      -> [(Rzk.VarIdentToken, Rzk.Term)]
+      -> [(Rzk.VarIdentToken, Rzk.Term)]
+      -> [(Rzk.VarIdent, Rzk.Term)]
+      -> [(ElimKind, Rzk.VarIdent, Rzk.Term)] -> [Decl m] -> Check m r
+    bindEliminators _dName usedHere _elimReasc computeReasc computes [] acc =
+      bindComputes usedHere computeReasc computes acc
+    bindEliminators dName usedHere elimReasc computeReasc computes
+        ((kind, elimName, elimTy) : rest) acc = do
+      canonical <- checkGeneratedType elimTy
+      (tyC, tyV) <- reascribe elimName canonical (lookup (identTokenOf elimName) elimReasc)
+      deps <- assumptionDepsOf tyC
+      withTopLevel (varIdentAt path elimName) tyC tyV Nothing EntryTopLevel
+        (nub (usedHere <> deps))
+        (Just (DataRole dName numParams (DataElimKind Id numMethods indexArity kind))) $ \decl ->
+          bindEliminators (Foil.sink dName) (Foil.sink1 usedHere)
+            elimReasc computeReasc computes rest (sinkDecls acc <> [decl])
+
+    bindComputes
+      :: forall m. DExt n m
+      => [Foil.Name m] -> [(Rzk.VarIdentToken, Rzk.Term)]
+      -> [(Rzk.VarIdent, Rzk.Term)] -> [Decl m] -> Check m r
+    bindComputes _used _reasc [] acc = k acc
+    bindComputes usedHere reasc ((cname, cty) : rest) acc = do
+      canonical <- checkGeneratedType cty
+      (tyC, tyV) <- reascribe cname canonical (lookup (identTokenOf cname) reasc)
+      deps <- assumptionDepsOf tyC
+      withTopLevel (varIdentAt path cname) tyC tyV Nothing EntryTopLevel
+        (nub (usedHere <> deps)) Nothing $ \decl ->
+          bindComputes (Foil.sink1 usedHere) reasc rest (sinkDecls acc <> [decl])
+
+    reascribe
+      :: Distinct m
+      => Rzk.VarIdent -> (Core m, Value m) -> Maybe Rzk.Term -> Check m (Core m, Value m)
+    reascribe _entryName canonical Nothing = pure canonical
+    reascribe generatedName (_, canonicalV) (Just ty) = do
+      actual@(_, actualV) <- checkGeneratedType ty
+      result <- attempt (convertTypes canonicalV actualV)
+      case result of
+        Left _ -> issueTypeError $
+          TypeErrorReascribedTypeMismatch (varIdentAt path generatedName) canonicalV actualV
+        Right () -> pure actual
 
 setOption :: Distinct n => String -> String -> Check n a -> Check n a
 setOption name value = case name of
@@ -218,6 +492,9 @@ setOption name value = case name of
     "none"  -> withOptions (\o -> o { optRender = Nothing })
     _ -> const $ issueTypeError $ TypeErrorOther
       "unknown render backend (use \"svg\", \"latex\", or \"none\")"
+  _ | Just outcome <- ignoredFragmentOption name value -> case outcome of
+      Left msg -> const $ issueTypeError $ TypeErrorOther msg
+      Right warn -> if warn then warnIgnoredOption name else id
   _ | name `elem` ignoredOptions -> warnIgnoredOption name
   _ -> const $ issueTypeError $ TypeErrorOther ("unknown option " <> show name)
   where
@@ -243,6 +520,31 @@ ignoredOptions :: [String]
 ignoredOptions =
   [ "render-hide-term", "rstt-safe", "warn-meta-prefix"
   , "warn-free-standing-restriction", "warn-shape-dependency", "warn-meta-binder" ]
+
+-- | Disabled fragment options need no warning: ignoring them has exactly the
+-- requested effect. Enabled ones are accepted with a warning until the checks
+-- are implemented. Invalid values are rejected as in the classic checker.
+ignoredFragmentOption :: String -> String -> Maybe (Either String Bool)
+ignoredFragmentOption "rstt-safe" = \case
+  "off"   -> Just (Right False)
+  "warn"  -> Just (Right True)
+  "error" -> Just (Right True)
+  _ -> Just (Left "unknown rstt-safe mode (use warn, error, or off)")
+ignoredFragmentOption "warn-meta-prefix" = \case
+  "off"        -> Just (Right False)
+  "structural" -> Just (Right True)
+  "strict"     -> Just (Right True)
+  _ -> Just (Left "unknown value for \"warn-meta-prefix\" (use \"off\", \"structural\", or \"strict\")")
+ignoredFragmentOption name = case name of
+  "warn-meta-binder"              -> yesNo
+  "warn-free-standing-restriction" -> yesNo
+  "warn-shape-dependency"         -> yesNo
+  _ -> const Nothing
+  where
+    yesNo = \case
+      "no"  -> Just (Right False)
+      "yes" -> Just (Right True)
+      _ -> Just (Left ("unknown value for " <> show name <> " (use \"yes\" or \"no\")"))
 
 -- | Record that an accepted option has no effect in the new checker.
 warnIgnoredOption :: String -> Check n a -> Check n a
@@ -328,7 +630,7 @@ checkCommands path i total commands k = case commands of
                 TypeErrorOther "\"latex\" rendering is not yet supported"
               _ -> pure ()
           let renderErrors = either pure (const []) renderResult
-          withTopLevel (varIdentAt path name) tyC tyV mvalue EntryTopLevel used $ \decl ->
+          withTopLevel (varIdentAt path name) tyC tyV mvalue EntryTopLevel used Nothing $ \decl ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (Foil.sink decl : decls) (bodyErrors <> renderErrors <> errs)
 
@@ -338,7 +640,7 @@ checkCommands path i total commands k = case commands of
       case typeResult of
         Left err -> skipping err path i total more k
         Right (used, tyC, tyV) ->
-          withTopLevel (varIdentAt path name) tyC tyV Nothing EntryTopLevel used $ \decl ->
+          withTopLevel (varIdentAt path name) tyC tyV Nothing EntryTopLevel used Nothing $ \decl ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (Foil.sink decl : decls) errs
 
@@ -411,17 +713,28 @@ checkCommands path i total commands k = case commands of
       "unexpected #end " <> Rzk.printTree endName <> ", no section was declared!"
     k [] [err]
 
-  Rzk.CommandData{} : more -> unsupported "#data" more
+  command@(Rzk.CommandData _loc name (Rzk.DeclUsedVars _ vars) params sort body) : more ->
+    announce (" Checking #data " <> Rzk.printTree name) $ atCommand command $ do
+      result <- attempt $ do
+        used <- usedNames path vars
+        sortIndices <- either (issueTypeError . TypeErrorOther) pure (dataSortIndices sort)
+        let (cons, elims) = dataBodyParts body
+        paramVars <- either (issueTypeError . TypeErrorOther) pure (dataParamVars params)
+        paramDecls <- either (issueTypeError . TypeErrorOther) (pure . concat)
+          (mapM paramDeclsOf params)
+        consData <- either (issueTypeError . TypeErrorOther) pure $
+          mapM (dataConSurface name paramVars paramDecls (length sortIndices)) cons
+        when (any (not . null . dataConFaces) consData) $
+          issueTypeError (TypeErrorUnsupported "directed constructors")
+        withDataDecls path used name paramVars paramDecls sortIndices consData elims $ \decls ->
+          checkCommands path (i + 1) total more $ \moreDecls errs ->
+            k (sinkDecls decls <> moreDecls) errs
+      case result of
+        Left err -> k [] [err]
+        Right r  -> pure r
   where
     announce :: String -> Check l a -> Check l a
     announce what = traceNormal ("[ " <> show i <> " out of " <> show total <> " ]" <> what)
-
-    unsupported :: String -> [Rzk.Command] -> Check n r
-    unsupported what more = do
-      result <- attempt $ issueTypeError (TypeErrorUnsupported what)
-      case result of
-        Left err -> skipping err path i total more k
-        Right () -> checkCommands path (i + 1) total more k
 
 -- | The commands of a section up to its @#end@, and the commands after it.
 -- A nested section is merged into the enclosing one, as in the old checker.
@@ -524,12 +837,20 @@ endSection errs = do
       -- depend on it.
       abstractAssumption a aEntry = go
         where
+          forcedDataTypes =
+            [ dataRoleDataType role
+            | (_, dataEntry) <- entries
+            , Just role <- [entryDataRole dataEntry]
+            , Foil.nameSetMember a (dependencies dataEntry) ]
+          forcedFamily entry = maybe False
+            ((`elem` forcedDataTypes) . dataRoleDataType) (entryDataRole entry)
           go [] = pure (False, [])
           go ((x, xEntry, changed) : xs) = do
             let written = lookupEntry x ctx
                 mentioned = any (sameName a) (namesOf (entryTypeCore written) <> namesOf (entryValueCore written))
                 declared = any (sameName a) (entryUses xEntry)
-            if Foil.nameSetMember a (dependencies xEntry)
+            if x `elem` forcedDataTypes || forcedFamily xEntry
+              || Foil.nameSetMember a (dependencies xEntry)
               then do
                 -- used, but neither written in the type or the body nor
                 -- declared with @uses@
@@ -560,6 +881,7 @@ endSection errs = do
              , entryValueCore = abstractBody <$> entryValueCore entry
              , entryModality = Id
              , entryUses = filter (not . sameName a) (entryUses entry)
+             , entryDataRole = bumpDataRoleParams <$> entryDataRole entry
              }
 
       -- Rewrite every use of a definition into its application to the
