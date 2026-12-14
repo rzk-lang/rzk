@@ -11,9 +11,10 @@ module Rzk.Check.Fragment
 import Control.Monad (forM_, unless, when)
 import Data.Bifoldable (bifoldMap)
 import Data.Maybe (isJust)
+import Data.Monoid (All (..))
 import Control.Monad.Foil (Distinct)
 import qualified Control.Monad.Foil as Foil
-import Control.Monad.Free.Foil (AST (..))
+import Control.Monad.Free.Foil (AST (..), ScopedAST (..))
 import qualified FreeFoil.NbE as NbE
 import Rzk.Check.Context
 import Rzk.Check.Error
@@ -154,8 +155,35 @@ elaborated term ty = structural $ do
     TypeId _ (Just a) _ -> outside (formation (evalCore scope ctx a))
     TypeSigma{} -> pure () -- both components were checked as assumptions
     _ -> case force ty of
-      VUniverse -> formation (evalCore scope ctx term)
+      VUniverse -> do
+        let value = evalCore scope ctx term
+        case force value of
+          VTypeSigma{} | plainProducts ctx term -> pure ()
+          _ -> formation value
       _ -> pure ()
+
+-- A closed expression built only out of products, U, Unit, variables,
+-- λ and application cannot introduce a restriction or a shape. Follow
+-- each transparent name at most once, before expanding a shared Σ tree.
+plainProducts :: Distinct n => Context n -> Core n -> Bool
+plainProducts ctx term = simple term && go Foil.emptyNameSet (freeNamesOf term)
+  where
+    simple :: Core l -> Bool
+    simple (Var _) = True
+    simple Universe = True
+    simple TypeUnit = True
+    simple (Node node) = case node of
+      TypeSigmaF{} -> children
+      LambdaF (Just (Param _ Universe Nothing)) _ -> children
+      AppF{} -> children
+      _ -> False
+      where children = getAll (bifoldMap (\(ScopedAST _ b) -> All (simple b)) (All . simple) node)
+    go _ [] = True
+    go seen (x:xs)
+      | Foil.nameSetMember x seen = go seen xs
+      | Just body <- entryValueCore (lookupEntry x ctx), simple body =
+          go (Foil.nameSetInsert x seen) (freeNamesOf body <> xs)
+      | otherwise = False
 
 checkType :: Distinct n => Value n -> Check n ()
 checkType = structural . binderType . formation
@@ -213,11 +241,24 @@ lambdaShape ty = do
 -- A shape parameter may be forwarded or consumed inside a proof even
 -- when the result type forgets it. Impose the same condition at each use.
 shapeArgument :: Distinct n => Value n -> Value n -> Check n ()
-shapeArgument ty arg = structural $ case force (stripRestrictions ty) of
-  VTypeShape{} -> closed "tope family argument" arg
-  VUniverseTope -> closed "tope argument" arg
-  VUniverseCube -> closed "cube argument" arg
-  _ -> pure ()
+shapeArgument ty arg = structural $ locally (\p -> p { shapePoints = [] }) (familyArgument ty arg)
+
+-- Type-valued parameters can expose an assumed restriction at a fresh
+-- index, even if the body of the receiving declaration ignores them.
+familyArgument :: Distinct n => Value n -> Value n -> Check n ()
+familyArgument ty arg = do
+  inspectionStep
+  case force (stripRestrictions ty) of
+    VTypeShape{} -> independent "tope family argument" arg
+    VUniverseTope -> independent "tope argument" arg
+    VUniverseCube -> independent "cube argument" arg
+    VUniverse -> outside (formation arg)
+    VTypeFun env md a shape b -> fresh md a shape $ \s c x ->
+      case force x of
+        NbE.VVar point -> locally (\p -> p { shapePoints = point : shapePoints p }) $
+          familyArgument (codomainAt s c (Foil.sink env) b x) (appValue s c (Foil.sink arg) x)
+        _ -> failWith (TypeErrorOther "Expected a fresh parameter")
+    _ -> pure ()
 
 closed :: Distinct n => String -> Value n -> Check n ()
 closed what = locally (\p -> p { shapePoints = [] }) . independent what

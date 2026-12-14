@@ -144,10 +144,12 @@ spec = describe "NbE fragment judgements" $ do
 
   -- The shared Σ tree follows happy-glued-equal-names-after-unfolding.
   it "bounds total work across branches of a shared type" $ do
-    let tree = ["#def d0 (A : U) : U := 2 → A"] <>
+    let tree leaf = ["#def d0 (A : U) : U := " <> leaf] <>
           [ "#def d" <> T.pack (show i) <> " (A : U) : U := Σ (_ : " <> prev <> "), " <> prev
           | i <- [1 .. 30 :: Int], let prev = "d" <> T.pack (show (i - 1)) <> " A" ]
         use = "#postulate test (p : d30 Unit) : Unit"
-    run (tree <> [strict, use]) `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])
-    run (tree <> ["#set-option \"warn-shape-dependency\" = \"yes\"", use])
+    run (tree "2 → A" <> [strict, use]) `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])
+    run (tree "2 → A" <> ["#set-option \"warn-shape-dependency\" = \"yes\"", use])
       `shouldBe` ([], ["RSTTIncompleteWarning"])
+    run (tree "A" <> ["#set-option \"warn-shape-dependency\" = \"yes\"", use])
+      `shouldBe` accepted

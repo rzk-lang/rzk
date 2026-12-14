@@ -423,7 +423,9 @@ checkHole :: Distinct n => Maybe VarIdent -> Value n -> Maybe (Value n) -> Check
 checkHole mname goal mshape = do
   mode <- asksContext (optHoles . ctxOptions)
   case mode of
-    HolesAreErrors -> issueTypeError (TypeErrorUnsolvedHole mname goal)
+    HolesAreErrors -> do
+      Safe.onSafe (Safe.report RSTTHoleWarning "Unfinished RSTT obligation")
+      issueTypeError (TypeErrorUnsolvedHole mname goal)
     _ -> do
       recordHole $ \scope ctx ->
         let naming = namingOfContext ctx
@@ -1130,7 +1132,7 @@ inferTerm tt = case tt of
 
   RTypeFun md cube (Just shape) ret -> do
     (cube', cubeV) <- underLock md (checkEval cube cubeUniverse)
-    (shape', shapeV) <- checkEval shape (familyType md cubeV Nothing)
+    (shape', shapeV) <- Fragment.outside (checkEval shape (familyType md cubeV Nothing))
     piOrFamily md cube' shape' cubeV shapeV ret
 
   RTypeSigma md a b -> Fragment.at Assumed Allowed $ do
@@ -1251,6 +1253,7 @@ inferTerm tt = case tt of
                    (ScopedAST (singlePattern zB)
                      (TypeFun Id idType Nothing (ScopedAST (singlePattern pB) Universe))))
     (tC', tCV) <- checkEval tC motiveTy
+    Fragment.shapeArgument motiveTy tCV
     Safe.onSafe (Safe.object tAV >> Safe.argument motiveTy tCV)
     let reflAt = vnode (ReflF Nothing)
         typeOfD = appValue scope ctx (appValue scope ctx tCV aV) reflAt
