@@ -39,7 +39,7 @@ report issue msg = do
 inspect :: Distinct n => Check n () -> Check n ()
 inspect action = attempt action >>= \case
   Right () -> pure ()
-  Left (ErrorInContext _ (TypeErrorRSTT msg)) -> failWith (TypeErrorRSTT msg)
+  Left err@(ErrorInContext _ TypeErrorRSTT{}) -> rethrow err
   Left (ErrorInContext _ (TypeErrorOther msg)) -> report RSTTIncompleteWarning msg
   Left _ -> report RSTTIncompleteWarning "Cannot complete the fragment check"
 
@@ -249,6 +249,7 @@ use e = onSafe $ case entryDataRole e of
   Nothing -> case entryValidation e of
     Validated -> pure ()
     Rejected -> report RSTTSchematicWarning ("Invalid dependency" <> maybe "" ((" " <>) . show) (entryName e))
+    Inductive -> report RSTTInductiveWarning "Inductive declaration outside RSTT"
     Unfinished -> incomplete "Schematic dependency check incomplete"
 
 -- | Allow-list the written syntax before elaboration can erase a branch,
@@ -303,10 +304,12 @@ source term = onSafe $ do
         TopeUninvF{} -> interval
         TypeFunF{} -> modal
         TypeSigmaF{} -> modal
-        LambdaF{} -> modal
+        LambdaF{} -> report RSTTModalWarning "Modal lambda binder outside RSTT"
         TypeModalF{} -> modal
         ModAppF{} -> modal
         LetModF{} -> modal
+        CubeSupF{} -> report RSTTSyntaxWarning "The cube supremum (sup) is outside RSTT"
+        CubeInfF{} -> report RSTTSyntaxWarning "The cube infimum (inf) is outside RSTT"
         _ -> report RSTTSyntaxWarning "Unsupported syntax outside RSTT"
         where
           narrow c = case positionOfRaw t of

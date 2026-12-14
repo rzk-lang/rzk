@@ -432,7 +432,7 @@ spec = describe "Typecheck fixtures" $ do
   it "warns when an option is ignored" $ do
     let src = T.unlines
           [ "#lang rzk-1"
-          , "#set-option \"warn-meta-prefix\" = \"strict\""
+          , "#set-option \"render-hide-term\" = \"yes\""
           ]
     case Rzk.parseModule src of
       Left err -> expectationFailure (T.unpack err)
@@ -579,26 +579,8 @@ runNewHints :: [(FilePath, Rzk.Module)] -> [Check.Hint]
 runNewHints ms = case Check.checkModules newOptions ms of
   Check.Checked _ _ _ _ hints _ -> hints
 
--- | Does a fixture exercise the fragment checks (RSTT-safe mode, the
--- meta-prefix, meta-binder, free-standing restriction and shape dependency
--- checks), which the new checker does not run yet?
-fragmentFixture :: Expect -> [T.Text] -> Bool
-fragmentFixture Expect{..} sources =
-  maybe False (== "TypeErrorRSTT") expectErrorTag
-    || any (`notElem` ["OverhangWarning", "TopeFamilyDomainWarning"]) (concat expectWarnings)
-    || any (\src -> any (`T.isInfixOf` src) fragmentOptions) sources
-  where
-    fragmentOptions =
-      [ "\"rstt-safe\" = \"warn\"", "\"rstt-safe\" = \"error\""
-      , "\"warn-meta-prefix\" = \"structural\"", "\"warn-meta-prefix\" = \"strict\""
-      , "\"warn-meta-binder\" = \"yes\""
-      , "\"warn-free-standing-restriction\" = \"yes\""
-      , "\"warn-shape-dependency\" = \"yes\"" ]
-
-assertExpectNew :: String -> Expect -> Bool -> [T.Text] -> ([Check.ErrorInContext], [Check.Warning]) -> IO ()
-assertExpectNew label expect@Expect{..} collect sources (errs, warnings) = case errs of
-  _ | fragmentFixture expect sources ->
-    pendingWith "the fragment checks are not in the new checker yet"
+assertExpectNew :: String -> Expect -> Bool -> ([Check.ErrorInContext], [Check.Warning]) -> IO ()
+assertExpectNew label Expect{..} collect (errs, warnings) = case errs of
   err : _ | Check.errorTag err == "TypeErrorUnsupported" ->
     pendingWith ("not covered by the new checker yet: " <> Check.ppErrorInContext err)
   _ -> case expectStatus of
@@ -654,7 +636,7 @@ runCaseNew PairedCase{..} = do
       "parse failure in " <> relTitleFrom root pcRzkPath <> ":\n" <> T.unpack perr
     Right m   -> do
       let mods = [(relTitleFrom root pcRzkPath, m)]
-      assertExpectNew pcRelTitle expect (expectApi expect == Just "collect") [txt] (runNew mods)
+      assertExpectNew pcRelTitle expect (expectApi expect == Just "collect") (runNew mods)
 runCaseNew DirCase{..} = do
   e <- readExpect dcExpectPath
   expect <- case e of
@@ -666,8 +648,7 @@ runCaseNew DirCase{..} = do
     Just names -> pure [(relTitleFrom root (dcDir </> n), dcDir </> n) | n <- names]
   modsE <- loadModules modRelAbs
   mods <- either (\msg -> expectationFailure ("load/parse in " <> dcRelTitle <> ": " <> msg) >> undefined) pure modsE
-  sources <- mapM (T.readFile . snd) modRelAbs
-  assertExpectNew dcRelTitle expect (expectApi expect == Just "collect") sources (runNew mods)
+  assertExpectNew dcRelTitle expect (expectApi expect == Just "collect") (runNew mods)
 
 caseTitle :: CaseKind -> String
 caseTitle = \case

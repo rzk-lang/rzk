@@ -771,6 +771,7 @@ library
       Rzk.Check.Display
       Rzk.Check.Error
       Rzk.Check.Foil.Extras
+      Rzk.Check.Fragment
       Rzk.Check.Modality
       Rzk.Check.Monad
       Rzk.Check.Rules

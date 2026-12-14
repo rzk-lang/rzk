@@ -53,6 +53,7 @@ import           Rzk.Check.Display        (namingOfContext, ppName, ppValue, ppV
 import           Rzk.Check.Error
 import           Rzk.Check.Monad
 import           Rzk.Check.Modality       (coe, comp)
+import qualified Rzk.Check.Fragment as Fragment
 import qualified Rzk.Check.Safe as Safe
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
@@ -78,7 +79,7 @@ checkEval term ty = do
 -- | Infer a local value's type, or use the supplied type annotation. The result
 -- is the elaborated value and its type.
 inferOrCheckValue :: Distinct n => Maybe (Raw n) -> Raw n -> Check n (Core n, Value n)
-inferOrCheckValue mannot val = case mannot of
+inferOrCheckValue mannot val = Fragment.outside $ case mannot of
   Nothing -> infer val
   Just annot -> do
     (_, annotV) <- checkEval annot universe
@@ -544,6 +545,7 @@ check term ty = performing (ActionCheck term ty) $ case term of
             let mshapeAssumed = case mparam' of
                   Just (Param _ _ (Just s)) -> Just s
                   _ -> mshape'
+            Fragment.binder dom'
             body' <- underRawScopeBody md' dom' mshapeAssumed body $ \pat bodyTerm -> do
               ctxIn <- askContext
               scopeIn <- askScope
@@ -575,14 +577,14 @@ check term ty = performing (ActionCheck term ty) $ case term of
             pure (Pair l' r')
           _ | Just (Sigma env md a b) <- sigmaOf (NbE.fromWhnf tyW) -> do
             (l', lV) <- underLock md $ do
-              result@(_, val) <- checkEval l a
+              result@(_, val) <- Fragment.outside (checkEval l a)
               case force a of
                 VUniverse -> ensureTypeAtU "a pair component at type U" val
                 _ -> pure ()
               pure result
             let rightTy = codomainAt scope ctx env b lV
             Safe.onSafe (Safe.argument a lV)
-            r' <- check r rightTy
+            r' <- Fragment.outside (check r rightTy)
             Safe.onSafe (evalM r' >>= Safe.argument rightTy)
             pure (PairAt md l' r')
           _ -> issueTypeError (TypeErrorUnexpectedPair term ty)
@@ -717,7 +719,7 @@ checkRecOrAgainst ty rs = do
   ctx <- askContext
   scope <- askScope
   branches <- forM rs $ \(tope, branch) -> do
-    (tope', topeV) <- checkEval tope topeUniverse
+    (tope', topeV) <- Fragment.outside (checkEval tope topeUniverse)
     checkTopeAgainstContext "recOR branch guard" topeV
     (branch', branchV) <- underTope (topeOf scope ctx topeV) $ do
       ctx' <- askContext
@@ -954,6 +956,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
   Var x -> do
     entry <- asksContext (lookupEntry x)
     Safe.use entry
+    Fragment.variable entry
     when (entryKind entry == EntryLocal && not (coe (entryModality entry) (entryLocks entry))) $
       issueTypeError (TypeErrorUnaccessibleVar x (entryModality entry) (entryLocks entry))
     pure (Var x, entryType entry)
@@ -988,8 +991,8 @@ infer tt = performing (ActionInfer tt) $ case tt of
   RCubeInf l r -> lattice "inf" CubeInf l r
 
   RPair l r -> do
-    (l', lt) <- infer l
-    (r', rt) <- infer r
+    (l', lt) <- Fragment.outside (infer l)
+    (r', rt) <- Fragment.outside (infer r)
     ltSort <- sortOf lt
     case force ltSort of
       VUniverseCube -> pure (Pair l' r', vnode (CubeProductF lt rt))
@@ -1005,7 +1008,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
           evalM r' >>= Safe.argument rt
         pure (Pair l' r', sigma)
 
-  RFirst t -> do
+  RFirst t -> Fragment.outside $ do
     (t', ty) <- infer t
     case force (stripRestrictions ty) of
       VRecBottom -> pure (First t', vrecBottom)
@@ -1013,7 +1016,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
       _ | Just (Sigma _ _ a _) <- sigmaOf ty -> pure (First t', a)
       _ -> issueTypeError (TypeErrorNotPair t' ty)
 
-  RSecond t -> do
+  RSecond t -> Fragment.outside $ do
     (t', ty) <- infer t
     ctx <- askContext
     scope <- askScope
@@ -1082,7 +1085,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
     ctx <- askContext
     scope <- askScope
     branches <- forM rs $ \(tope, branch) -> do
-      (tope', topeV) <- checkEval tope topeUniverse
+      (tope', topeV) <- Fragment.outside (checkEval tope topeUniverse)
       checkTopeAgainstContext "recOR branch guard" topeV
       (branch', ty) <- underTope (topeOf scope ctx topeV) $ inferAs universe branch
       branchV <- evalM branch'
@@ -1122,7 +1125,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
     (shape', shapeV) <- checkEval shape (familyType md cubeV Nothing)
     piOrFamily md cube' shape' cubeV shapeV ret
 
-  RTypeSigma md a b -> do
+  RTypeSigma md a b -> Fragment.at Assumed Allowed $ do
     (a', aV) <- underLock md $ do
       result@(_, dom) <- checkEval a universe
       ensureTypeAtU "a Σ component" dom
@@ -1133,7 +1136,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
       pure bIn
     pure (TypeSigma md a' b', universe)
 
-  RTypeId x (Just tA) y -> do
+  RTypeId x (Just tA) y -> Fragment.outside $ do
     (tA', tAV) <- checkEval tA universe
     ensureTypeAtU "the carrier of an identity type" tAV
     Safe.onSafe (Safe.object tAV)
@@ -1141,7 +1144,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
     y' <- check y tAV
     pure (TypeId x' (Just tA') y', universe)
 
-  RTypeId x Nothing y -> do
+  RTypeId x Nothing y -> Fragment.outside $ do
     (x', tAV) <- inferAs universe x
     ensureTypeAtU "the carrier of an identity type" tAV
     Safe.onSafe (Safe.object tAV)
@@ -1150,17 +1153,17 @@ infer tt = performing (ActionInfer tt) $ case tt of
     pure (TypeId x' (Just tA') y', universe)
 
   RApp f x -> do
-    (f', fTy) <- inferAs universe f
+    (f', fTy) <- Fragment.function f (inferAs universe f)
     ctx <- askContext
     scope <- askScope
     case piOf fTy of
       _ | Just (Family md cube shape) <- familyOf fTy -> do
-        x' <- underLock md (checkArgument x cube shape)
+        x' <- underLock md (Fragment.actual f' cube (checkArgument x cube shape))
         Safe.onSafe (evalM x' >>= Safe.argument cube)
         pure (AppAt md f' x', topeUniverse)
       Just (Pi env md a mshape b) -> do
         (x', xV) <- underLock md $ do
-          arg <- checkArgument x a mshape
+          arg <- Fragment.actual f' a (checkArgument x a mshape)
           val <- evalM arg
           case force a of
             VUniverse -> ensureTypeAtU "a type argument" val
@@ -1222,7 +1225,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
     (x', xV) <- checkEval x tyV
     pure (Refl (Just (x', Just ty')), vnode (TypeIdF xV (Just tyV) xV))
 
-  RIdJ tA a tC d x p -> do
+  RIdJ tA a tC d x p -> Fragment.outside $ do
     (tA', tAV) <- checkEval tA universe
     (a', aV) <- checkEval a tAV
     ctx <- askContext
@@ -1249,7 +1252,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
   -- an annotation is built by evaluation and never written
   RAnn term _ -> infer term
 
-  RTypeAsc term ty -> do
+  RTypeAsc term ty -> Fragment.outside $ do
     (ty', _) <- inferAs universe ty
     tyV <- evalM ty'
     term' <- check term tyV
@@ -1260,9 +1263,9 @@ infer tt = performing (ActionInfer tt) $ case tt of
     ctx <- askContext
     scope <- askScope
     rs' <- forM rs $ \(tope, term) -> do
-      (tope', topeV) <- checkEval tope topeUniverse
+      (tope', topeV) <- Fragment.outside (checkEval tope topeUniverse)
       (term', termV) <- underTope (topeOf scope ctx topeV) $ do
-        result@(_, val) <- checkEval term tyV
+        result@(_, val) <- Fragment.outside (checkEval term tyV)
         Safe.onSafe (Safe.argument tyV val)
         pure result
       pure ((tope', term'), (topeV, termV))
@@ -1325,6 +1328,7 @@ inferLambda
   :: (Distinct n)
   => TModality -> Value n -> Maybe (Value n) -> ScopedRaw n -> Check n (Core n, Value n)
 inferLambda md dom mshape body = do
+  Fragment.binder dom
   (body', retScoped, isTope) <- underRawScope md dom mshape body $ \pat bodyTerm -> do
     (bodyIn, retIn) <- infer bodyTerm
     retC <- quoteM retIn

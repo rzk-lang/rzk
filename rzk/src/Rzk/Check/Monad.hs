@@ -16,6 +16,7 @@ module Rzk.Check.Monad
   , inContext
   , localContext
   , failWith
+  , rethrow
   , attempt
   , performing
   , beginCommand
@@ -118,6 +119,9 @@ localContext f (Check m) = Check $ \(ContextWithScope scope ctx) l ->
 failWith :: Distinct n => TypeError n -> Check n a
 failWith err = Check $ \ctx l -> (Left (ErrorInContext ctx err), l)
 {-# INLINE failWith #-}
+
+rethrow :: ErrorInContext -> Check n a
+rethrow err = Check $ \_ l -> (Left err, l)
 
 -- | Run a judgement for its outcome, keeping what it recorded.
 attempt :: Check n a -> Check n (Either ErrorInContext a)

@@ -184,7 +184,7 @@ data Prefix = Allowed | StructuralOnly | Outside deriving (Eq)
 data Demand = Signature | Argument | Object deriving (Eq)
 
 data Inspection = Current | Dependency deriving (Eq)
-data Validation = Validated | Rejected | Unfinished deriving (Eq)
+data Validation = Validated | Rejected | Unfinished | Inductive deriving (Eq)
 
 data SafeModeContext n = SafeModeContext
   { safePosition :: Position

@@ -84,7 +84,7 @@ spec = do
 
     it "maps warnings and hints to their own severities" $ do
       let src = "#lang rzk-1\n\
-                \#set-option \"warn-meta-prefix\" = \"strict\"\n\
+                \#set-option \"render-hide-term\" = \"yes\"\n\
                 \#def test : (t : 2 | (\\ (s : 2) → TOP) t) → TOPE := \\ _ → TOP\n"
       map (\d -> (diagnosticCode d, diagnosticSeverity d)) (diagnoseWithNbE src)
         `shouldBe` [("UnsupportedOptionWarning", SeverityWarning), ("SimplificationHint", SeverityHint)]

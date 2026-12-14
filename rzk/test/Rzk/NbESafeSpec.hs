@@ -91,3 +91,11 @@ spec = describe "NbE fragment judgements" $ do
     probe (choose "Σ (X : U), Unit" "(Unit, unit)" "(U, unit)") "first" rejected
     probe (choose "Σ (x : Unit), U" "(unit, Unit)" "(unit, U)") "second" rejected
     probe (choose "Σ (x : Unit), U" "(unit, Unit)" "(unit, (Unit → Unit))") "second" accepted
+
+  it "restores source settings after a section" $
+    run [ident, "#section S", strict, "#end S", "#def old : U := id U Unit"] `shouldBe` accepted
+  it "counts through object parameters preceding the final schema" $ do
+    let f = "#def f (X : U) (x : X) (Y : U) : Unit := unit"
+    run [f, "#def alias : U → Unit := f Unit unit"] `shouldBe` accepted
+    run [f, "#def stored : Σ (g : U → Unit), Unit := (f Unit unit, unit)"]
+      `shouldBe` ([], ["MetaPrefixWarning"])

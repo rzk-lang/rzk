@@ -50,6 +50,7 @@ import           Rzk.Check.Display
 import           Rzk.Check.Error
 import           Rzk.Check.Monad
 import           Rzk.Check.Rules
+import qualified Rzk.Check.Fragment as Fragment
 import qualified Rzk.Check.Safe as Safe
 import           Rzk.Check.Syntax
 import qualified Rzk.Check.Topes          as Topes
@@ -108,7 +109,7 @@ withTopLevel
   -> Maybe (DataRole n)
   -> (forall l. (DExt n l, Distinct l) => Decl l -> Check l r)
   -> Check n r
-withTopLevel = bindTopLevel Rejected
+withTopLevel = bindTopLevel Inductive
 
 bindTopLevel
   :: Distinct n
@@ -194,9 +195,9 @@ addParams params = Rzk.Lambda Nothing params
 -- says it uses, the type as elaborated, and as a value.
 checkDeclType
   :: (Distinct n)
-  => Maybe FilePath -> [Rzk.VarIdent] -> [Rzk.Param] -> Rzk.Term
+  => Position -> Maybe FilePath -> [Rzk.VarIdent] -> [Rzk.Param] -> Rzk.Term
   -> Check n ([Foil.Name n], Core n, Value n)
-checkDeclType path vars params ty = do
+checkDeclType pos path vars params ty = Fragment.at pos Allowed $ do
   used <- usedNames path vars
   paramDecls <- either (issueTypeError . TypeErrorOther) (pure . concat) (mapM paramDeclsOf params)
   tyTerm <- resolveNames (addParamDecls paramDecls ty)
@@ -562,12 +563,19 @@ setOption name value = case name of
   "rstt-safe" -> case RSTT.parseRSTTSafeMode value of
     Just mode -> withOptions (\o -> o { optRSTTSafe = mode })
     Nothing -> const $ issueTypeError $ TypeErrorOther "unknown rstt-safe mode (use warn, error, or off)"
-  _ | Just outcome <- ignoredFragmentOption name value -> case outcome of
-      Left msg -> const $ issueTypeError $ TypeErrorOther msg
-      Right warn -> if warn then warnIgnoredOption name else id
-  _ | name `elem` ignoredOptions -> warnIgnoredOption name
+  "warn-meta-prefix" -> case value of
+    "off" -> prefixMode MetaPrefixOff
+    "structural" -> prefixMode MetaPrefixStructural
+    "strict" -> prefixMode MetaPrefixStrict
+    _ -> const $ issueTypeError $ TypeErrorOther
+      "unknown value for \"warn-meta-prefix\" (use \"off\", \"structural\", or \"strict\")"
+  "warn-meta-binder" -> yesNo $ \b o -> o { optWarnMetaBinder = b }
+  "warn-free-standing-restriction" -> yesNo $ \b o -> o { optWarnFreeStandingRestriction = b }
+  "warn-shape-dependency" -> yesNo $ \b o -> o { optWarnShapeDependency = b }
+  "render-hide-term" -> warnIgnoredOption name
   _ -> const $ issueTypeError $ TypeErrorOther ("unknown option " <> show name)
   where
+    prefixMode mode = withOptions (\o -> o { optMetaPrefix = mode })
     yesNo set = case value of
       "yes" -> withOptions (set True)
       "no"  -> withOptions (set False)
@@ -582,35 +590,12 @@ unsetOption name = case name of
     withOptions (\o -> o { optWarnTopeFamilyDomain = optWarnTopeFamilyDomain defaultOptions })
   "render" -> withOptions (\o -> o { optRender = Nothing })
   "rstt-safe" -> withOptions (\o -> o { optRSTTSafe = RSTTSafeOff })
-  _ | name `elem` ignoredOptions -> warnIgnoredOption name
+  "warn-meta-prefix" -> withOptions (\o -> o { optMetaPrefix = optMetaPrefix defaultOptions })
+  "warn-meta-binder" -> withOptions (\o -> o { optWarnMetaBinder = False })
+  "warn-free-standing-restriction" -> withOptions (\o -> o { optWarnFreeStandingRestriction = False })
+  "warn-shape-dependency" -> withOptions (\o -> o { optWarnShapeDependency = False })
+  "render-hide-term" -> warnIgnoredOption name
   _ -> const $ issueTypeError $ TypeErrorOther ("unknown option " <> show name)
-
--- | The options of checks the new checker does not run yet: accepted, and
--- without effect.
-ignoredOptions :: [String]
-ignoredOptions =
-  [ "render-hide-term", "warn-meta-prefix"
-  , "warn-free-standing-restriction", "warn-shape-dependency", "warn-meta-binder" ]
-
--- | Disabled fragment options need no warning: ignoring them has exactly the
--- requested effect. Enabled ones are accepted with a warning until the checks
--- are implemented. Invalid values are rejected as in the classic checker.
-ignoredFragmentOption :: String -> String -> Maybe (Either String Bool)
-ignoredFragmentOption "warn-meta-prefix" = \case
-  "off"        -> Just (Right False)
-  "structural" -> Just (Right True)
-  "strict"     -> Just (Right True)
-  _ -> Just (Left "unknown value for \"warn-meta-prefix\" (use \"off\", \"structural\", or \"strict\")")
-ignoredFragmentOption name = case name of
-  "warn-meta-binder"              -> yesNo
-  "warn-free-standing-restriction" -> yesNo
-  "warn-shape-dependency"         -> yesNo
-  _ -> const Nothing
-  where
-    yesNo = \case
-      "no"  -> Just (Right False)
-      "yes" -> Just (Right True)
-      _ -> Just (Left ("unknown value for " <> show name <> " (use \"yes\" or \"no\")"))
 
 -- | Record that an accepted option has no effect in the new checker.
 warnIgnoredOption :: String -> Check n a -> Check n a
@@ -673,7 +658,7 @@ checkCommands path i total commands k = beginCommand >> case commands of
 
   command@(Rzk.CommandDefine _loc name (Rzk.DeclUsedVars _ vars) params ty term) : more ->
     announce (" Checking #define " <> Rzk.printTree name) $ atCommand command $ do
-      typeResult <- attempt $ checkDeclType path vars params ty
+      typeResult <- attempt $ checkDeclType Concluded path vars params ty
       case typeResult of
         Left err -> skipping err path i total more k
         Right (used, tyC, tyV) -> do
@@ -681,7 +666,7 @@ checkCommands path i total commands k = beginCommand >> case commands of
           -- type is fine but whose proof is not still enters the scope
           result <- attempt $ do
             valTerm <- resolveNames (addParams params term)
-            val' <- atSurface term $ check valTerm tyV
+            val' <- atSurface term $ Fragment.at TypeData Allowed $ check valTerm tyV
             case force tyV of
               VUniverse -> evalM val' >>= ensureTypeAtU "a definition at type U"
               _ -> pure ()
@@ -699,20 +684,20 @@ checkCommands path i total commands k = beginCommand >> case commands of
           status <- case mvalue of
             Nothing -> pure Rejected
             Just _ -> Safe.validation $ do
-              (_, _, domain) <- checkDeclType path vars params ty
+              (_, _, domain) <- checkDeclType Concluded path vars params ty
               raw <- resolveNames (addParams params term)
-              check raw domain
+              Fragment.at TypeData Allowed $ check raw domain
           bindTopLevel status (varIdentAt path name) tyC tyV mvalue EntryTopLevel used Nothing $ \decl ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (Foil.sink decl : decls) (bodyErrors <> renderErrors <> errs)
 
   command@(Rzk.CommandPostulate _loc name (Rzk.DeclUsedVars _ vars) params ty) : more ->
     announce (" Checking #postulate " <> Rzk.printTree name) $ atCommand command $ do
-      typeResult <- attempt $ checkDeclType path vars params ty
+      typeResult <- attempt $ checkDeclType Assumed path vars params ty
       case typeResult of
         Left err -> skipping err path i total more k
         Right (used, tyC, tyV) -> do
-          status <- Safe.validation (checkDeclType path vars params ty)
+          status <- Safe.validation (checkDeclType Assumed path vars params ty)
           bindTopLevel status (varIdentAt path name) tyC tyV Nothing EntryTopLevel used Nothing $ \decl ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (Foil.sink decl : decls) errs
@@ -724,7 +709,7 @@ checkCommands path i total commands k = beginCommand >> case commands of
         ty' <- atSurface ty $ check tyTerm universe
         tyV <- evalM ty'
         termTerm <- resolveNames term
-        _ <- atSurface term $ check termTerm tyV
+        _ <- atSurface term $ Fragment.at TypeData Allowed $ check termTerm tyV
         pure ()
       case result of
         Left err -> skipping err path i total more k
@@ -759,7 +744,7 @@ checkCommands path i total commands k = beginCommand >> case commands of
     announce (" Checking #assume " <> unwords (map Rzk.printTree names)) $ atCommand command $ do
       typeResult <- attempt $ do
         tyTerm <- resolveNames ty
-        ty' <- atSurface ty $ check tyTerm universe
+        ty' <- atSurface ty $ Fragment.at Assumed Allowed $ check tyTerm universe
         (ty',) <$> evalM ty'
       case typeResult of
         Left err -> skipping err path i total more k
@@ -799,8 +784,11 @@ checkCommands path i total commands k = beginCommand >> case commands of
           (mapM paramDeclsOf params)
         consData <- either (issueTypeError . TypeErrorOther) pure $
           mapM (dataConSurface name paramVars paramDecls (length sortIndices)) cons
-        withDataDecls path used name paramVars paramDecls sortIndices consData elims $ \decls ->
-          checkCommands path (i + 1) total more $ \moreDecls errs ->
+        opts <- asksContext ctxOptions
+        -- Generated eliminators are covered by the declaration diagnostic.
+        withOptions (\o -> o { optRSTTSafeOverride = Just RSTTSafeOff, optMetaPrefix = MetaPrefixOff }) $
+          withDataDecls path used name paramVars paramDecls sortIndices consData elims $ \decls ->
+           withOptions (const opts) $ checkCommands path (i + 1) total more $ \moreDecls errs ->
             k (sinkDecls decls <> moreDecls) errs
       case result of
         Left err -> k [] [err]
@@ -842,7 +830,8 @@ withSection
   => Maybe String -> Maybe FilePath -> Integer -> Integer -> [Rzk.Command]
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> [ErrorInContext] -> Check l r)
   -> Check n r
-withSection name path i total commands k =
+withSection name path i total commands k = do
+  options <- asksContext ctxOptions
   localContext (\ctx -> ctx { ctxSections = Section name [] : ctxSections ctx }) $
     checkCommands path i total commands $ \_decls errs -> do
       outer <- askContext
@@ -853,10 +842,10 @@ withSection name path i total commands k =
         -- process its entries again
         Left err ->
           localContext (\c -> c { ctxSections = drop 1 (ctxSections c) }) $
-            k [] (errs <> [err])
+            withOptions (const options) (k [] (errs <> [err]))
         -- the rest of the module is not checked under the closing action
         Right (decls, errs', ctx') ->
-          inContext (ContextWithScope scope (ctx' { ctxDiag = ctxDiag outer, ctxLocation = ctxLocation outer })) (k decls errs')
+          inContext (ContextWithScope scope (ctx' { ctxOptions = options, ctxDiag = ctxDiag outer, ctxLocation = ctxLocation outer })) (k decls errs')
 
 -- * Closing a section
 
