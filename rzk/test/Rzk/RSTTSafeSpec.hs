@@ -82,6 +82,17 @@ spec = describe "RSTT-safe run policy" $ do
       useFamily "Σ (f : ext φ), Unit" `shouldBe` ([], [warning])
       useFamily "(\\ t → unit) =_{ext φ} (\\ t → unit)" `shouldBe` ([], [warning])
 
+    -- Nikolai Kudasov's happy-glued-equal-names-after-unfolding fixture
+    -- duplicates the previous type in both components of each pair.
+    it "skips shape-free trees and reports excessive expansion of shaped ones" $ do
+      let tree leaf = T.unlines $
+            ["#def d0 (A : U) : U := " <> leaf] <>
+            [ "#def d" <> T.pack (show i) <> " (A : U) : U := Σ (_ : " <> prev <> "), " <> prev
+            | i <- [1 .. 30 :: Int], let prev = "d" <> T.pack (show (i - 1)) <> " A"
+            ] <> [enable, "#postulate test (p : d30 Unit) : Unit"]
+      check (tree "A") `shouldBe` ([], [])
+      check (tree "2 → A") `shouldBe` ([], ["RSTTIncompleteWarning"])
+
     it "checks later argument domains after substitution" $ do
       check (enable <> T.unlines
         [ "#postulate schema (φ : 2 → TOPE) (f : (t : 2) → Unit [φ t ↦ unit]) : Unit"

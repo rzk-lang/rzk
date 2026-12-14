@@ -105,7 +105,8 @@ checkShapes terms = do
     case [ what | (pos, t) <- terms
                 , Just what <- [Shape.dependency pos (shapeEnv ctx) t] ] of
       [] -> pure ()
-      what : _ -> recordWarning $ \c -> ShapeDependencyWarning what (ctxLocation c)
+      Shape.Capture what : _ -> recordWarning $ \c -> ShapeDependencyWarning what (ctxLocation c)
+      Shape.Incomplete : _ -> recordWarning $ \c -> ShapeIncompleteWarning (ctxLocation c)
 
 shapeEnv :: Context n -> Foil.Name n -> Shape.Summary
 shapeEnv ctx x = entryShape (lookupEntry x ctx)

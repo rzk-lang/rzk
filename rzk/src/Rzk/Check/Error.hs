@@ -463,6 +463,7 @@ data Warning
     -- ^ the family, its declared domain
   | ShadowingWarning String [String] (Maybe LocationInfo)
     -- ^ a binder, and the binding it shadows, each with where it was written
+  | ShapeIncompleteWarning (Maybe LocationInfo)
   | ShapeDependencyWarning String (Maybe LocationInfo)
   | UnsupportedOptionWarning String (Maybe LocationInfo)
     -- ^ an option that the new checker accepts but does not implement
@@ -476,6 +477,7 @@ warningTag = \case
   OverhangWarning{}         -> "OverhangWarning"
   TopeFamilyDomainWarning{} -> "TopeFamilyDomainWarning"
   ShadowingWarning{}        -> "ShadowingWarning"
+  ShapeIncompleteWarning{} -> "RSTTIncompleteWarning"
   ShapeDependencyWarning{} -> "RSTTShapeDependencyWarning"
   UnsupportedOptionWarning{} -> "UnsupportedOptionWarning"
   LargeInductiveTypeWarning{} -> "LargeInductiveTypeWarning"
@@ -485,6 +487,7 @@ warningLocation = \case
   OverhangWarning _ _ _ loc     -> loc
   TopeFamilyDomainWarning _ _ loc -> loc
   ShadowingWarning _ _ loc        -> loc
+  ShapeIncompleteWarning loc -> loc
   ShapeDependencyWarning _ loc -> loc
   UnsupportedOptionWarning _ loc   -> loc
   LargeInductiveTypeWarning _ _ loc -> loc
@@ -505,6 +508,7 @@ ppWarning = \case
     [ "Warning: a binder shadows a name in scope"
     , "  " <> binder
     , "previously bound at" ] <> map ("  " <>) previous
+  ShapeIncompleteWarning _ -> "Warning: shape dependency check exceeded its traversal limit"
   ShapeDependencyWarning what _ -> "Warning: context-dependent " <> what <> " captures an outer cube point"
   UnsupportedOptionWarning name _ ->
     "Warning: option " <> show name <> " is not supported by the new checker yet and has no effect"

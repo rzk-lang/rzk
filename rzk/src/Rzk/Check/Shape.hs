@@ -6,7 +6,7 @@
 -- guard even when evaluating it would discard the guard or its arguments.
 -- Abstract closures follow the pattern binders of "Rzk.Check.Value".
 module Rzk.Check.Shape
-  ( Summary, unknown, declaration, Position (..), dependency ) where
+  ( Summary, unknown, declaration, Position (..), Finding (..), dependency ) where
 
 import Control.Applicative ((<|>))
 import Control.Monad.Foil (Distinct)
@@ -21,6 +21,7 @@ import Rzk.Check.Syntax
 -- ambient point occurs, so it contains no names to refresh on scope entry.
 data Summary = Summary
   { depends :: Bool
+  , mayShape :: Bool
   , form :: Form
   , inferred :: Form
   }
@@ -39,7 +40,7 @@ data Form
 type Env n = Foil.Name n -> Summary
 
 unknown :: Summary
-unknown = Summary False Other Other
+unknown = Summary False False Other Other
 
 -- Follow both the declared type and the definition. Only an assumption
 -- can introduce a new point.
@@ -47,7 +48,7 @@ declaration :: Distinct n => Env n -> Bool -> Core n -> Maybe (Core n) -> Summar
 declaration env point ty value =
   let t = analyse env ty
       v = maybe unknown (analyse env) value
-  in Summary (point || depends t || depends v) (form v) (form t)
+  in Summary (point || depends t || depends v) (mayShape v) (form v) (form t)
 
 project :: (Summary -> Summary -> Summary) -> Summary -> Summary
 project pick p = case form p of
@@ -69,18 +70,29 @@ open k env (ScopedAST pat body) arg = case Foil.assertDistinct pat of
   Foil.Distinct -> k (bind pat arg env) body
 
 parameter :: Bool -> Summary -> Summary
-parameter point dom = Summary (point || depends dom) Other (form dom)
+parameter point dom = Summary (point || depends dom) False Other (form dom)
 
 base :: Form -> Form
 base (Restricted _ ty) = base ty
 base ty = ty
+
+-- A substitution can introduce a shaped Π only through the syntax or
+-- one of its free names. Cache this upper bound before unfolding a shared
+-- type such as d30 in happy-glued-equal-names-after-unfolding.
+possible :: Distinct n => Env n -> Core n -> Bool
+possible env t = case t of
+  Var x -> mayShape (env x)
+  TypeFun _ _ (Just _) _ -> True
+  Node sig -> M.getAny (bifoldMap (M.Any . scoped) (M.Any . possible env) sig)
+  where
+    scoped b = open possible env b unknown
 
 -- The two observations are lazy. For a face we need only the free
 -- occurrences, whereas exposing a type may require substitution.
 analyse :: Distinct n => Env n -> Core n -> Summary
 analyse env t = case t of
   Var x -> env x
-  _ -> Summary (any (depends . env) (freeNamesOf t)) result ty
+  _ -> Summary (any (depends . env) (freeNamesOf t)) (possible env t) result ty
   where
     ev = analyse env
     (result, ty) = case t of
@@ -89,7 +101,9 @@ analyse env t = case t of
       UniverseTope -> (Meta, Other)
       TypeShape{} -> (Meta, Meta)
       TypeUnit -> (Other, Meta)
-      TypeSigma _ a b -> (Sigma (ev a) (open analyse env b), Meta)
+      TypeSigma _ a b
+        | possible env t -> (Sigma (ev a) (open analyse env b), Meta)
+        | otherwise -> (Other, Meta)
       TypeId _ a _ -> (Carrier (maybe Other (form . ev) a), Meta)
       TopeTop -> (Other, Meta)
       TopeBottom -> (Other, Meta)
@@ -142,19 +156,30 @@ isCubeDomain _ = False
 
 data Position = Assumed | Concluded | Term deriving Eq
 
+data Finding = Capture String | Incomplete
+
+-- Count visited heads across both branches. A bound on depth alone
+-- still allows exponential unfolding of repeated applications.
+computed :: Position -> Form -> Maybe Finding
+computed pos ty = either Just (const Nothing) (visit 4096 pos ty)
+  where
+    visit :: Int -> Position -> Form -> Either Finding Int
+    visit 0 _ _ = Left Incomplete
+    visit fuel position headTy = case base headTy of
+      piTy@(Pi a shape b) -> case immediate position piTy of
+        Just problem -> Left problem
+        Nothing -> do
+          left <- visit (fuel - 1) Assumed (form a)
+          visit left position (form (b (parameter (isJust shape) a)))
+      Sigma a b -> do
+        left <- visit (fuel - 1) Assumed (form a)
+        visit left Assumed (form (b (parameter False a)))
+      Carrier a -> visit (fuel - 1) Assumed a
+      _ -> Right (fuel - 1)
+
 -- Inspect the direct boundary with the new point excluded. In a nested
 -- shape the same point belongs to the ambient context.
-computed :: Position -> Form -> Maybe String
-computed pos ty = case base ty of
-  piTy@(Pi a shape b) ->
-    immediate pos piTy <|> computed Assumed (form a)
-      <|> computed pos (form (b (parameter (isJust shape) a)))
-  Sigma a b -> computed Assumed (form a)
-    <|> computed Assumed (form (b (parameter False a)))
-  Carrier a -> computed Assumed a
-  _ -> Nothing
-
-immediate :: Position -> Form -> Maybe String
+immediate :: Position -> Form -> Maybe Finding
 immediate pos ty = case ty of
   piTy@(Pi a shape b) ->
     let point = isJust shape || isCubeDomain (form a)
@@ -163,9 +188,9 @@ immediate pos ty = case ty of
           _ -> False
         here
           | not point = Nothing
-          | depends a = Just "cube domain"
-          | shape == Just True && not (schematic piTy) = Just "shape domain"
-          | pos /= Concluded && boundary && not (schematic piTy) = Just "restriction boundary"
+          | depends a = Just (Capture "cube domain")
+          | shape == Just True && not (schematic piTy) = Just (Capture "shape domain")
+          | pos /= Concluded && boundary && not (schematic piTy) = Just (Capture "restriction boundary")
           | otherwise = Nothing
     in here
   _ -> Nothing
@@ -173,7 +198,7 @@ immediate pos ty = case ty of
 -- Inspect written subterms too. In particular a discarded argument is
 -- invisible in the computed head. At applications inspect the domain
 -- after substituting all the preceding arguments.
-dependency :: forall n. Distinct n => Position -> Env n -> Core n -> Maybe String
+dependency :: forall n. Distinct n => Position -> Env n -> Core n -> Maybe Finding
 dependency pos env t = case t of
   Var{} -> atType
   TypeFun _ a shape b ->
@@ -212,5 +237,5 @@ dependency pos env t = case t of
             _ -> (Nothing, Other)
       in domain <|> go Term x <|> arguments rest xs
 
-foldMapFirst :: Foldable f => (a -> Maybe String) -> f a -> Maybe String
+foldMapFirst :: Foldable f => (a -> Maybe Finding) -> f a -> Maybe Finding
 foldMapFirst f = M.getFirst . foldMap (M.First . f)
