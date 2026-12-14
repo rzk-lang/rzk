@@ -1,10 +1,10 @@
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
--- | Cube dependencies of elaborated terms. Following Nikolai Kudasov's
--- checks in "Rzk.TypeCheck.Fragment.RSTT", keep the dependencies of a
--- guard even when evaluating it would discard the guard or its arguments.
--- Abstract closures follow the pattern binders of "Rzk.Check.Value".
+-- | Check whether a shape depends on an outer cube point. We inspect
+-- both the elaborated term and the types exposed by substitution.
+-- In particular, a guard can mention a point even when it reduces to
+-- bottom and evaluation drops the whole face.
 module Rzk.Check.Shape
   ( Summary, unknown, declaration, Position (..), Finding (..), dependency ) where
 
@@ -17,44 +17,74 @@ import Data.Maybe (isJust)
 import qualified Data.Monoid as M
 import Rzk.Check.Syntax
 
--- A summary belongs to one environment. The bit answers whether some
--- ambient point occurs, so it contains no names to refresh on scope entry.
+-- | Lazy observations of a term in a given environment. The dependency
+-- test only needs to know whether some outer point occurs, so we need
+-- no names to refresh when entering a scope.
 data Summary = Summary
   { depends :: Bool
+    -- ^ Does the term mention an ambient cube point, possibly through
+    -- the type or definition of a free variable?
   , mayShape :: Bool
+    -- ^ Can the syntax or a free name introduce a shaped Π?
+    -- This lets us skip shared Σ-types that contain no shapes.
   , form :: Form
+    -- ^ The head of the term after abstract evaluation.
   , inferred :: Form
+    -- ^ The head of its type, used to inspect later argument domains
+    -- after substituting earlier arguments.
   }
 
+-- | The part of a head needed for shape checks. A closure takes the
+-- summary of the argument and analyses the body in the extended environment.
 data Form
   = Other
+    -- ^ A head the analysis does not distinguish or could not expose.
   | Cube
+    -- ^ A cube that can serve as the domain of a shape.
   | Meta
+    -- ^ A universe or the type of a tope family.
   | Function (Summary -> Summary)
+    -- ^ A λ-abstraction, represented by its body closure.
   | Components Summary Summary
+    -- ^ A pair whose components can be inspected separately by projection.
   | Pi Summary (Maybe Bool) (Summary -> Summary)
+    -- ^ Domain, shape information, and codomain closure. 'Nothing'
+    -- denotes an ordinary binder. For a shaped binder, the Boolean
+    -- records whether the shape mentions an ambient point.
   | Sigma Summary (Summary -> Summary)
+    -- ^ Type of the first component and the type of the second as a
+    -- function of the first.
   | Carrier Form
+    -- ^ The carrier of an identity type, checked as an assumption.
   | Restricted Bool Form
+    -- ^ Whether any face guard mentions an ambient point, and the
+    -- underlying type. Boundary values may depend on outer points.
 
+-- | Summaries of the names in scope, including substituted arguments.
 type Env n = Foil.Name n -> Summary
 
+-- | A placeholder with no known dependencies or head information.
+-- Use it for the bound point when checking its own boundary.
 unknown :: Summary
 unknown = Summary False False Other Other
 
--- Follow both the declared type and the definition. Only an assumption
--- can introduce a new point.
+-- | Summarise a declaration from its type and optional body. The flag
+-- says whether the declaration itself introduces a cube point.
 declaration :: Distinct n => Env n -> Bool -> Core n -> Maybe (Core n) -> Summary
 declaration env point ty value =
   let t = analyse env ty
       v = maybe unknown (analyse env) value
   in Summary (point || depends t || depends v) (mayShape v) (form v) (form t)
 
+-- | Select a component of a known pair. For a neutral pair, either
+-- projection inherits the dependencies of the whole pair.
 project :: (Summary -> Summary -> Summary) -> Summary -> Summary
 project pick p = case form p of
   Components l r -> pick l r
   _ -> unknown { depends = depends p }
 
+-- | Extend the environment by matching a pattern against an argument.
+-- A pair pattern binds each component to its own projection.
 bind :: (Distinct n, Distinct l) => Pattern n l -> Summary -> Env n -> Env l
 bind pat arg env = case pat of
   PatternUnit -> env
@@ -64,21 +94,25 @@ bind pat arg env = case pat of
   PatternWildcard{} -> extend
   where extend x = maybe arg env (Foil.unsinkNamePattern pat x)
 
+-- | Run an analysis under a binder with the supplied argument summary.
 open :: Distinct n => (forall l. Distinct l => Env l -> Core l -> a)
      -> Env n -> ScopedCore n -> Summary -> a
 open k env (ScopedAST pat body) arg = case Foil.assertDistinct pat of
   Foil.Distinct -> k (bind pat arg env) body
 
+-- | A formal parameter inherits dependencies from its domain. Set the
+-- flag when the parameter counts as an outer point in the body.
 parameter :: Bool -> Summary -> Summary
 parameter point dom = Summary (point || depends dom) False Other (form dom)
 
+-- | Look through restrictions when classifying a type by its head.
 base :: Form -> Form
 base (Restricted _ ty) = base ty
 base ty = ty
 
--- A substitution can introduce a shaped Π only through the syntax or
--- one of its free names. Cache this upper bound before unfolding a shared
--- type such as d30 in happy-glued-equal-names-after-unfolding.
+-- | Look for a shaped Π without unfolding definitions. Each free name
+-- contributes its cached answer. Following both components of every
+-- shared Σ-type can otherwise take exponential time.
 possible :: Distinct n => Env n -> Core n -> Bool
 possible env t = case t of
   Var x -> mayShape (env x)
@@ -87,8 +121,9 @@ possible env t = case t of
   where
     scoped b = open possible env b unknown
 
--- The two observations are lazy. For a face we need only the free
--- occurrences, whereas exposing a type may require substitution.
+-- | Keep free occurrences before reduction. For example, a guard
+-- @let u := s in BOT@ depends on @s@ even though its head is constant.
+-- Only the head observations need to evaluate applications.
 analyse :: Distinct n => Env n -> Core n -> Summary
 analyse env t = case t of
   Var x -> env x
@@ -140,26 +175,47 @@ analyse env t = case t of
       _ -> (Other, Other)
     both v = (form v, inferred v)
 
+-- | Use the let annotation when present. Its dependencies can differ
+-- from those of the inferred type.
 local :: Distinct n => Env n -> Maybe (Core n) -> Core n -> Summary
 local env Nothing v = analyse env v
 local env (Just a) v = declaration env False a (Just v)
 
+-- | A Π is schematic if it quantifies over or into a schematic type.
+-- Such a family may relate points from different cube contexts.
 schematic :: Form -> Bool
 schematic ty = case base ty of
   Meta -> True
   Pi a _ b -> schematic (form a) || schematic (form (b unknown))
   _ -> False
 
+-- | Recognise a cube even when the binder has no explicit shape.
 isCubeDomain :: Form -> Bool
 isCubeDomain Cube = True
 isCubeDomain _ = False
 
-data Position = Assumed | Concluded | Term deriving Eq
+-- | The use of a term determines which boundaries must be independent.
+data Position
+  = Assumed
+    -- ^ An assumed type, such as a function domain or an identity carrier.
+  | Concluded
+    -- ^ The result of a definition or a type ascription. Restrictions
+    -- along its codomain spine may mention outer points.
+  | Term
+    -- ^ A term, including a type passed as data.
+  deriving Eq
 
-data Finding = Capture String | Incomplete
+-- | The first problem encountered by the shape check.
+data Finding
+  = Capture String
+    -- ^ An outer point occurs in the named part of the shape, e.g.
+    -- the cube domain or a restriction boundary.
+  | Incomplete
+    -- ^ The traversal exhausted its budget before reaching a conclusion.
 
--- Count visited heads across both branches. A bound on depth alone
--- still allows exponential unfolding of repeated applications.
+-- | Check a type exposed by substitution. Each traversal has a budget
+-- of 4096 heads shared by both branches of a Π or Σ. Bounding depth
+-- alone would still allow exponential expansion.
 computed :: Position -> Form -> Maybe Finding
 computed pos ty = either Just (const Nothing) (visit 4096 pos ty)
   where
@@ -177,7 +233,7 @@ computed pos ty = either Just (const Nothing) (visit 4096 pos ty)
       Carrier a -> visit (fuel - 1) Assumed a
       _ -> Right (fuel - 1)
 
--- Inspect the direct boundary with the new point excluded. In a nested
+-- | Inspect the direct boundary with the new point excluded. In a nested
 -- shape the same point belongs to the ambient context.
 immediate :: Position -> Form -> Maybe Finding
 immediate pos ty = case ty of
@@ -195,9 +251,11 @@ immediate pos ty = case ty of
     in here
   _ -> Nothing
 
--- Inspect written subterms too. In particular a discarded argument is
--- invisible in the computed head. At applications inspect the domain
--- after substituting all the preceding arguments.
+-- | Find the first capture or exhausted traversal in an elaborated term.
+-- Inspect written subterms even if reduction discards them. At each
+-- application, also check the domain instantiated by preceding arguments.
+-- 'Nothing' means that the analysis found no violation. Some heads
+-- remain opaque to abstract evaluation.
 dependency :: forall n. Distinct n => Position -> Env n -> Core n -> Maybe Finding
 dependency pos env t = case t of
   Var{} -> atType
@@ -237,5 +295,6 @@ dependency pos env t = case t of
             _ -> (Nothing, Other)
       in domain <|> go Term x <|> arguments rest xs
 
+-- | Stop at the first finding in traversal order.
 foldMapFirst :: Foldable f => (a -> Maybe Finding) -> f a -> Maybe Finding
 foldMapFirst f = M.getFirst . foldMap (M.First . f)

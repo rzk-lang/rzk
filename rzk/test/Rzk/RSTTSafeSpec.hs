@@ -82,8 +82,8 @@ spec = describe "RSTT-safe run policy" $ do
       useFamily "Σ (f : ext φ), Unit" `shouldBe` ([], [warning])
       useFamily "(\\ t → unit) =_{ext φ} (\\ t → unit)" `shouldBe` ([], [warning])
 
-    -- Nikolai Kudasov's happy-glued-equal-names-after-unfolding fixture
-    -- duplicates the previous type in both components of each pair.
+    -- As in happy-glued-equal-names-after-unfolding, each pair uses
+    -- the previous type for both components.
     it "skips shape-free trees and reports excessive expansion of shaped ones" $ do
       let tree leaf = T.unlines $
             ["#def d0 (A : U) : U := " <> leaf] <>
