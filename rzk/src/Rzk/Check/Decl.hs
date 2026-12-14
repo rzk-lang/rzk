@@ -50,6 +50,7 @@ import           Rzk.Check.Display
 import           Rzk.Check.Error
 import           Rzk.Check.Monad
 import           Rzk.Check.Rules
+import qualified Rzk.Check.Shape as Shape
 import           Rzk.Check.Syntax
 import qualified Rzk.Check.Topes          as Topes
 import           Rzk.Check.Value
@@ -96,6 +97,19 @@ resolveNames term = do
         Nothing -> rawNode noPosition (HoleF (Just (markUnresolved name)))
   pure (toRaw scope env term)
 
+-- Record at most one shape warning per command.
+checkShapes :: Distinct n => [(Shape.Position, Core n)] -> Check n ()
+checkShapes terms = do
+  ctx <- askContext
+  when (optWarnShapeDependency (ctxOptions ctx)) $
+    case [ what | (pos, t) <- terms
+                , Just what <- [Shape.dependency pos (shapeEnv ctx) t] ] of
+      [] -> pure ()
+      what : _ -> recordWarning $ \c -> ShapeDependencyWarning what (ctxLocation c)
+
+shapeEnv :: Context n -> Foil.Name n -> Shape.Summary
+shapeEnv ctx x = entryShape (lookupEntry x ctx)
+
 -- | Bind a top-level entry and run the rest of the module under it. The
 -- entry keeps its elaborated type and body, and is recorded in the
 -- innermost open section.
@@ -107,6 +121,9 @@ withTopLevel
   -> Check n r
 withTopLevel name tyCore ty mval kind uses mrole k = do
   checkTopLevelDuplicate name
+  checkShapes $ case mval of
+    Nothing -> [(Shape.Assumed, tyCore)]
+    Just val -> [(Shape.Concluded, tyCore), (Shape.Term, val)]
   ctx <- askContext
   scope <- askScope
   Foil.withFresh scope $ \binder -> do
@@ -124,6 +141,8 @@ withTopLevel name tyCore ty mval kind uses mrole k = do
           , entryUses = Foil.sink1 uses
           , entryTypeCore = Just (Foil.sink tyCore)
           , entryValueCore = Foil.sink1 mval
+          , entryShape = Shape.declaration (shapeEnv ctx)
+              (maybe (isCube scope ctx ty) (const False) mval) tyCore mval
           , entryDataRole = Foil.sink1 mrole
           }
         ctx' = recordInSection (Foil.nameOf binder) (enterPattern pat [entry] ctx)
@@ -539,6 +558,7 @@ setOption name value = case name of
     "silent" -> withOptions (\o -> o { optVerbosity = Silent })
     _ -> const $ issueTypeError $ TypeErrorOther
       "unknown verbosity level (use \"debug\", \"normal\", or \"silent\")"
+  "warn-shape-dependency" -> yesNo $ \b o -> o { optWarnShapeDependency = b }
   "warn-overhang" -> yesNo $ \b o -> o { optWarnOverhang = b }
   "warn-tope-family-domain" -> yesNo $ \b o -> o { optWarnTopeFamilyDomain = b }
   "render" -> case value of
@@ -566,6 +586,7 @@ setOption name value = case name of
 unsetOption :: Distinct n => String -> Check n a -> Check n a
 unsetOption name = case name of
   "verbosity" -> withOptions (\o -> o { optVerbosity = optVerbosity defaultOptions })
+  "warn-shape-dependency" -> withOptions (\o -> o { optWarnShapeDependency = optWarnShapeDependency defaultOptions })
   "warn-overhang" -> withOptions (\o -> o { optWarnOverhang = optWarnOverhang defaultOptions })
   "warn-tope-family-domain" ->
     withOptions (\o -> o { optWarnTopeFamilyDomain = optWarnTopeFamilyDomain defaultOptions })
@@ -579,7 +600,7 @@ unsetOption name = case name of
 ignoredOptions :: [String]
 ignoredOptions =
   [ "render-hide-term", "warn-meta-prefix"
-  , "warn-free-standing-restriction", "warn-shape-dependency", "warn-meta-binder" ]
+  , "warn-free-standing-restriction", "warn-meta-binder" ]
 
 -- | Disabled fragment options need no warning: ignoring them has exactly the
 -- requested effect. Enabled ones are accepted with a warning until the checks
@@ -593,7 +614,6 @@ ignoredFragmentOption "warn-meta-prefix" = \case
 ignoredFragmentOption name = case name of
   "warn-meta-binder"              -> yesNo
   "warn-free-standing-restriction" -> yesNo
-  "warn-shape-dependency"         -> yesNo
   _ -> const Nothing
   where
     yesNo = \case
@@ -706,8 +726,8 @@ checkCommands path i total commands k = case commands of
         ty' <- atSurface ty $ check tyTerm universe
         tyV <- evalM ty'
         termTerm <- resolveNames term
-        _ <- atSurface term $ check termTerm tyV
-        pure ()
+        term' <- atSurface term $ check termTerm tyV
+        checkShapes [(Shape.Concluded, ty'), (Shape.Term, term')]
       case result of
         Left err -> skipping err path i total more k
         Right () -> checkCommands path (i + 1) total more k
@@ -719,6 +739,7 @@ checkCommands path i total commands k = case commands of
     announce (" Computing NF for " <> Rzk.printTree term) $ atCommand command $ do
       result <- attempt $ do
         (term', _) <- atSurface term $ resolveNames term >>= infer
+        checkShapes [(Shape.Term, term')]
         ctx <- askContext
         scope <- askScope
         pure (ppCore (namingOfContext ctx) (nfCore scope ctx term'))
@@ -730,6 +751,7 @@ checkCommands path i total commands k = case commands of
     announce (" Computing WHNF for " <> Rzk.printTree term) $ atCommand command $ do
       result <- attempt $ do
         (term', _) <- atSurface term $ resolveNames term >>= infer
+        checkShapes [(Shape.Term, term')]
         ctx <- askContext
         scope <- askScope
         pure (ppCore (namingOfContext ctx) (quoteWhnfCore scope ctx term'))
@@ -967,6 +989,9 @@ endSection errs = do
         in entry
              { entryType = ty
              , entryValue = evalCore scope ctx' <$> entryValueCore entry
+             , entryShape = Shape.declaration (shapeEnv ctx')
+                 (maybe (isCube scope ctx' ty) (const False) (entryValueCore entry))
+                 (typeCoreOf entry) (entryValueCore entry)
              }
       final = [ (name, if changed then reevaluate entry else entry) | (name, entry, changed) <- kept ]
       ctx1 = ctx

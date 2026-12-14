@@ -67,6 +67,7 @@ import           Language.Rzk.Foil.Names     (RzkPosition (..), TModality (..),
                                               VarIdent)
 import           Rzk.Check.Foil.Extras       (mapNameMap, replaceName)
 import           Rzk.Check.Modality         (comp)
+import qualified Rzk.Check.Shape as Shape
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes             (Tope, TopeContext,
                                               applyModality, emptyTopeContext)
@@ -131,6 +132,7 @@ data Options = Options
     -- ^ whether to warn when a face or guard overhangs the local context
   , optWarnTopeFamilyDomain :: Bool
     -- ^ whether to warn when a tope family needs its domain conjoined
+  , optWarnShapeDependency :: Bool
   , optRender              :: Maybe String
     -- ^ the render backend, which the new checker accepts but does not run
   } deriving (Eq, Show)
@@ -138,7 +140,7 @@ data Options = Options
 -- | The default options.
 --
 -- >>> defaultOptions
--- Options {optVerbosity = Normal, optHoles = HolesAreErrors, optHintLemmas = [], optWarnOverhang = False, optWarnTopeFamilyDomain = True, optRender = Nothing}
+-- Options {optVerbosity = Normal, optHoles = HolesAreErrors, optHintLemmas = [], optWarnOverhang = False, optWarnTopeFamilyDomain = True, optWarnShapeDependency = False, optRender = Nothing}
 defaultOptions :: Options
 defaultOptions = Options
   { optVerbosity = Normal
@@ -146,6 +148,7 @@ defaultOptions = Options
   , optHintLemmas = []
   , optWarnOverhang = False
   , optWarnTopeFamilyDomain = True
+  , optWarnShapeDependency = False
   , optRender = Nothing
   }
 
@@ -195,6 +198,8 @@ data Entry n = Entry
     -- reads its dependencies off and abstracts
   , entryValueCore :: Maybe (Core n)
     -- ^ a definition's body as elaborated
+  , entryShape :: Shape.Summary
+    -- ^ lazy cube dependency analysis of the elaborated declaration
   , entryDataRole :: Maybe (DataRole n)
     -- ^ the entry's role in a @#data@ declaration, if any
   }
@@ -222,6 +227,7 @@ localEntry md mname loc ty = Entry
   , entryUses = []
   , entryTypeCore = Nothing
   , entryValueCore = Nothing
+  , entryShape = Shape.unknown
   , entryDataRole = Nothing
   }
 
