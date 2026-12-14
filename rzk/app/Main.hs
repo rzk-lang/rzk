@@ -109,13 +109,12 @@ main = do
           . parseRSTTSafeMode
       modules <- parseRzkFilesOrStdin paths
       let needsClassic = isJust safeOverride || any (requestsRSTTChecks . snd) modules
-          allowHolesFlag = typecheckAllowHoles options
       if nbeRequested && not needsClassic
-        then typecheckNbE allowHolesFlag (typecheckJson options) modules
+        then typecheckNbE options modules
         else do
           when nbeRequested $
             hPutStrLn stderr "Using the classic checker for the requested RSTT mode."
-          typecheckClassic allowHolesFlag (typecheckJson options) safeOverride modules
+          typecheckClassic options safeOverride modules
 
 #ifdef LSP_ENABLED
     Lsp (LspOptions checker) ->
@@ -153,12 +152,12 @@ main = do
       | versionFull -> putStr (ppVersionInfo versionInfo)
       | otherwise   -> putStrLn versionString
 
-typecheckNbE :: Bool -> Bool -> [(FilePath, Syntax.Module)] -> IO ()
-typecheckNbE allowHolesFlag jsonFlag modules = do
+typecheckNbE :: TypecheckOptions -> [(FilePath, Syntax.Module)] -> IO ()
+typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} modules = do
   let options = Check.defaultOptions
-        { Check.optHoles = if allowHolesFlag || jsonFlag then Check.HolesDeferred else Check.HolesAreErrors }
+        { Check.optHoles = if typecheckAllowHoles || typecheckJson then Check.HolesDeferred else Check.HolesAreErrors }
       checked = Check.checkModules options modules
-  if jsonFlag
+  if typecheckJson
     then emitDiagnostics (diagnoseNbE checked)
     else case checked of
       Check.Checked _ctx _decls errors warnings hints holes -> do
@@ -174,9 +173,9 @@ typecheckNbE allowHolesFlag jsonFlag modules = do
               , Check.ppErrorInContext err ]
             exitFailure
 
-typecheckClassic :: Bool -> Bool -> Maybe RSTTSafeMode -> [(FilePath, Syntax.Module)] -> IO ()
-typecheckClassic allowHolesFlag jsonFlag safeOverride modules = do
-  let baseContext = if jsonFlag || allowHolesFlag then allowHoles emptyContext else emptyContext
+typecheckClassic :: TypecheckOptions -> Maybe RSTTSafeMode -> [(FilePath, Syntax.Module)] -> IO ()
+typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride modules = do
+  let baseContext = if typecheckJson || typecheckAllowHoles then allowHoles emptyContext else emptyContext
       result = checkedModules modules (baseContext { ctxRSTTSafeOverride = safeOverride })
       reportError err = do
         putStrLn "An error occurred when typechecking!"
@@ -184,7 +183,7 @@ typecheckClassic allowHolesFlag jsonFlag safeOverride modules = do
           [ "Type Error:"
           , ppTypeErrorInScopedContext BottomUp err
           ]
-  if jsonFlag
+  if typecheckJson
     -- Machine-readable mode: emit every diagnostic (type errors as errors,
     -- holes as warnings) as a JSON array on stdout; progress goes to stderr.
     -- Exit non-zero iff there is an error-severity diagnostic.
@@ -196,7 +195,7 @@ typecheckClassic allowHolesFlag jsonFlag safeOverride modules = do
                 ++ map diagnoseCheckWarning warnings
                 ++ map diagnoseHole holes
       emitDiagnostics diagnostics
-    else if allowHolesFlag
+    else if typecheckAllowHoles
       then case result of
         Left err -> reportError err >> exitFailure
         Right (Checked _ctx _decls errors warnings, holes) -> do
