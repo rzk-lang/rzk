@@ -5,6 +5,7 @@ module Rzk.RSTTSafeSpec (spec) where
 import qualified Data.Text as T
 import qualified Language.Rzk.Syntax as Syntax
 import qualified Rzk.Check as NbE
+import qualified Rzk.Check.Value as Value
 import Rzk.Diagnostic (checkWarningTag, typeErrorTagInScopedContext)
 import Rzk.TypeCheck
 import Rzk.TypeCheck.Fragment.RSTT (requestsRSTTChecks)
@@ -40,6 +41,61 @@ rsttModule = either (error . T.unpack) id . Syntax.parseModule . ("#lang rzk-1\n
 
 spec :: Spec
 spec = describe "RSTT-safe run policy" $ do
+  describe "standalone NbE shape dependencies" $ do
+    -- The extension and schema examples below also exercise classic safe mode.
+    let check source = case NbE.checkModules NbE.defaultOptions
+              { NbE.optVerbosity = NbE.Silent } [("shape.rzk", rsttModule source)] of
+          NbE.Checked _ _ errors warnings _ _ ->
+            (map NbE.errorTag errors, map NbE.warningTag warnings)
+        enable = "#set-option \"warn-shape-dependency\" = \"yes\"\n"
+        warning = "RSTTShapeDependencyWarning"
+        family = "#def ext (φ : 2 → TOPE) : U := (t : 2) → Unit [φ t ↦ unit]\n"
+        use guard = "#postulate bad (s : 2) (f : ext (\\ t → " <> guard <> ")) : Unit\n"
+
+    it "sees a point in an argument even when the instantiated face disappears" $ do
+      let source = family <> enable <> use "let u := s in BOT"
+      check source `shouldBe` ([], [warning])
+      check (family <> enable <> use "t === 0_2") `shouldBe` ([], [])
+      check (family <> enable <> "#unset-option \"warn-shape-dependency\"\n" <> use "s === t")
+        `shouldBe` ([], [])
+
+    it "follows a local family through a projection and a type-valued application" $ do
+      check (family <> enable <> T.unlines
+        [ "#def bad (s : 2) : U :="
+        , "  let face : 2 → TOPE := \\ t → s === t in"
+        , "  (first (ext, unit)) face"
+        ]) `shouldBe` ([], [warning])
+
+    it "distinguishes an object lambda from a schematic family and a concluded tail" $ do
+      check (enable <> "#def nested (s : 2) : Unit := (\\ (t : 2 | t <= s) → unit) 0_2")
+        `shouldBe` ([], [warning])
+      check (enable <> T.unlines
+        [ "#def family (s : 2) (t : 2 | t <= s) : U := Unit"
+        , "#def good (s : 2) : (t : 2) → Unit [s === t ↦ unit] := \\ _ → unit"
+        ]) `shouldBe` ([], [])
+
+    it "checks later argument domains after substitution" $ do
+      check (enable <> T.unlines
+        [ "#postulate schema (φ : 2 → TOPE) (f : (t : 2) → Unit [φ t ↦ unit]) : Unit"
+        , "#check (\\ (s : 2) → schema (\\ t → s === t) (\\ t → unit)) : 2 → Unit"
+        ]) `shouldBe` ([], [warning])
+
+    it "keeps conversion of a bottom face independent of the warning" $ do
+      let source = rsttModule $ family <> use "let u := s in BOT" <> T.unlines
+            [ "#postulate plain (s : 2) (f : 2 → Unit) : Unit"
+            , "#postulate other (s : 2) (f : Unit) : Unit"
+            ]
+          compareTypes enabled = case NbE.checkModules NbE.defaultOptions
+              { NbE.optVerbosity = NbE.Silent, NbE.optWarnShapeDependency = enabled }
+              [("shape.rzk", source)] of
+            NbE.Checked (NbE.ContextWithScope scope ctx) _ errors warnings _ _ ->
+              let ty name = NbE.entryType . (\x -> NbE.lookupEntry x ctx) <$> NbE.lookupNamed name ctx
+                  equal x y = Value.conv scope ctx <$> ty x <*> ty y
+              in (map NbE.errorTag errors, map NbE.warningTag warnings,
+                  equal "bad" "plain", equal "bad" "other")
+      compareTypes False `shouldBe` ([], [], Just True, Just False)
+      compareTypes True `shouldBe` ([], [warning], Just True, Just False)
+
   it "recognises source requests for warning and error checks" $ do
     let directive mode = rsttModule ("#set-option \"rstt-safe\" = \"" <> mode <> "\"\n")
     map (requestsRSTTChecks . directive) ["off", "warn", "error", "invalid"]
