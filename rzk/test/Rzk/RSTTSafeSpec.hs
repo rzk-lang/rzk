@@ -1,10 +1,13 @@
+{-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 module Rzk.RSTTSafeSpec (spec) where
 
 import qualified Data.Text as T
 import qualified Language.Rzk.Syntax as Syntax
+import qualified Rzk.Check as NbE
 import Rzk.Diagnostic (checkWarningTag, typeErrorTagInScopedContext)
 import Rzk.TypeCheck
+import Rzk.TypeCheck.Fragment.RSTT (requestsRSTTChecks)
 import Rzk.TypeCheck.MetaPrefix (isMetaType, metaPrefixOf)
 import Language.Rzk.Foil.Syntax (typeAscT, universeT)
 import Test.Hspec
@@ -32,8 +35,27 @@ runDetails override sources =
 nested :: T.Text
 nested = "#def nested (A : U) (a : A) : A := (\\ (B : U) (b : B) → b) A a\n"
 
+rsttModule :: T.Text -> Syntax.Module
+rsttModule = either (error . T.unpack) id . Syntax.parseModule . ("#lang rzk-1\n" <>)
+
 spec :: Spec
 spec = describe "RSTT-safe run policy" $ do
+  it "recognises source requests for warning and error checks" $ do
+    let directive mode = rsttModule ("#set-option \"rstt-safe\" = \"" <> mode <> "\"\n")
+    map (requestsRSTTChecks . directive) ["off", "warn", "error", "invalid"]
+      `shouldBe` [False, True, True, False]
+
+  it "recognises a scoped request even when checks are later disabled" $ do
+    let source = "#section\n#set-option \"rstt-safe\" = \"error\"\n#end\n#unset-option \"rstt-safe\"\n"
+    requestsRSTTChecks (rsttModule source) `shouldBe` True
+
+  it "rejects enabled RSTT modes in the direct NbE API" $ do
+    let checkMode mode = do
+          let source = rsttModule ("#set-option \"rstt-safe\" = \"" <> mode <> "\"\n#data Cell := cell\n")
+          case NbE.checkModules NbE.defaultOptions { NbE.optVerbosity = NbE.Silent } [("rstt.rzk", source)] of
+            NbE.Checked _ _ errors _ _ _ -> map NbE.errorTag errors `shouldBe` ["TypeErrorUnsupported"]
+    mapM_ checkMode ["warn", "error"]
+
   it "reports exhausted meta-prefix classification in warn and error modes" $ do
     -- A valid type ascription needs a head reduction; force that inspection
     -- to reach the judgement limit without an enormous source fixture.

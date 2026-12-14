@@ -25,6 +25,9 @@
 -- Free-standing restrictions along concluded codomains are allowed.
 -- Assumptions and postulates remain trusted; universe levels are not checked.
 module Rzk.TypeCheck.Fragment.RSTT (
+  RSTTSafeMode (..),
+  parseRSTTSafeMode,
+  requestsRSTTChecks,
   fragmentHead,
   recordFragmentUses,
   recordSyntaxUses,
@@ -47,12 +50,29 @@ import           Control.Monad.Free.Foil.Annotated (AnnSig (..))
 import           Language.Rzk.Foil.Names  (Binder, TModality (..),
                                            TypeInfo (..), VarIdent, binderName)
 import           Language.Rzk.Foil.Syntax
+import qualified Language.Rzk.Syntax       as Rzk
 import           Rzk.TypeCheck.Context
 import           Rzk.TypeCheck.Display
 import           Rzk.TypeCheck.Eval
 import           Rzk.TypeCheck.Error
 import           Rzk.TypeCheck.MetaPrefix (isMetaType)
 import           Rzk.TypeCheck.Monad
+
+parseRSTTSafeMode :: String -> Maybe RSTTSafeMode
+parseRSTTSafeMode = \case
+  "off"   -> Just RSTTSafeOff
+  "warn"  -> Just RSTTSafeWarn
+  "error" -> Just RSTTSafeError
+  _       -> Nothing
+
+-- | Does any source directive enable RSTT checks? The classic checker
+-- interprets the directive's scope and any command-line override.
+requestsRSTTChecks :: Rzk.Module -> Bool
+requestsRSTTChecks (Rzk.Module _ _ commands) = any enablesRSTT commands
+  where
+    enablesRSTT (Rzk.CommandSetOption _ "rstt-safe" mode) =
+      maybe False (/= RSTTSafeOff) (parseRSTTSafeMode mode)
+    enablesRSTT _ = False
 
 -- Distinguish concluded types, assumed types, and terms (including type-valued data).
 data CheckedPosition
