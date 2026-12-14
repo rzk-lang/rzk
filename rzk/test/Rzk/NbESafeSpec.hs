@@ -183,6 +183,13 @@ spec = describe "NbE fragment judgements" $ do
     let assumption = "#postulate test " <> index <> " (x : choose i unit) : Unit"
     run [strict, functions "U", assumption] `shouldBe` rejected
     run [strict, functions "(Unit → Unit)", assumption] `shouldBe` accepted
+    run [functions "U", assumption, strict, "#def use : Unit := test 0_2 unit"] `shouldBe` rejected
+
+  it "rechecks an abstracted assumption under the export's policy" $
+    run ["#section S", "#assume u : Unit [TOP ↦ unit]", strict,
+         "#def test uses (u) : Unit := u", "#set-option \"rstt-safe\" = \"off\"", "#end S"]
+      `shouldBe` (["TypeErrorRSTT"], ["FreeStandingRestrictionWarning"])
+
   it "follows an inductive dependency through an unchecked alias" $
     run ["#data bool := false | true", "#def old : bool := false", strict,
          "#def use : Unit := let x := old in unit"] `shouldBe` rejected

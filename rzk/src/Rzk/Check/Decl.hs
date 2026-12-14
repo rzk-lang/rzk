@@ -750,7 +750,7 @@ checkCommands path i total commands k = beginCommand >> case commands of
       case typeResult of
         Left err -> skipping err path i total more k
         Right (tyC, tyV) -> do
-          status <- Safe.validation (resolveNames ty >>= (`check` universe))
+          status <- Safe.validation (Fragment.at Assumed Allowed (resolveNames ty >>= (`check` universe)))
           assume status (map (varIdentAt path) names) tyC tyV $ \assumed ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (sinkDecls assumed <> decls) errs

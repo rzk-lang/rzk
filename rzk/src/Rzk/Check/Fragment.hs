@@ -138,9 +138,8 @@ codomain pat = locally $ \c -> c
 structural :: Distinct n => Check n () -> Check n ()
 structural action = do
   opts <- asksContext ctxOptions
-  phase <- asksContext (inspection . ctxSafeMode)
-  when (phase == Current && (safeEnabled opts || optWarnShapeDependency opts ||
-        optWarnFreeStandingRestriction opts)) (inspect action)
+  when (safeEnabled opts || optWarnShapeDependency opts || optWarnFreeStandingRestriction opts)
+    (inspect action)
 
 -- Inspect computed types in addition to the written children checked by
 -- elaboration. A type-valued argument may be erased by the next reduction.
@@ -242,7 +241,8 @@ checkLambda = structural . lambdaShape
 lambdaShape :: Distinct n => Value n -> Check n ()
 lambdaShape ty = do
   opts <- asksContext ctxOptions
-  when (safeEnabled opts || optWarnShapeDependency opts) $ case force ty of
+  phase <- asksContext (inspection . ctxSafeMode)
+  when (phase == Current && (safeEnabled opts || optWarnShapeDependency opts)) $ case force ty of
     VTypeShape _ cube _ -> closed "cube domain" cube
     VTypeFun _ _ cube (Just condition) _ -> do
       closed "cube domain" cube
@@ -278,7 +278,8 @@ closed what = locally (\p -> p { shapePoints = [] }) . independent what
 independent :: Distinct n => String -> Value n -> Check n ()
 independent what value = do
   opts <- asksContext ctxOptions
-  when (safeEnabled opts || optWarnShapeDependency opts) $
+  phase <- asksContext (inspection . ctxSafeMode)
+  when (phase == Current && (safeEnabled opts || optWarnShapeDependency opts)) $
     localContext (\c -> c { ctxTopes = emptyTopeContext }) (support what value)
 
 -- Inspect the support of a value, including the types of its free names.
