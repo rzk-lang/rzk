@@ -339,8 +339,21 @@ ppTypeError scope ctx = \case
     ppR = ppCore naming . stripPositions
     block = intercalate "\n"
 
+ppLocation :: Context n -> String
+ppLocation ctx = case ctxLocation ctx of
+      Just (LocationInfo (Just path) (Just lineNo) (Just col)) ->
+        path <> " (line " <> show lineNo <> ", column " <> show col <> "):"
+      Just (LocationInfo (Just path) (Just lineNo) Nothing) ->
+        path <> " (line " <> show lineNo <> "):"
+      Just (LocationInfo (Just path) _ _) -> path <> ":"
+      _ -> ""
+
 -- | An error, with the context it was raised in.
 ppErrorInContext :: ErrorInContext -> String
+-- Fragment failures include exhausted inspections. Rendering the entire
+-- context could expand the same shared type again during readback.
+ppErrorInContext (ErrorInContext (ContextWithScope scope ctx) err@TypeErrorRSTT{}) =
+  intercalate "\n" (filter (not . null) [ppLocation ctx, ppTypeError scope ctx err])
 ppErrorInContext (ErrorInContext (ContextWithScope scope ctx) err) = intercalate "\n"
   [ ppTypeError scope ctx err
   , ""
@@ -350,13 +363,7 @@ ppErrorInContext (ErrorInContext (ContextWithScope scope ctx) err) = intercalate
 -- of judgements, and the hypotheses.
 ppContext :: Distinct n => Scope n -> Context n -> String
 ppContext scope ctx = intercalate "\n" $ filter (not . null)
-  [ case ctxLocation ctx of
-      Just (LocationInfo (Just path) (Just lineNo) (Just col)) ->
-        path <> " (line " <> show lineNo <> ", column " <> show col <> "):"
-      Just (LocationInfo (Just path) (Just lineNo) Nothing) ->
-        path <> " (line " <> show lineNo <> "):"
-      Just (LocationInfo (Just path) _ _) -> path <> ":"
-      _ -> ""
+  [ ppLocation ctx
   , case filter ((/= TTop) . tTope) (contextTopes (ctxTopes ctx)) of
       [] -> "Local tope context is unrestricted (⊤)."
       topes -> intercalate "\n" $ "Local tope context:" :
