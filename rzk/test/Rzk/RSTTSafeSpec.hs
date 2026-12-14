@@ -74,6 +74,14 @@ spec = describe "RSTT-safe run policy" $ do
         , "#def good (s : 2) : (t : 2) → Unit [s === t ↦ unit] := \\ _ → unit"
         ]) `shouldBe` ([], [])
 
+    it "descends into a computed pair type and an identity carrier" $ do
+      let useFamily result = check (family <> enable <> T.unlines
+            [ "#def packed (φ : 2 → TOPE) : U := " <> result
+            , "#postulate bad (s : 2) (p : packed (\\ t → t === s)) : Unit"
+            ])
+      useFamily "Σ (f : ext φ), Unit" `shouldBe` ([], [warning])
+      useFamily "(\\ t → unit) =_{ext φ} (\\ t → unit)" `shouldBe` ([], [warning])
+
     it "checks later argument domains after substitution" $ do
       check (enable <> T.unlines
         [ "#postulate schema (φ : 2 → TOPE) (f : (t : 2) → Unit [φ t ↦ unit]) : Unit"

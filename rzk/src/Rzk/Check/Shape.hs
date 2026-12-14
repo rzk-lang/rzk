@@ -32,6 +32,8 @@ data Form
   | Function (Summary -> Summary)
   | Components Summary Summary
   | Pi Summary (Maybe Bool) (Summary -> Summary)
+  | Sigma Summary (Summary -> Summary)
+  | Carrier Form
   | Restricted Bool Form
 
 type Env n = Foil.Name n -> Summary
@@ -87,8 +89,8 @@ analyse env t = case t of
       UniverseTope -> (Meta, Other)
       TypeShape{} -> (Meta, Meta)
       TypeUnit -> (Other, Meta)
-      TypeSigma{} -> (Other, Meta)
-      TypeId{} -> (Other, Meta)
+      TypeSigma _ a b -> (Sigma (ev a) (open analyse env b), Meta)
+      TypeId _ a _ -> (Carrier (maybe Other (form . ev) a), Meta)
       TopeTop -> (Other, Meta)
       TopeBottom -> (Other, Meta)
       TopeEQ{} -> (Other, Meta)
@@ -147,6 +149,9 @@ computed pos ty = case base ty of
   piTy@(Pi a shape b) ->
     immediate pos piTy <|> computed Assumed (form a)
       <|> computed pos (form (b (parameter (isJust shape) a)))
+  Sigma a b -> computed Assumed (form a)
+    <|> computed Assumed (form (b (parameter False a)))
+  Carrier a -> computed Assumed a
   _ -> Nothing
 
 immediate :: Position -> Form -> Maybe String
