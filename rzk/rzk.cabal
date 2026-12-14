@@ -940,6 +940,7 @@ test-suite rzk-test
       Rzk.ParserSpec
       Rzk.PositionEncodingSpec
       Rzk.RefIndexSpec
+      Rzk.NbESafeSpec
       Rzk.RSTTSafeSpec
       Rzk.SchematicSpec
       Rzk.SemanticTokensSpec
