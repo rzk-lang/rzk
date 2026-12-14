@@ -111,7 +111,7 @@ explain mterm variance expected actual = do
     -- two family types: the cubes, then the shapes, covariantly and on
     -- their own
     ((VTypeShape md cubeE mshapeE), (VTypeShape md' cubeA mshapeA)) | md == md' -> do
-      compareWith Nothing (opposite variance) cubeE cubeA
+      localContext (lockContext md) $ compareWith Nothing (opposite variance) cubeE cubeA
       case (mshapeE, mshapeA) of
         (Nothing, Nothing) -> pure ()
         (Just sE, Just sA) -> underFreshVar scope ctx md cubeA Nothing $ \scope' ctx' name -> do
@@ -131,30 +131,27 @@ explain mterm variance expected actual = do
         _ -> mismatch
     -- a function is a subtype of another when its applications are
     (VPi (Pi envE md domE mshapeE retE), VPi (Pi envA md' domA mshapeA retA)) | md == md' -> do
-      compareWith Nothing (opposite variance) domE domA
+      localContext (lockContext md) $ compareWith Nothing (opposite variance) domE domA
       underFreshVar scope ctx md domA Nothing $ \scope' ctx' name -> do
         let x = NbE.vvar name
             codE = codomainAt scope' ctx' (Foil.sink envE) retE x
             codA = codomainAt scope' ctx' (Foil.sink envA) retA x
-            mterm' = fmap (\term -> App (Foil.sink term) (Var name)) mterm
+            mterm' = fmap (\term -> AppAt md (Foil.sink term) (Var name)) mterm
         inContext (ContextWithScope scope' ctx') $ do
           -- the shapes: the expected one entails the actual one, as the
           -- domain is contravariant
           case (mshapeE, mshapeA) of
             (Nothing, Nothing) -> pure ()
             (Just sE, Just sA) -> do
-              let tE = topeOf scope' ctx' (appValue scope' ctx' (Foil.sink sE) x)
-                  tA = topeOf scope' ctx' (appValue scope' ctx' (Foil.sink sA) x)
-                  topes = ctxTopes ctx'
-                  holds = case variance of
-                    Covariant     -> entails (assume tE topes) tA
-                    Contravariant -> entails (assume tA topes) tE
-                    Invariant     -> entails (assume tE topes) tA && entails (assume tA topes) tE
-                  (super, sub) = case variance of
-                    Contravariant -> (tA, tE)
-                    _             -> (tE, tA)
-              unless holds $
-                issueTypeError (TypeErrorTopeNotSatisfied (accessibleTopes (assume super topes)) sub)
+              let faceE = appValue scope' ctx' (Foil.sink sE) x
+                  faceA = appValue scope' ctx' (Foil.sink sA) x
+              unless (piDomainEntails scope' (withVariance variance ctx') faceE faceA) $ do
+                let tE = topeOf scope' ctx' faceE
+                    tA = topeOf scope' ctx' faceA
+                    (super, sub) = case variance of
+                      Contravariant -> (tA, tE)
+                      _             -> (tE, tA)
+                issueTypeError (TypeErrorTopeNotSatisfied (accessibleTopes (assume super (ctxTopes ctx'))) sub)
             _ -> inContext (ContextWithScope scope ctx) mismatch
           compareWith mterm' variance codE codA
     -- two lambdas: their bodies under a fresh variable of the actual one's

@@ -1,0 +1,26 @@
+#lang rzk-1
+
+-- Adapted from Islam Talipov's op-sigma-commute in sHoTT's diruniv branch.
+#define op-sigma-fwd
+  (A :_op U)
+  (B :_op A -> U)
+  (w : _op (Sigma (a : A), B a))
+  : Sigma (a' : _op A), (let mod _op a := a' in _op (B a))
+  := let mod _op (a, b) := w in (mod _op a, mod _op b)
+
+#define op-sigma-bwd
+  (A :_op U)
+  (B :_op A -> U)
+  (w : Sigma (a' : _op A), (let mod _op a := a' in _op (B a)))
+  : _op (Sigma (a : A), B a)
+  := let (a', b') := w in
+     let mod _op a := a' in
+     let mod _op b := b' in
+     mod _op (a, b)
+
+#define op-sigma-round-trip
+  (A :_op U)
+  (B :_op A -> U)
+  (w : _op (Sigma (a : A), B a))
+  : op-sigma-bwd A B (op-sigma-fwd A B w) = w
+  := refl

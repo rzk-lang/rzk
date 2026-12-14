@@ -13,20 +13,25 @@ import           Main.Utf8               (withUtf8)
 #endif
 
 import           Control.Monad           (forM, forM_, unless, when, (>=>))
+import           Data.Maybe              (isJust)
 
 #ifdef LSP_ENABLED
-import           Language.Rzk.VSCode.Lsp (runLsp)
+import           Data.Functor            (void)
+import           Language.Rzk.VSCode.Checker (EditorChecker (..))
+import           Language.Rzk.VSCode.Lsp (runLspWithChecker)
 #endif
 
 import           Options.Generic
 import qualified Options.Applicative     as O
 import           System.Exit             (exitFailure, exitSuccess)
+import           System.IO               (hPutStrLn, stderr)
 
 import           Data.Aeson              (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
-import           Data.Functor            (void, (<&>))
+import           Data.Functor            ((<&>))
 import qualified Data.Text.IO            as T
 
+import qualified Language.Rzk.Syntax    as Syntax
 import           Rzk.Diagnostic          (Diagnostic (..), Severity (..),
                                           diagnoseCheckWarning, diagnoseHole,
                                           diagnoseTypeError, ppCheckWarning,
@@ -36,6 +41,7 @@ import           Rzk.Format              (formatFile, formatFileWrite,
 import qualified Rzk.Check               as Check
 import           Rzk.Main
 import           Rzk.TypeCheck
+import           Rzk.TypeCheck.Fragment.RSTT (parseRSTTSafeMode, requestsRSTTChecks)
 import           Rzk.Version             (ppVersionInfo, versionInfo,
                                           versionString)
 
@@ -73,9 +79,16 @@ instance ParseFields VersionOptions where
     <$> parseFields (Just "Print the commit, compiler, platform and LSP support as well") (Just "full") (Just 'f') Nothing
     <*> parseFields (Just "Output the build details as JSON on stdout") (Just "json") (Just 'j') Nothing
 
+newtype LspOptions = LspOptions (Maybe String)
+  deriving (Generic, Show, ParseRecord, Read, ParseField)
+
+instance ParseFields LspOptions where
+  parseFields _ _ _ _ = LspOptions
+    <$> parseFields (Just "The checker to run: classic (the default) or nbe") (Just "checker") Nothing Nothing
+
 data Command
   = Typecheck TypecheckOptions [FilePath]
-  | Lsp
+  | Lsp LspOptions
   | Format FormatOptions [FilePath]
   | Version VersionOptions
   deriving (Generic, Show, ParseRecord)
@@ -90,91 +103,37 @@ main = do
   withUtf8 $
 #endif
     O.customExecParser (O.prefs (O.multiSuffix "...")) (O.info (versionFlag <*> parseRecord) (O.fullDesc <> O.header "rzk: an experimental proof assistant for synthetic ∞-categories")) >>= \case
-    Typecheck (TypecheckOptions {typecheckAllowHoles = allowHolesFlag, typecheckJson = jsonFlag, typecheckRSTTSafe = safeFlag, typecheckChecker = Just checker}) paths
-      | checker == "nbe" -> do
-      when jsonFlag $ do
+    Typecheck options paths -> do
+      nbeRequested <- case typecheckChecker options of
+        Just "nbe"     -> pure True
+        Just "classic" -> pure False
+        Nothing        -> pure False
+        _              -> putStrLn "Unknown --checker (use classic or nbe)" >> exitFailure
+      when (nbeRequested && typecheckJson options) $ do
         putStrLn "--json is not supported with --checker=nbe"
         exitFailure
-      case safeFlag of
-        Nothing -> pure ()
-        Just _ -> do
-          putStrLn "--rstt-safe is not supported with --checker=nbe"
-          exitFailure
+      safeOverride <- forM (typecheckRSTTSafe options) $
+        maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
+          . parseRSTTSafeMode
       modules <- parseRzkFilesOrStdin paths
-      let options = Check.defaultOptions
-            { Check.optHoles = if allowHolesFlag then Check.HolesDeferred else Check.HolesAreErrors }
-      case Check.checkModules options modules of
-        Check.Checked _ctx _decls errors warnings hints holes -> do
-          forM_ warnings (putStrLn . Check.ppWarning)
-          forM_ hints (putStrLn . Check.ppHint)
-          forM_ holes (putStr . Check.ppHoleInfo)
-          case errors of
-            [] -> putStrLn "Everything is ok!"
-            _  -> do
-              forM_ errors $ \err -> putStrLn $ unlines
-                [ "An error occurred when typechecking!"
-                , "Type Error:"
-                , Check.ppErrorInContext err ]
-              exitFailure
+      let needsClassic = isJust safeOverride || any (requestsRSTTChecks . snd) modules
+          allowHolesFlag = typecheckAllowHoles options
+      if nbeRequested && not needsClassic
+        then typecheckNbE allowHolesFlag modules
+        else do
+          when nbeRequested $
+            hPutStrLn stderr "Using the classic checker for the requested RSTT mode."
+          typecheckClassic allowHolesFlag (typecheckJson options) safeOverride modules
 
-    Typecheck (TypecheckOptions {typecheckChecker = Just checker}) _
-      | checker /= "classic" -> do
-      putStrLn "Unknown --checker (use classic or nbe)"
-      exitFailure
-
-    Typecheck (TypecheckOptions {typecheckAllowHoles = allowHolesFlag, typecheckJson = jsonFlag, typecheckRSTTSafe = safeFlag}) paths -> do
-      safeOverride <- case safeFlag of
-        Nothing -> pure Nothing
-        Just "warn" -> pure (Just RSTTSafeWarn)
-        Just "error" -> pure (Just RSTTSafeError)
-        Just "off" -> pure (Just RSTTSafeOff)
-        Just _ -> do
-          putStrLn "Unknown --rstt-safe mode (use warn, error, or off)"
-          exitFailure
-      modules <- parseRzkFilesOrStdin paths
-      let baseContext = if jsonFlag || allowHolesFlag then allowHoles emptyContext else emptyContext
-          result = checkedModules modules (baseContext { ctxRSTTSafeOverride = safeOverride })
-          reportError err = do
-            putStrLn "An error occurred when typechecking!"
-            putStrLn $ unlines
-              [ "Type Error:"
-              , ppTypeErrorInScopedContext BottomUp err
-              ]
-      if jsonFlag
-        -- Machine-readable mode: emit every diagnostic (type errors as errors,
-        -- holes as hints) as a JSON array on stdout; progress goes to stderr.
-        -- Exit non-zero iff there is an error-severity diagnostic.
-        then do
-          let diagnostics = case result of
-                Left err -> [diagnoseTypeError BottomUp err]
-                Right (Checked _ctx _decls errors warnings, holes) ->
-                  map (diagnoseTypeError BottomUp) errors
-                    ++ map diagnoseCheckWarning warnings
-                    ++ map diagnoseHole holes
-          BL8.putStrLn (encode diagnostics)
-          when (any ((== SeverityError) . diagnosticSeverity) diagnostics) exitFailure
-        else if allowHolesFlag
-          then case result of
-            Left err -> reportError err >> exitFailure
-            Right (Checked _ctx _decls errors warnings, holes) -> do
-              forM_ warnings (putStrLn . ppCheckWarning)
-              forM_ holes (putStr . ppHoleInfo)
-              case errors of
-                [] -> putStrLn ("Everything is ok! (" <> show (length holes) <> " hole(s))")
-                _  -> do forM_ errors reportError; exitFailure
-          else case result of
-            Left err -> reportError err >> exitFailure
-            Right (Checked _ _ errors warnings, _) -> do
-              forM_ warnings (putStrLn . ppCheckWarning)
-              case errors of
-                [] -> putStrLn "Everything is ok!"
-                _ -> do forM_ errors reportError; exitFailure
-
-    Lsp ->
 #ifdef LSP_ENABLED
-      void runLsp
+    Lsp (LspOptions checker) ->
+      case checker of
+        Nothing        -> void (runLspWithChecker ClassicChecker)
+        Just "classic" -> void (runLspWithChecker ClassicChecker)
+        Just "nbe"     -> void (runLspWithChecker NbeChecker)
+        _              -> putStrLn "Unknown --checker (use classic or nbe)" >> exitFailure
 #else
-      error "rzk lsp is not supported with this build"
+    Lsp _ -> error "rzk lsp is not supported with this build"
 #endif
 
     Format (FormatOptions {check, write}) paths -> do
@@ -201,3 +160,61 @@ main = do
       | versionJson -> BL8.putStrLn (encode versionInfo)
       | versionFull -> putStr (ppVersionInfo versionInfo)
       | otherwise   -> putStrLn versionString
+
+typecheckNbE :: Bool -> [(FilePath, Syntax.Module)] -> IO ()
+typecheckNbE allowHolesFlag modules = do
+  let options = Check.defaultOptions
+        { Check.optHoles = if allowHolesFlag then Check.HolesDeferred else Check.HolesAreErrors }
+  case Check.checkModules options modules of
+    Check.Checked _ctx _decls errors warnings hints holes -> do
+      forM_ warnings (putStrLn . Check.ppWarning)
+      forM_ hints (putStrLn . Check.ppHint)
+      forM_ holes (putStr . Check.ppHoleInfo)
+      case errors of
+        [] -> putStrLn "Everything is ok!"
+        _  -> do
+          forM_ errors $ \err -> putStrLn $ unlines
+            [ "An error occurred when typechecking!"
+            , "Type Error:"
+            , Check.ppErrorInContext err ]
+          exitFailure
+
+typecheckClassic :: Bool -> Bool -> Maybe RSTTSafeMode -> [(FilePath, Syntax.Module)] -> IO ()
+typecheckClassic allowHolesFlag jsonFlag safeOverride modules = do
+  let baseContext = if jsonFlag || allowHolesFlag then allowHoles emptyContext else emptyContext
+      result = checkedModules modules (baseContext { ctxRSTTSafeOverride = safeOverride })
+      reportError err = do
+        putStrLn "An error occurred when typechecking!"
+        putStrLn $ unlines
+          [ "Type Error:"
+          , ppTypeErrorInScopedContext BottomUp err
+          ]
+  if jsonFlag
+    -- Machine-readable mode: emit every diagnostic (type errors as errors,
+    -- holes as hints) as a JSON array on stdout; progress goes to stderr.
+    -- Exit non-zero iff there is an error-severity diagnostic.
+    then do
+      let diagnostics = case result of
+            Left err -> [diagnoseTypeError BottomUp err]
+            Right (Checked _ctx _decls errors warnings, holes) ->
+              map (diagnoseTypeError BottomUp) errors
+                ++ map diagnoseCheckWarning warnings
+                ++ map diagnoseHole holes
+      BL8.putStrLn (encode diagnostics)
+      when (any ((== SeverityError) . diagnosticSeverity) diagnostics) exitFailure
+    else if allowHolesFlag
+      then case result of
+        Left err -> reportError err >> exitFailure
+        Right (Checked _ctx _decls errors warnings, holes) -> do
+          forM_ warnings (putStrLn . ppCheckWarning)
+          forM_ holes (putStr . ppHoleInfo)
+          case errors of
+            [] -> putStrLn ("Everything is ok! (" <> show (length holes) <> " hole(s))")
+            _  -> do forM_ errors reportError; exitFailure
+      else case result of
+        Left err -> reportError err >> exitFailure
+        Right (Checked _ _ errors warnings, _) -> do
+          forM_ warnings (putStrLn . ppCheckWarning)
+          case errors of
+            [] -> putStrLn "Everything is ok!"
+            _ -> do forM_ errors reportError; exitFailure

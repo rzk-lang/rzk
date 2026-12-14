@@ -25,6 +25,7 @@ extra-source-files:
     test/typecheck/cases/happy-data-bool.rzk
     test/typecheck/cases/happy-data-circle.rzk
     test/typecheck/cases/happy-data-coprod.rzk
+    test/typecheck/cases/happy-data-directed-faces.rzk
     test/typecheck/cases/happy-data-eliminator-reascription.rzk
     test/typecheck/cases/happy-data-empty.rzk
     test/typecheck/cases/happy-data-eta-short.rzk
@@ -65,15 +66,24 @@ extra-source-files:
     test/typecheck/cases/happy-match-modal.rzk
     test/typecheck/cases/happy-meta-prefix-option-off.rzk
     test/typecheck/cases/happy-meta-prefix-plumbing.rzk
+    test/typecheck/cases/happy-modal-application-conversion.rzk
     test/typecheck/cases/happy-modal-basics.rzk
     test/typecheck/cases/happy-modal-disjunction-lock.rzk
     test/typecheck/cases/happy-modal-extract-external-lock.rzk
     test/typecheck/cases/happy-modal-flat-recOR-under-op.rzk
     test/typecheck/cases/happy-modal-flat-under-op.rzk
     test/typecheck/cases/happy-modal-inv.rzk
+    test/typecheck/cases/happy-modal-lambda-annotation.rzk
+    test/typecheck/cases/happy-modal-lambda-parameter.rzk
     test/typecheck/cases/happy-modal-let-dependent-payload.rzk
     test/typecheck/cases/happy-modal-let-into.rzk
     test/typecheck/cases/happy-modal-let-restricted.rzk
+    test/typecheck/cases/happy-modal-let-sigma.rzk
+    test/typecheck/cases/happy-modal-let-value-conversion.rzk
+    test/typecheck/cases/happy-modal-pair-conversion.rzk
+    test/typecheck/cases/happy-modal-pi-domain-conversion.rzk
+    test/typecheck/cases/happy-modal-shaped-lambda-annotation.rzk
+    test/typecheck/cases/happy-modal-sigma-domain-conversion.rzk
     test/typecheck/cases/happy-modal-tope-bot.rzk
     test/typecheck/cases/happy-modal-tope-disjunctions.rzk
     test/typecheck/cases/happy-modal-tope-lock-chains.rzk
@@ -88,6 +98,7 @@ extra-source-files:
     test/typecheck/cases/happy-op-hom-to-hom.rzk
     test/typecheck/cases/happy-pattern-restricted-sigma.rzk
     test/typecheck/cases/happy-pi-codomain-under-shape.rzk
+    test/typecheck/cases/happy-pi-shape-entailment.rzk
     test/typecheck/cases/happy-points-equal-by-topes.rzk
     test/typecheck/cases/happy-recbot-term-wellformed.rzk
     test/typecheck/cases/happy-recor-decided-at-refinement.rzk
@@ -143,6 +154,16 @@ extra-source-files:
     test/typecheck/cases/ill-data-cube-param.rzk
     test/typecheck/cases/ill-data-cube-universe-field.rzk
     test/typecheck/cases/ill-data-cube-universe-index.rzk
+    test/typecheck/cases/ill-data-directed-index.rzk
+    test/typecheck/cases/ill-data-directed-lattice-interval.rzk
+    test/typecheck/cases/ill-data-directed-match.rzk
+    test/typecheck/cases/ill-data-directed-method.rzk
+    test/typecheck/cases/ill-data-directed-modal.rzk
+    test/typecheck/cases/ill-data-directed-opaque-guard.rzk
+    test/typecheck/cases/ill-data-directed-overlap.rzk
+    test/typecheck/cases/ill-data-directed-parameter.rzk
+    test/typecheck/cases/ill-data-directed-recursive.rzk
+    test/typecheck/cases/ill-data-directed-schema.rzk
     test/typecheck/cases/ill-data-duplicate-constructor.rzk
     test/typecheck/cases/ill-data-eliminator-duplicate.rzk
     test/typecheck/cases/ill-data-eliminator-mismatch.rzk
@@ -210,16 +231,18 @@ extra-source-files:
     test/typecheck/cases/ill-match-modal-inaccessible.rzk
     test/typecheck/cases/ill-match-modal-motive.rzk
     test/typecheck/cases/ill-match-modal-recursive.rzk
-    test/typecheck/cases/ill-match-modal-sharp.rzk
     test/typecheck/cases/ill-match-modal-sharp-multiple-constructors.rzk
+    test/typecheck/cases/ill-match-modal-sharp.rzk
     test/typecheck/cases/ill-match-not-data.rzk
     test/typecheck/cases/ill-match-unknown-branch.rzk
+    test/typecheck/cases/ill-modal-application-without-face.rzk
     test/typecheck/cases/ill-modal-b-no-dist.rzk
     test/typecheck/cases/ill-modal-flat-no-commute.rzk
     test/typecheck/cases/ill-modal-let-into-body.rzk
     test/typecheck/cases/ill-modal-not-modal.rzk
     test/typecheck/cases/ill-modal-op-at-plain.rzk
     test/typecheck/cases/ill-modal-op-under-flat.rzk
+    test/typecheck/cases/ill-modal-pi-codomain-lock.rzk
     test/typecheck/cases/ill-modal-plain-under-flat.rzk
     test/typecheck/cases/ill-modal-plain-under-op.rzk
     test/typecheck/cases/ill-modal-recBOT-under-op-no-contradiction.rzk
@@ -230,6 +253,7 @@ extra-source-files:
     test/typecheck/cases/ill-modal-sharp-recOR-plain-var.rzk
     test/typecheck/cases/ill-modal-sharp-under-flat.rzk
     test/typecheck/cases/ill-modal-sharp-under-op.rzk
+    test/typecheck/cases/ill-modal-sigma-second-lock.rzk
     test/typecheck/cases/ill-modal-tope-bot.rzk
     test/typecheck/cases/ill-modal-tope-cross-modality.rzk
     test/typecheck/cases/ill-modal-tope-disjunctions.rzk
@@ -240,6 +264,7 @@ extra-source-files:
     test/typecheck/cases/ill-not-pair-first-unit.rzk
     test/typecheck/cases/ill-not-pair-second-unit.rzk
     test/typecheck/cases/ill-param-untyped-pattern.rzk
+    test/typecheck/cases/ill-pi-shape-entailment.rzk
     test/typecheck/cases/ill-rec-or-overlap-incoherent.rzk
     test/typecheck/cases/ill-recbot-term-not-function.rzk
     test/typecheck/cases/ill-recbot-term-undefined.rzk
@@ -357,6 +382,7 @@ extra-source-files:
     test/typecheck/cases/happy-data-bool.expect.yaml
     test/typecheck/cases/happy-data-circle.expect.yaml
     test/typecheck/cases/happy-data-coprod.expect.yaml
+    test/typecheck/cases/happy-data-directed-faces.expect.yaml
     test/typecheck/cases/happy-data-eliminator-reascription.expect.yaml
     test/typecheck/cases/happy-data-empty.expect.yaml
     test/typecheck/cases/happy-data-eta-short.expect.yaml
@@ -397,15 +423,24 @@ extra-source-files:
     test/typecheck/cases/happy-match-modal.expect.yaml
     test/typecheck/cases/happy-meta-prefix-option-off.expect.yaml
     test/typecheck/cases/happy-meta-prefix-plumbing.expect.yaml
+    test/typecheck/cases/happy-modal-application-conversion.expect.yaml
     test/typecheck/cases/happy-modal-basics.expect.yaml
     test/typecheck/cases/happy-modal-disjunction-lock.expect.yaml
     test/typecheck/cases/happy-modal-extract-external-lock.expect.yaml
     test/typecheck/cases/happy-modal-flat-recOR-under-op.expect.yaml
     test/typecheck/cases/happy-modal-flat-under-op.expect.yaml
     test/typecheck/cases/happy-modal-inv.expect.yaml
+    test/typecheck/cases/happy-modal-lambda-annotation.expect.yaml
+    test/typecheck/cases/happy-modal-lambda-parameter.expect.yaml
     test/typecheck/cases/happy-modal-let-dependent-payload.expect.yaml
     test/typecheck/cases/happy-modal-let-into.expect.yaml
     test/typecheck/cases/happy-modal-let-restricted.expect.yaml
+    test/typecheck/cases/happy-modal-let-sigma.expect.yaml
+    test/typecheck/cases/happy-modal-let-value-conversion.expect.yaml
+    test/typecheck/cases/happy-modal-pair-conversion.expect.yaml
+    test/typecheck/cases/happy-modal-pi-domain-conversion.expect.yaml
+    test/typecheck/cases/happy-modal-shaped-lambda-annotation.expect.yaml
+    test/typecheck/cases/happy-modal-sigma-domain-conversion.expect.yaml
     test/typecheck/cases/happy-modal-tope-bot.expect.yaml
     test/typecheck/cases/happy-modal-tope-disjunctions.expect.yaml
     test/typecheck/cases/happy-modal-tope-lock-chains.expect.yaml
@@ -420,6 +455,7 @@ extra-source-files:
     test/typecheck/cases/happy-op-hom-to-hom.expect.yaml
     test/typecheck/cases/happy-pattern-restricted-sigma.expect.yaml
     test/typecheck/cases/happy-pi-codomain-under-shape.expect.yaml
+    test/typecheck/cases/happy-pi-shape-entailment.expect.yaml
     test/typecheck/cases/happy-points-equal-by-topes.expect.yaml
     test/typecheck/cases/happy-recbot-term-wellformed.expect.yaml
     test/typecheck/cases/happy-recor-decided-at-refinement.expect.yaml
@@ -475,6 +511,16 @@ extra-source-files:
     test/typecheck/cases/ill-data-cube-param.expect.yaml
     test/typecheck/cases/ill-data-cube-universe-field.expect.yaml
     test/typecheck/cases/ill-data-cube-universe-index.expect.yaml
+    test/typecheck/cases/ill-data-directed-index.expect.yaml
+    test/typecheck/cases/ill-data-directed-lattice-interval.expect.yaml
+    test/typecheck/cases/ill-data-directed-match.expect.yaml
+    test/typecheck/cases/ill-data-directed-method.expect.yaml
+    test/typecheck/cases/ill-data-directed-modal.expect.yaml
+    test/typecheck/cases/ill-data-directed-opaque-guard.expect.yaml
+    test/typecheck/cases/ill-data-directed-overlap.expect.yaml
+    test/typecheck/cases/ill-data-directed-parameter.expect.yaml
+    test/typecheck/cases/ill-data-directed-recursive.expect.yaml
+    test/typecheck/cases/ill-data-directed-schema.expect.yaml
     test/typecheck/cases/ill-data-duplicate-constructor.expect.yaml
     test/typecheck/cases/ill-data-eliminator-duplicate.expect.yaml
     test/typecheck/cases/ill-data-eliminator-mismatch.expect.yaml
@@ -542,16 +588,18 @@ extra-source-files:
     test/typecheck/cases/ill-match-modal-inaccessible.expect.yaml
     test/typecheck/cases/ill-match-modal-motive.expect.yaml
     test/typecheck/cases/ill-match-modal-recursive.expect.yaml
-    test/typecheck/cases/ill-match-modal-sharp.expect.yaml
     test/typecheck/cases/ill-match-modal-sharp-multiple-constructors.expect.yaml
+    test/typecheck/cases/ill-match-modal-sharp.expect.yaml
     test/typecheck/cases/ill-match-not-data.expect.yaml
     test/typecheck/cases/ill-match-unknown-branch.expect.yaml
+    test/typecheck/cases/ill-modal-application-without-face.expect.yaml
     test/typecheck/cases/ill-modal-b-no-dist.expect.yaml
     test/typecheck/cases/ill-modal-flat-no-commute.expect.yaml
     test/typecheck/cases/ill-modal-let-into-body.expect.yaml
     test/typecheck/cases/ill-modal-not-modal.expect.yaml
     test/typecheck/cases/ill-modal-op-at-plain.expect.yaml
     test/typecheck/cases/ill-modal-op-under-flat.expect.yaml
+    test/typecheck/cases/ill-modal-pi-codomain-lock.expect.yaml
     test/typecheck/cases/ill-modal-plain-under-flat.expect.yaml
     test/typecheck/cases/ill-modal-plain-under-op.expect.yaml
     test/typecheck/cases/ill-modal-recBOT-under-op-no-contradiction.expect.yaml
@@ -562,6 +610,7 @@ extra-source-files:
     test/typecheck/cases/ill-modal-sharp-recOR-plain-var.expect.yaml
     test/typecheck/cases/ill-modal-sharp-under-flat.expect.yaml
     test/typecheck/cases/ill-modal-sharp-under-op.expect.yaml
+    test/typecheck/cases/ill-modal-sigma-second-lock.expect.yaml
     test/typecheck/cases/ill-modal-tope-bot.expect.yaml
     test/typecheck/cases/ill-modal-tope-cross-modality.expect.yaml
     test/typecheck/cases/ill-modal-tope-disjunctions.expect.yaml
@@ -572,6 +621,7 @@ extra-source-files:
     test/typecheck/cases/ill-not-pair-first-unit.expect.yaml
     test/typecheck/cases/ill-not-pair-second-unit.expect.yaml
     test/typecheck/cases/ill-param-untyped-pattern.expect.yaml
+    test/typecheck/cases/ill-pi-shape-entailment.expect.yaml
     test/typecheck/cases/ill-rec-or-overlap-incoherent.expect.yaml
     test/typecheck/cases/ill-recbot-term-not-function.expect.yaml
     test/typecheck/cases/ill-recbot-term-undefined.expect.yaml
@@ -725,6 +775,8 @@ library
       Rzk.Check.Syntax
       Rzk.Check.Topes
       Rzk.Check.Value
+      Rzk.Data.Match
+      Rzk.Data.Role
       Rzk.Diagnostic
       Rzk.Format
       Rzk.Main
@@ -780,6 +832,7 @@ library
     cpp-options: -DLSP_ENABLED
   if flag(lsp) && !impl(ghcjs)
     exposed-modules:
+        Language.Rzk.VSCode.Checker
         Language.Rzk.VSCode.Config
         Language.Rzk.VSCode.Env
         Language.Rzk.VSCode.Handlers

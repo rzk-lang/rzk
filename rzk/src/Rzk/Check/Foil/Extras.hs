@@ -6,6 +6,7 @@
 -- representations of 'NameMap' or 'Substitution'.
 module Rzk.Check.Foil.Extras
   ( replaceName
+  , mapNameMap
   , nameMapFromList
   , singletonSubstitution
   ) where
@@ -19,6 +20,10 @@ import qualified Data.IntMap                 as IntMap
 -- guarantees that the key is present, as in the entry map of a context.
 replaceName :: Name n -> a -> NameMap n a -> NameMap n a
 replaceName name value (NameMap m) = NameMap (IntMap.insert (Foil.nameId name) value m)
+
+-- | Transform the values of a total name map.
+mapNameMap :: (a -> b) -> NameMap n a -> NameMap n b
+mapNameMap f (NameMap entries) = NameMap (IntMap.map f entries)
 
 -- | Build a total name map from all scoped names and their values. Later
 -- duplicate entries win; the caller supplies every name in the scope.

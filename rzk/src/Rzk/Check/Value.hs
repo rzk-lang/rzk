@@ -17,7 +17,8 @@
 -- checker's context.
 --
 -- Evaluation is the library's; this module gives it the elimination rules
--- (β, the projections, path induction, @let@, a @recOR@ whose guard the tope
+-- (β, the projections, path induction, @let@, ι-reduction of generated data
+-- eliminators, a @recOR@ whose guard the tope
 -- context entails, the lattice and flip operations of the cube layer, the
 -- connectives of the tope layer), the η laws of λ and pairs, what each
 -- binder adds to the context, how two nodes compare (subtyping in the
@@ -112,6 +113,8 @@ module Rzk.Check.Value
   , vrecBottom
     -- * Elimination
   , appValue
+  , modalPayload
+  , collectValueSpine
   , firstValue
   , secondValue
   , codomainAt
@@ -128,9 +131,9 @@ module Rzk.Check.Value
   , patternValue
   , bindPattern
   , patternEntries
-  , letEntries
   , singlePattern
   , underPattern
+  , underLetPattern
   , underFreshVar
   , isCube
   , topShapeValue
@@ -141,6 +144,7 @@ module Rzk.Check.Value
   , cubeOfType
   , entailsValue
   , assumeValue
+  , piDomainEntails
   , topeAndValue
   , recOrType
     -- * Types of neutrals
@@ -150,6 +154,7 @@ module Rzk.Check.Value
     -- * Holes
   ) where
 
+import qualified Control.Monad               as Monad
 import           Control.Monad.Foil          (DExt, Distinct, NameBinder, Scope)
 import qualified Control.Monad.Foil          as Foil
 import           Control.Monad.Free.Foil     (AST (..), ScopedAST (..))
@@ -170,6 +175,7 @@ import qualified FreeFoil.NbE.Conversion     as Conv
 
 import           Language.Rzk.Foil.Names     (TModality (..), VarIdent)
 import           Rzk.Check.Context
+import           Rzk.Check.Modality         (comp)
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
 
@@ -194,20 +200,19 @@ instance HasDefinitions Context Pattern Sig where
   contextUnfolding _ ctx folded unfolded = case ctxUnfolding ctx of
     Folded   -> folded
     Unfolded -> unfolded
+  -- As in the classic checker's spine comparison, congruence keeps a
+  -- shared definition folded while comparing its arguments by conversion.
+  -- Unfolding the head first can duplicate those arguments throughout its body.
   {-# INLINE contextGlueSpeculation #-}
   contextGlueSpeculation _ ctx x _ y _ = case ctxApproximation ctx of
     ApproxRigid
-      | x == y    -> TryFolded ctx { ctxApproximation = ApproxFlex } (Just ctx { ctxApproximation = ApproxFull })
+      | x == y    -> TryFolded ctx (Just ctx { ctxApproximation = ApproxFull })
       | otherwise -> CompareUnfolded ctx
     ApproxFlex
       | x == y    -> TryFolded ctx Nothing
       | otherwise -> Unrelated
-    -- Two equal names are compared by their arguments first here too:
-    -- unfolding them again at every level would normalise a repeated
-    -- definition once per occurrence, exponentially in its nesting, where
-    -- the old checker compared spines on one definition by congruence.
     ApproxFull
-      | x == y    -> TryFolded ctx { ctxApproximation = ApproxFlex } (Just ctx)
+      | x == y    -> TryFolded ctx (Just ctx)
       | otherwise -> CompareUnfolded ctx
   {-# INLINE contextUnfoldGlued #-}
   contextUnfoldGlued _ ctx _ _ = case ctxApproximation ctx of
@@ -219,7 +224,7 @@ instance HasDefinitions Context Pattern Sig where
 instance HasHeads Sig where
   {-# INLINE headsWith #-}
   headsWith hd other = \case
-    AppF f x           -> AppF (hd f) (other x)
+    AppF md f x        -> AppF md (hd f) (other x)
     FirstF p           -> FirstF (hd p)
     SecondF p          -> SecondF (hd p)
     IdJF tA a tC d x p -> IdJF (other tA) (other a) (other tC) (other d) (other x) (hd p)
@@ -258,13 +263,28 @@ compareRestrictionsWith matching unmatched expected allActual = go expected allA
 instance Eval Context Pattern Sig where
   {-# INLINABLE evalSig #-}
   evalSig scope ctx env = \case
-    AppF fun arg -> appValue scope ctx (ev fun) (ev arg)
+    AppF md fun arg -> applyValue scope ctx (Just md) (ev fun) (evUnder md arg)
+    PairF md a b -> NbE.vnode (PairF md (evUnder md a) (ev b))
     FirstF p -> firstValueIn scope ctx (ev p)
     SecondF p -> secondValueIn scope ctx (ev p)
     AnnF term ty -> NbE.eliminate (ev term) $ \case
       VRecOr rs -> NbE.vnode (AnnF (NbE.vnode (RecOrF rs)) (ev ty))
       other -> NbE.fromWhnf other
     LetF _mty val body -> evalScope scope ctx env body (ev val)
+    LambdaF param body ->
+      NbE.vsuspended env (LambdaF (fmap evalParam param) body)
+    TypeShapeF md dom shape -> NbE.vnode (TypeShapeF md (evUnder md dom) (fmap ev shape))
+    TypeFunF md dom shape ret ->
+      NbE.vsuspended env (TypeFunF md (evUnder md dom) (fmap ev shape) ret)
+    TypeSigmaF md dom ret -> NbE.vsuspended env (TypeSigmaF md (evUnder md dom) ret)
+    TypeModalF md ty -> NbE.vnode (TypeModalF md (evUnder md ty))
+    ModAppF md val -> modalApplication md (evUnder md val)
+    ModExtractF app inn val -> extractValue app inn (evUnder app val)
+    LetModF app inn ty motive val body ->
+      let value = evUnder app val
+      in case modalPayload app inn value of
+           Just payload -> evalScope scope ctx env body payload
+           Nothing -> NbE.vsuspended env (LetModF app inn (fmap ev ty) (fmap ev motive) value body)
     TypeAscF term _ty -> ev term
     IdJF tA a tC d x p -> idJValueIn scope ctx (ev tA) (ev a) (ev tC) (ev d) (ev x) (ev p)
     -- A face whose tope is ⊥ restricts nothing, and a type with no face
@@ -286,20 +306,10 @@ instance Eval Context Pattern Sig where
                | all (eqCore branch) branches -> ev branch
              _ -> NbE.vnode (RecOrF [ (guard, ev branch) | (guard, branch) <- rs' ])
     -- the cube layer
-    CubeFlipF t -> case NbE.force (ev t) of
-      VCubeUnflip t' -> t'
-      VCube2_0 -> opp (NbE.vnode Cube2_1F)
-      VCube2_1 -> opp (NbE.vnode Cube2_0F)
-      VCubeI_0 -> opp (NbE.vnode CubeI_1F)
-      VCubeI_1 -> opp (NbE.vnode CubeI_0F)
-      NbE.Stuck t' -> NbE.vnode (CubeFlipF t')
-    CubeUnflipF t -> case NbE.force (ev t) of
-      VCubeFlip t' -> t'
-      VModApp Op p | VCube2_0 <- NbE.force p -> NbE.vnode Cube2_1F
-      VModApp Op p | VCube2_1 <- NbE.force p -> NbE.vnode Cube2_0F
-      VModApp Op p | VCubeI_0 <- NbE.force p -> NbE.vnode CubeI_1F
-      VModApp Op p | VCubeI_1 <- NbE.force p -> NbE.vnode CubeI_0F
-      NbE.Stuck t' -> NbE.vnode (CubeUnflipF t')
+    CubeFlipF t -> flipValue (ev t)
+    CubeUnflipF t -> unflipValue (ev t)
+    TopeInvF t -> invertTope (ev t)
+    TopeUninvF t -> uninvertTope (ev t)
     CubeSupF l r -> supValue (ev l) (ev r)
     CubeInfF l r -> infValue (ev l) (ev r)
     -- the tope layer
@@ -315,7 +325,8 @@ instance Eval Context Pattern Sig where
     node -> NbE.evalNode scope ctx env node
     where
       ev = NbE.eval scope ctx env
-      opp = NbE.vnode . ModAppF Op
+      evUnder md = NbE.eval scope (lockContext md ctx) env
+      evalParam (Param md dom shape) = Param md (evUnder md dom) (fmap ev shape)
 
   -- The observers of a λ apply the other value to the pattern; those of a
   -- pair project it.
@@ -323,7 +334,9 @@ instance Eval Context Pattern Sig where
   etaMatchWith scoped term = \case
     -- the domain annotation is not compared: both sides have the same type
     LambdaF _ body -> Just (LambdaF Nothing (scoped body (EtaScoped appliedToPattern)))
-    PairF a b -> Just (PairF (term a (EtaTerm (\_ _ -> firstValue))) (term b (EtaTerm (\_ _ -> secondValue))))
+    PairF md a b -> Just (PairF md (term a (EtaTerm (\_ _ -> firstValue))) (term b (EtaTerm (\_ _ -> secondValue))))
+    ModAppF md payload | md /= Flat ->
+      Just (ModAppF md (term payload (EtaTerm (\_ _ -> extractValue Id md))))
     _ -> Nothing
 
   -- What a binder adds to the context.
@@ -339,7 +352,7 @@ instance Eval Context Pattern Sig where
       LetF (fmap term mty) (term val) (scoped body (letBinder mty val))
     LetModF app inn mty mmotive val body ->
       LetModF app inn (fmap term mty) (fmap term mmotive) (term val)
-        (scoped body opaqueBinder)
+        (scoped body (modalLetBinder app inn mty))
     MatchArmF body -> MatchArmF (scoped body opaqueBinder)
     node -> bimap (const noScopedPosition) term node
     where
@@ -377,15 +390,22 @@ instance Eval Context Pattern Sig where
     (_, RecBottomF) -> Just mempty
     (UnitF, _) -> Just mempty
     (_, UnitF) -> Just mempty
-    -- the modal fragment is not compared yet
-    (TypeModalF{}, _) -> Nothing
-    (_, TypeModalF{}) -> Nothing
-    (ModAppF{}, _) -> Nothing
-    (_, ModAppF{}) -> Nothing
-    (ModExtractF{}, _) -> Nothing
-    (_, ModExtractF{}) -> Nothing
-    (LetModF{}, _) -> Nothing
-    (_, LetModF{}) -> Nothing
+    (TypeModalF md a, TypeModalF md' b)
+      | md == md' -> Just (term a b (lockContext md ctx))
+    (ModAppF md a, ModAppF md' b)
+      | md == md' -> Just (term a b (lockContext md (withVariance Invariant ctx)))
+    -- The outer lock records how the value was checked. The inner
+    -- modality determines the counit, as in the classic comparison.
+    (ModExtractF app inn a, ModExtractF _ inn' b)
+      | inn == inn' -> Just (term a b (lockContext app (withVariance Invariant ctx)))
+    (LetModF app inn ty _ a body, LetModF app' inn' _ _ b body')
+      | app == app', inn == inn' -> Just $
+          term a b (lockContext app (withVariance Invariant ctx))
+          <> scoped body body' (withVariance Invariant ctx) (modalLetBinder app inn ty)
+    (PairF md a b, PairF md' a' b')
+      | md == md' -> Just $
+          term a a' (lockContext md (withVariance Invariant ctx))
+          <> term b b' (withVariance Invariant ctx)
 
     -- Two recORs are coherent branch by branch. Equal guards need only the
     -- corresponding branch comparison: coherence of both recORs supplies
@@ -427,7 +447,7 @@ instance Eval Context Pattern Sig where
     -- both by conversion, since a lambda is a term
     (LambdaF mpL bodyL, LambdaF mpR bodyR) -> Just $
       (case (mpL, mpR) of
-         (Just pL, Just pR) -> term (paramDomain pL) (paramDomain pR) (withVariance Invariant ctx)
+         (Just pL, Just pR) -> term (paramDomain pL) (paramDomain pR) (lockContext (paramModality pL) (withVariance Invariant ctx))
          _ -> mempty)
       <> scoped bodyL bodyR (withVariance Invariant ctx) (lambdasBinder mpL mpR)
 
@@ -436,7 +456,7 @@ instance Eval Context Pattern Sig where
     -- the tope context plays no part)
     (TypeShapeF md cubeL mshapeL, TypeShapeF md' cubeR mshapeR)
       | md == md' ->
-          let domain = term cubeL cubeR (withVariance (opposite (ctxVariance ctx)) ctx)
+          let domain = term cubeL cubeR (lockContext md (withVariance (opposite (ctxVariance ctx)) ctx))
           in case (mshapeL, mshapeR) of
                (Nothing, Nothing) -> Just domain
                (Just sL, Just sR) -> Just (domain <> term sL sR ctx)
@@ -446,23 +466,30 @@ instance Eval Context Pattern Sig where
                  Just (domain <> term sL top ctx)
                _ -> Nothing
 
-    -- Π: the domain in the opposite variance, the shapes as shapes, the
-    -- codomain under the binder
+    -- As in classic unification, the supertype's Π domain entails the
+    -- subtype's domain in the current face context.
     (TypeFunF md domL mshapeL retL, TypeFunF md' domR mshapeR retR)
       | md == md' ->
-          let ctx' = withVariance (opposite (ctxVariance ctx)) ctx
-              domain = term domL domR ctx'
-              shapes = case (mshapeL, mshapeR) of
-                (Nothing, Nothing) -> Just mempty
-                (Just sL, Just sR) -> Just (term sL sR ctx')
-                (Nothing, Just sR) | Just top <- shapeOrTop scope ctx domL Nothing ->
-                  Just (term top sR ctx')
-                (Just sL, Nothing) | Just top <- shapeOrTop scope ctx domR Nothing ->
-                  Just (term sL top ctx')
-                _ -> Nothing
-          in fmap (\s -> domain <> s <> scoped retL retR ctx (pisBinder md domR mshapeL mshapeR)) shapes
+          let variance = ctxVariance ctx
+              locked = lockContext md ctx
+              domainCtx = withSubject Nothing (withVariance (opposite variance) locked)
+              codomain dom = scoped retL retR ctx (pisBinder md dom mshapeL mshapeR)
+          in case (mshapeL, mshapeR) of
+               (Nothing, Nothing) -> Just (compareTerm domL domR domainCtx <> codomain domR)
+               _ -> do
+                 -- Check the cubes before applying both shapes to one point.
+                 Monad.guard (conv scope domainCtx domL domR)
+                 shapeL <- shapeOrTop scope locked domL mshapeL
+                 shapeR <- shapeOrTop scope locked domR mshapeR
+                 let dom = case variance of
+                       Covariant -> domL
+                       _         -> domR
+                 Monad.guard $ underFreshVar scope ctx md dom Nothing $ \scope' opened name ->
+                   let atPoint shape = appValue scope' opened (Foil.sink shape) (NbE.vvar name)
+                   in piDomainEntails scope' opened (atPoint shapeL) (atPoint shapeR)
+                 pure (compareTerm domL domR domainCtx <> codomain dom)
     (TypeSigmaF md aL bL, TypeSigmaF md' aR bR)
-      | md == md' -> Just (term aL aR ctx <> scoped bL bR ctx (sigmaBinder md aR))
+      | md == md' -> Just (term aL aR (lockContext md ctx) <> scoped bL bR ctx (sigmaBinder md aR))
     -- identity types: the carrier and the endpoints are terms, which agree
     -- by conversion; subtyping between endpoints that are types would let
     -- transport along a path identify any two elements
@@ -471,7 +498,8 @@ instance Eval Context Pattern Sig where
          (Just tL, Just tR) -> term tL tR (withVariance Invariant ctx)
          _ -> mempty)
         <> term xL xR (withVariance Invariant ctx) <> term yL yR (withVariance Invariant ctx)
-    (AppF fL xL, AppF fR xR) -> Just (hd fL fR ctx <> term xL xR (withVariance Invariant ctx))
+    (AppF md fL xL, AppF md' fR xR)
+      | md == md' -> Just (hd fL fR ctx <> term xL xR (lockContext md (withVariance Invariant ctx)))
 
     -- extension types: the underlying types, and the faces of the supertype
     -- covered by the faces of the subtype, agreeing where they overlap
@@ -538,6 +566,12 @@ instance Eval Context Pattern Sig where
     FirstF{}  -> refineNeutral scope ctx value
     SecondF{} -> refineNeutral scope ctx value
     IdJF{}    -> refineNeutral scope ctx value
+    ModExtractF app inn val ->
+      extractValue app inn (NbE.refine scope (lockContext app ctx) val)
+    LetModF app inn _ _ val _
+      | VLetMod env _ _ _ _ _ body <- NbE.forceFolded value
+      , Just payload <- modalPayload app inn (NbE.refine scope (lockContext app ctx) val) ->
+          evalScope scope ctx env body payload
     AnnF term _
       | VRecOr rs <- NbE.force term, Just b <- entailedRecOrBranch scope ctx rs -> NbE.refine scope ctx b
     AnnF{}    -> refineNeutral scope ctx value
@@ -611,7 +645,7 @@ refinedNeutral scope ctx value = do
   let ty = neutralType scope ctx neutral
   case NbE.force (stripRestrictions ty) of
     VTypeUnit -> Just vunit
-    _ -> refineNeutral scope ctx <$>
+    _ -> NbE.refine scope ctx <$>
            listToMaybe [ t | (tope, t) <- restrictionsOf ty, entailsValue scope ctx tope ]
 
 -- | The first branch of a @recOR@ whose guard the context entails.
@@ -777,13 +811,13 @@ pattern VTypeSigma env x1 x2 x3 <- NbE.VSuspended env (TypeSigmaF x1 x2 x3)
 pattern VTypeId :: Value n -> Maybe (Value n) -> Value n -> Whnf n
 pattern VTypeId x1 x2 x3 <- NbE.VNode (TypeIdF x1 x2 x3)
 pattern VApp :: Value n -> Value n -> Whnf n
-pattern VApp x1 x2 <- NbE.VNode (AppF x1 x2)
+pattern VApp x1 x2 <- NbE.VNode (AppF _ x1 x2)
 pattern VLet :: () => Distinct i => Env i n -> Maybe (Value n) -> Value n -> ScopedCore i -> Whnf n
 pattern VLet env x1 x2 x3 <- NbE.VSuspended env (LetF x1 x2 x3)
 pattern VLambda :: () => Distinct i => Env i n -> Maybe (Param (Value n)) -> ScopedCore i -> Whnf n
 pattern VLambda env x1 x2 <- NbE.VSuspended env (LambdaF x1 x2)
 pattern VPair :: Value n -> Value n -> Whnf n
-pattern VPair x1 x2 <- NbE.VNode (PairF x1 x2)
+pattern VPair x1 x2 <- NbE.VNode (PairF _ x1 x2)
 pattern VFirst :: Value n -> Whnf n
 pattern VFirst x1 <- NbE.VNode (FirstF x1)
 pattern VSecond :: Value n -> Whnf n
@@ -817,6 +851,77 @@ pattern VLetMod env x1 x2 x3 x4 x5 x6 <- NbE.VSuspended env (LetModF x1 x2 x3 x4
 pattern VHole :: Maybe VarIdent -> Whnf n
 pattern VHole x1 <- NbE.VNode (HoleF x1)
 
+-- * Modal values
+
+modalApplication :: TModality -> Value n -> Value n
+modalApplication md value = case force value of
+  VModExtract _ inn original | inn == md -> original
+  _ -> vnode (ModAppF md value)
+
+extractValue :: TModality -> TModality -> Value n -> Value n
+extractValue app inn value = case force value of
+  VModApp md payload | md == inn -> payload
+  _ -> vnode (ModExtractF app inn value)
+
+-- | Modal introductions compute under every modality. The right adjoints
+-- also allow extracting a neutral value.
+modalPayload :: TModality -> TModality -> Value n -> Maybe (Value n)
+modalPayload app inn value = case force value of
+  VModApp md payload | md == inn -> Just payload
+  _ | inn /= Flat -> Just (extractValue app inn value)
+    | otherwise -> Nothing
+
+flipValue :: Value n -> Value n
+flipValue value = case force value of
+  VCubeUnflip t -> t
+  VCube2_0 -> modalApplication Op (vnode Cube2_1F)
+  VCube2_1 -> modalApplication Op (vnode Cube2_0F)
+  VCubeI_0 -> modalApplication Op (vnode CubeI_1F)
+  VCubeI_1 -> modalApplication Op (vnode CubeI_0F)
+  NbE.Stuck t -> vnode (CubeFlipF t)
+
+unflipValue :: Value n -> Value n
+unflipValue value = case force value of
+  VCubeFlip t -> t
+  VModApp Op p | VCube2_0 <- force p -> vnode Cube2_1F
+  VModApp Op p | VCube2_1 <- force p -> vnode Cube2_0F
+  VModApp Op p | VCubeI_0 <- force p -> vnode CubeI_1F
+  VModApp Op p | VCubeI_1 <- force p -> vnode CubeI_0F
+  NbE.Stuck t -> vnode (CubeUnflipF t)
+
+invertTope :: Value n -> Value n
+invertTope tope = case force tope of
+  VTopeUninv t -> t
+  VTopeTop -> underOp (vnode TopeTopF)
+  VTopeBottom -> underOp vtopeBottom
+  VTopeLEQ x y -> reflect TopeLEQF x y
+  VTopeEQ x y -> reflect TopeEQF x y
+  VTopeAnd l r -> distribute TopeAndF l r
+  VTopeOr l r -> distribute TopeOrF l r
+  _ -> vnode (TopeInvF tope)
+  where
+    underOp = modalApplication Op
+    extract = extractValue Id Op
+    reflect mk x y = underOp (vnode (mk (extract (flipValue y)) (extract (flipValue x))))
+    distribute mk l r = underOp (vnode (mk (extract (invertTope l)) (extract (invertTope r))))
+
+uninvertTope :: Value n -> Value n
+uninvertTope tope = case force tope of
+  VTopeInv t -> t
+  VModApp Op t -> go t
+  _ -> vnode (TopeUninvF tope)
+  where
+    go t = case force t of
+      VTopeTop -> t
+      VTopeBottom -> t
+      VTopeAnd l r -> topeAndValue (go l) (go r)
+      VTopeOr l r -> vnode (TopeOrF (go l) (go r))
+      VTopeLEQ x y -> reflect TopeLEQF x y
+      VTopeEQ x y -> reflect TopeEQF x y
+      _ -> vnode (TopeUninvF (modalApplication Op t))
+    reflect mk x y =
+      vnode (mk (unflipValue (modalApplication Op y)) (unflipValue (modalApplication Op x)))
+
 -- * Elimination
 
 -- | Apply a function value: a λ enters its body under the pattern bound to
@@ -824,14 +929,92 @@ pattern VHole x1 <- NbE.VNode (HoleF x1)
 -- is an application of as a side condition.
 appValue :: Distinct n => Scope n -> Context n -> Value n -> Value n -> Value n
 {-# INLINE appValue #-}
-appValue scope ctx fun arg = NbE.eliminate fun $ \case
+appValue scope ctx = applyValue scope ctx Nothing
+
+applyValue :: Distinct n => Scope n -> Context n -> Maybe TModality -> Value n -> Value n -> Value n
+applyValue scope ctx modality fun arg = NbE.eliminate fun $ \case
   VLambda env _ body -> evalScope scope ctx env body arg
   VRecBottom -> vrecBottom
-  NbE.Stuck fun' -> case asNeutral fun' of
-    Just neutral | Just (Family _ _ (Just shape)) <- familyOf (neutralType scope ctx neutral)
-                 , not (isTopShape shape) ->
-        topeAndValue (appValue scope ctx shape arg) (NbE.vnode (AppF fun' arg))
-    _ -> annotated scope ctx (NbE.vnode (AppF fun' arg))
+  NbE.Stuck fun' -> case tryDataElimStep scope ctx fun' arg of
+    Just stepped -> stepped
+    Nothing ->
+      let funType = neutralType scope ctx <$> asNeutral fun'
+          family = funType >>= familyOf
+          inferredModality = case family of
+            Just (Family md _ _) -> md
+            Nothing -> case funType >>= piOf of
+              Just (Pi _ md _ _ _) -> md
+              Nothing              -> Id
+          stuck = NbE.vnode (AppF (fromMaybe inferredModality modality) fun' arg)
+      in case family of
+           Just (Family _ _ (Just shape)) | not (isTopShape shape) ->
+             topeAndValue (appValue scope ctx shape arg) stuck
+           _ -> annotated scope ctx stuck
+
+-- | The head and arguments of a value application spine, in application order.
+-- Annotations take no part in the spine; glued definitions unfold as needed.
+collectValueSpine :: Value n -> (Value n, [Value n])
+collectValueSpine = go []
+  where
+    go args value = case NbE.force value of
+      VAnn term _ -> go args term
+      VApp fun arg -> go (arg : args) fun
+      _ -> (value, args)
+
+-- | Fire the ι-rule when a generated eliminator receives a fully applied
+-- point constructor as its scrutinee. Recursive fields receive an induction
+-- hypothesis immediately after the field, as in the generated method types.
+tryDataElimStep
+  :: Distinct n
+  => Scope n -> Context n -> Value n -> Value n -> Maybe (Value n)
+tryDataElimStep scope ctx fun arg =
+  let (headValue, headArgs) = collectValueSpine fun
+      args = headArgs <> [arg]
+   in case NbE.force headValue of
+    NbE.VVar elimName -> case entryDataRole (lookupEntry elimName ctx) of
+      Just (DataRole dataType numParams (DataElimKind md numMethods numIndices _kind))
+        | (prefix, rest) <- splitAt (numParams + 1 + numMethods) args
+        , (_indices, scrutinee : after) <- splitAt numIndices rest ->
+            let locked = lockContext md ctx
+                (conHead, conArgs) = collectValueSpine (NbE.refine scope locked scrutinee)
+             in case NbE.force conHead of
+              NbE.VVar conName -> case entryDataRole (lookupEntry conName ctx) of
+                Just (DataRole conDataType conNumParams (DataConKind PointCon conIndex conNumFields recPositions))
+                  | conDataType == dataType
+                  , length conArgs == conNumParams + conNumFields ->
+                      let method = prefix !! (numParams + 1 + conIndex)
+                          fields = drop conNumParams conArgs
+                          applyAll = foldl (appValue scope ctx)
+                          prefixArgs = prefix
+                          methodArgs = concat
+                            [ if j `notElem` recPositions
+                                then [field]
+                                else case NbE.force field of
+                                  VRecBottom -> [field, vrecBottom]
+                                  _ -> case fieldIndices field of
+                                    Just fieldIxs ->
+                                      [ field
+                                      , applyAll (NbE.vvar elimName)
+                                          (prefixArgs <> fieldIxs <> [field]) ]
+                                    Nothing -> panicImpossible
+                                      "a recursive constructor field has no datatype annotation"
+                            | (j, field) <- zip [0 ..] fields
+                            , let fieldIndices value
+                                    | numIndices == 0 = Just []
+                                    | otherwise = do
+                                        neutral <- asNeutral value
+                                        let (typeHead, typeArgs) =
+                                              collectValueSpine (neutralType scope ctx neutral)
+                                        case NbE.force typeHead of
+                                          NbE.VVar d | d == dataType ->
+                                            Just (drop conNumParams typeArgs)
+                                          _ -> Nothing
+                            ]
+                       in Just (applyAll method (methodArgs <> after))
+                _ -> Nothing
+              _ -> Nothing
+      _ -> Nothing
+    _ -> Nothing
 
 firstValue :: Value n -> Value n
 {-# INLINE firstValue #-}
@@ -989,7 +1172,7 @@ patternValue = \case
   PatternUnit       -> vunit
   PatternPair l r -> case (Foil.assertDistinct l, Foil.assertExt r) of
     (Foil.Distinct, Foil.Ext) ->
-      NbE.vnode (PairF (Foil.sink (patternValue l)) (patternValue r))
+      NbE.vnode (PairF Id (Foil.sink (patternValue l)) (patternValue r))
 
 -- | An environment extended with a pattern bound to a value: each leaf
 -- gets the projection of the value at its position, computed when the
@@ -1016,23 +1199,32 @@ singlePattern = PatternVar Nothing
 patternEntries
   :: forall n l. (Distinct n, Distinct l)
   => Scope l -> Context l -> TModality -> Maybe LocationInfo -> Value l -> Pattern n l -> [Entry l]
-patternEntries scope ctx md loc ty pat = [ entryAt ty pat path | path <- patternPaths pat ]
+patternEntries scope ctx md loc ty = patternEntriesWith scope ctx md loc ty Nothing
+
+patternEntriesWith
+  :: forall n l. (Distinct n, Distinct l)
+  => Scope l -> Context l -> TModality -> Maybe LocationInfo -> Value l -> Maybe (Value l)
+  -> Pattern n l -> [Entry l]
+patternEntriesWith scope ctx md loc ty val pat = [ entryAt ty val pat path | path <- patternPaths pat ]
   where
-    entryAt :: (Distinct x, DExt y l) => Value l -> Pattern x y -> PatternPath -> Entry l
-    entryAt ty' pat' path = case pat' of
-      PatternVar x _    -> entryOf x ty'
-      PatternWildcard _ -> entryOf Nothing ty'
+    entryAt :: (Distinct x, DExt y l) => Value l -> Maybe (Value l) -> Pattern x y -> PatternPath -> Entry l
+    entryAt ty' val' pat' path = case pat' of
+      PatternVar x _    -> entryOf x ty' val'
+      PatternWildcard _ -> entryOf Nothing ty' val'
       PatternUnit       -> panicImpossible "a path into a unit pattern"
       PatternPair l r -> case Foil.assertDistinct l of
         Foil.Distinct -> case Foil.assertExt r of
           Foil.Ext -> case NbE.force (stripRestrictions ty') of
             VTypeSigma env _ a b -> case path of
-              PathLeft p  -> entryAt (inherit firstValue a) l p
-              PathRight p -> entryAt (inherit secondValue (evalScope scope ctx env b (patternValueIn l))) r p
+              PathLeft p  -> entryAt (inherit firstValue a) (firstValue <$> val') l p
+              PathRight p ->
+                let left = maybe (patternValueIn l) firstValue val'
+                    rightTy = evalScope scope ctx env b left
+                in entryAt (inherit secondValue rightTy) (secondValue <$> val') r p
               PathHere    -> panicImpossible "a pair pattern path at its root"
             VCubeProduct a b -> case path of
-              PathLeft p  -> entryAt (inherit firstValue a) l p
-              PathRight p -> entryAt (inherit secondValue b) r p
+              PathLeft p  -> entryAt (inherit firstValue a) (firstValue <$> val') l p
+              PathRight p -> entryAt (inherit secondValue b) (secondValue <$> val') r p
               PathHere    -> panicImpossible "a pair pattern path at its root"
             _ -> panicImpossible "a pair pattern at a non-pair type"
       where
@@ -1045,7 +1237,7 @@ patternEntries scope ctx md loc ty pat = [ entryAt ty pat path | path <- pattern
     -- The right subpattern supplies the extension evidence for sinking.
     patternValueIn :: (Distinct x, DExt y l, Distinct y) => Pattern x y -> Value l
     patternValueIn = Foil.sink . patternValue
-    entryOf mname t = localEntry md mname loc t
+    entryOf mname t v = (localEntry md mname loc t) { entryValue = v }
 
 data PatternPath = PathHere | PathLeft PatternPath | PathRight PatternPath
 
@@ -1055,23 +1247,6 @@ patternPaths = \case
   PatternWildcard _ -> [PathHere]
   PatternUnit       -> []
   PatternPair l r   -> map PathLeft (patternPaths l) <> map PathRight (patternPaths r)
-
--- | The entries of a let's pattern: each name has its component of the
--- value.
-letEntries
-  :: forall n l. (Distinct n, Distinct l)
-  => Scope l -> Context l -> Maybe LocationInfo -> Value l -> Value l -> Pattern n l -> [Entry l]
-letEntries scope ctx loc ty val pat =
-  zipWith (\entry v -> entry { entryValue = Just v })
-    (patternEntries scope ctx Id loc ty pat)
-    (leafValues pat val)
-  where
-    leafValues :: Pattern x y -> Value l -> [Value l]
-    leafValues p v = case p of
-      PatternVar _ _    -> [v]
-      PatternWildcard _ -> [v]
-      PatternUnit       -> []
-      PatternPair l r   -> leafValues l (firstValue v) <> leafValues r (secondValue v)
 
 -- * Binders
 
@@ -1083,7 +1258,30 @@ underPattern
 underPattern scope' ctx md ty mshape pat =
   let entries = patternEntries scope' ctx' md (ctxLocation ctx) (Foil.sink ty) pat
       ctx' = enterPattern pat entries ctx
-  in assumeShapeAt scope' pat mshape ctx'
+  in assumeShapeAt scope' pat mshape (withFlatEndpoints scope' ctx' md pat)
+
+-- | Enter a pattern bound to a value, including any discreteness axioms.
+underLetPattern
+  :: (Distinct n, DExt n l)
+  => Scope l -> Context n -> TModality -> Value n -> Value n -> Pattern n l -> Context l
+underLetPattern scope' ctx md ty val pat =
+  let entries = patternEntriesWith scope' ctx' md (ctxLocation ctx) (Foil.sink ty) (Just (Foil.sink val)) pat
+      ctx' = enterPattern pat entries ctx
+  in withFlatEndpoints scope' ctx' md pat
+
+withFlatEndpoints :: (Distinct n, Distinct l) => Scope l -> Context l -> TModality -> Pattern n l -> Context l
+withFlatEndpoints scope ctx Flat pat =
+  ctx { ctxTopes = foldr (addEndpoints . snd) (ctxTopes ctx) (patternNames pat) }
+  where
+    addEndpoints x topes =
+      let entry = lookupEntry x ctx
+          point = pointOf scope ctx (fromMaybe (NbE.vvar x) (entryValue entry))
+          endpoints zero one = assumeDiscrete (TOr (TEq point zero) (TEq point one)) topes
+      in case cubeOfType (entryType entry) of
+           K2 -> endpoints P2_0 P2_1
+           KI -> endpoints PI_0 PI_1
+           _  -> topes
+withFlatEndpoints _ ctx _ _ = ctx
 
 -- | A context with a binder's shape assumed at the pattern bound by it.
 assumeShapeAt
@@ -1107,9 +1305,11 @@ underFreshVar scope ctx md ty mshape k = Foil.withFresh scope $ \b ->
 -- | Does a value stand for a cube: by its head, or by the sort of the
 -- entry at its head?
 isCube :: Distinct n => Scope n -> Context n -> Value n -> Bool
-isCube scope ctx v = cubeOfType v /= KOther || case asNeutral v of
-  Just neutral | VUniverseCube <- NbE.force (stripRestrictions (neutralType scope ctx neutral)) -> True
-  _ -> False
+isCube scope ctx v = cubeOfType v /= KOther || case force v of
+  VTypeModal md inner -> isCube scope (lockContext md ctx) inner
+  _ -> case asNeutral v of
+    Just neutral | VUniverseCube <- NbE.force (stripRestrictions (neutralType scope ctx neutral)) -> True
+    _ -> False
 
 -- | The shape of a binder over a cube with no restriction: the family
 -- that is ⊤ everywhere.
@@ -1129,9 +1329,9 @@ shapeOrTop scope ctx dom = \case
 -- of the codomain comparison.
 applySubjectToPattern
   :: (Distinct n, DExt n l)
-  => Scope l -> Pattern n l -> Context n -> Context l -> Maybe (Core l)
-applySubjectToPattern scope' pat outer inner =
-  (\subject -> App (Foil.sink subject) (quoteIn scope' inner (patternValue pat))) <$> ctxSubject outer
+  => TModality -> Scope l -> Pattern n l -> Context n -> Context l -> Maybe (Core l)
+applySubjectToPattern md scope' pat outer inner =
+  (\subject -> AppAt md (Foil.sink subject) (quoteIn scope' inner (patternValue pat))) <$> ctxSubject outer
 
 -- | The binder of a λ, from its parameter: its domain and modality, and its
 -- shape, assumed for the body. Elaborated λs always have a parameter.
@@ -1146,7 +1346,7 @@ piBinder :: TModality -> Value n -> Maybe (Value n) -> Extend Context Pattern Si
 {-# INLINE piBinder #-}
 piBinder md dom mshape = Extend $ \_ pat scope' ctx ->
   let ctx' = underPattern scope' ctx md dom mshape pat
-  in withSubject (applySubjectToPattern scope' pat ctx ctx') ctx'
+  in withSubject (applySubjectToPattern md scope' pat ctx ctx') ctx'
 
 sigmaBinder :: TModality -> Value n -> Extend Context Pattern Sig n
 {-# INLINE sigmaBinder #-}
@@ -1157,9 +1357,11 @@ letBinder :: Maybe (Value n) -> Value n -> Extend Context Pattern Sig n
 {-# INLINE letBinder #-}
 letBinder mty val = Extend $ \_ pat scope' ctx ->
   let ty = maybe (panicImpossible "an elaborated let without its value type") id mty
-      entries = letEntries scope' ctx' (ctxLocation ctx) (Foil.sink ty) (Foil.sink val) pat
-      ctx' = enterPattern pat entries ctx
-  in withSubject Nothing ctx'
+  in withSubject Nothing (underLetPattern scope' ctx Id ty val pat)
+
+modalLetBinder :: TModality -> TModality -> Maybe (Value n) -> Extend Context Pattern Sig n
+modalLetBinder app inn mty =
+  sigmaBinder (comp app inn) (fromMaybe (panicImpossible "an elaborated let mod without its payload type") mty)
 
 -- | An unsupported construct has no typed semantic binder. Entering one is
 -- an invariant violation, not a reason to manufacture a hole.
@@ -1176,7 +1378,7 @@ pisBinder :: TModality -> Value n -> Maybe (Value n) -> Maybe (Value n) -> Exten
 pisBinder md dom mshapeL mshapeR = Extend $ \_ pat scope' ctx ->
   let ctx' = underPattern scope' ctx md dom Nothing pat
       ctx'' = assumeShapeAt scope' pat mshapeR (assumeShapeAt scope' pat mshapeL ctx')
-  in withSubject (applySubjectToPattern scope' pat ctx ctx') ctx''
+  in withSubject (applySubjectToPattern md scope' pat ctx ctx') ctx''
 
 -- | The binder two lambdas are compared under: the right one's domain, and
 -- both shapes, since the bodies agree only where both are defined.
@@ -1204,6 +1406,23 @@ assumeValue scope ctx tope = ctx { ctxTopes = assume (topeOf scope ctx tope) (ct
 -- | Does the context entail a tope value?
 entailsValue :: Distinct n => Scope n -> Context n -> Value n -> Bool
 entailsValue scope ctx tope = entails (ctxTopes ctx) (topeOf scope ctx tope)
+
+-- | Compare Π domain faces at a common point under the ambient assumptions.
+-- The arguments are the expected and actual face, in that order.
+piDomainEntails :: Distinct n => Scope n -> Context n -> Value n -> Value n -> Bool
+piDomainEntails scope ctx faceE faceA =
+  expected == actual || entailsInVariance || conv scope equality faceE faceA
+  where
+    expected = topeOf scope ctx faceE
+    actual = topeOf scope ctx faceA
+    topes = ctxTopes ctx
+    implies antecedent consequent = entails (assume antecedent topes) consequent
+    entailsInVariance = case ctxVariance ctx of
+      Covariant     -> implies expected actual
+      Contravariant -> implies actual expected
+      Invariant     -> implies expected actual && implies actual expected
+    -- Opaque tope families can agree by congruence of their arguments.
+    equality = withSubject Nothing (withVariance Invariant ctx)
 
 -- | The type of a @recOR@, as a @recOR@ of its branch types. Select a branch
 -- whose guard the context entails, or the common type if all are convertible.
@@ -1250,6 +1469,7 @@ topeOf scope ctx v = case NbE.force v of
   VTopeUninv t -> TUninv (topeOf scope ctx t)
   VTypeModal md t -> TModal md (topeOf scope ctx t)
   VModApp md t -> TModApp md (topeOf scope ctx t)
+  VModExtract app inn t -> TExtract app inn (topeOf scope ctx t)
   VHole m -> THole m
   _ -> TNeutral (pointOf scope ctx v)
 

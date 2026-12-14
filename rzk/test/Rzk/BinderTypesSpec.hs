@@ -1,3 +1,4 @@
+{-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 -- | Tests for 'declBinderTypes', the elaborated types of local binders that
 -- the LSP hover consumes. The interesting cases are the ones the surface
@@ -9,9 +10,10 @@ module Rzk.BinderTypesSpec (spec) where
 import qualified Data.Text                as T
 
 import           Language.Rzk.Foil.Names (RzkPosition (RzkPosition),
-                                           getVarIdent)
+                                           VarIdent, getVarIdent)
 import qualified Language.Rzk.Syntax      as Rzk
 import           Language.Rzk.Syntax      (VarIdent' (VarIdent))
+import qualified Rzk.Check                as NbE
 import           Rzk.TypeCheck
 
 import           Test.Hspec
@@ -25,15 +27,21 @@ binderTypesOf src =
     Left err -> error ("parse error: " <> T.unpack err)
     Right m  -> case typecheckModules [("<test>", m)] of
       Left err -> error ("typecheck threw: " <> ppTypeErrorInScopedContext BottomUp err)
-      Right checked ->
-        [ (pos, view t)
-        | (v, t) <- binderTypesOfFile checked "<test>"
-        , let VarIdent (RzkPosition _ mpos) _ = getVarIdent v
-        , Just pos <- [mpos]
-        ]
+      Right checked -> binderPositions (binderTypesOfFile checked "<test>")
+
+binderPositions :: [(VarIdent, BinderTypeView)] -> [((Int, Int), String)]
+binderPositions entries =
+  [ (pos, view ty)
+  | (v, ty) <- entries
+  , let VarIdent (RzkPosition _ mpos) _ = getVarIdent v
+  , Just pos <- [mpos]
+  ]
   where
     view (TypeView t)       = show t
     view (ShapeView c tope) = show c <> " | " <> show tope
+
+parseFixture :: T.Text -> Rzk.Module
+parseFixture = either (error . T.unpack) id . Rzk.parseModule
 
 exampleModule :: T.Text
 exampleModule = T.unlines
@@ -96,3 +104,27 @@ spec = describe "declBinderTypes" $ do
 
   it "shows a bare lambda binder against a shaped Π with its tope" $
     at (22, 8) `shouldBe` Just "2 | ⊤"                -- \ r -> against (s : 2 | TOP) -> A
+
+  it "collects the same bare, dependent, and shaped binder types in NbE" $ do
+    let prefix = NbE.emptyChecked NbE.defaultOptions { NbE.optVerbosity = NbE.Silent }
+    case NbE.recheckModule prefix ("<test>", parseFixture exampleModule) of
+      (NbE.Checked _ _ errors _ _ _, binders) -> do
+        map NbE.errorTag errors `shouldBe` []
+        let positions = binderPositions binders
+        mapM_ (\pos -> lookup pos positions `shouldBe` at pos)
+          [(3, 8), (3, 17), (8, 10), (8, 14), (13, 13), (17, 10), (22, 8)]
+
+  it "resumes NbE from the prefix without reporting its holes again" $ do
+    let prelude = parseFixture "#lang rzk-1\n#define pending : Unit := ?waiting\n"
+        module_ = parseFixture "#lang rzk-1\n#define copy : Unit := pending\n"
+        start = NbE.emptyChecked NbE.defaultOptions
+          { NbE.optVerbosity = NbE.Silent, NbE.optHoles = NbE.HolesDeferred }
+    case NbE.recheckModule start ("prefix.rzk", prelude) of
+      (prefix@(NbE.Checked _ _ prefixErrors _ _ holes), _) -> do
+        map NbE.errorTag prefixErrors `shouldBe` []
+        length holes `shouldBe` 1
+        case NbE.recheckModule prefix ("next.rzk", module_) of
+          (NbE.Checked _ decls errors _ _ currentHoles, _) -> do
+            map NbE.errorTag errors `shouldBe` []
+            map fst decls `shouldBe` ["next.rzk"]
+            currentHoles `shouldBe` []

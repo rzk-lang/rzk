@@ -1,0 +1,5 @@
+status: error
+error_tag: TypeErrorUnifyTerms
+nbe_error_tag: TypeErrorUnify
+regression_for:
+  - modal-application-requires-a-face

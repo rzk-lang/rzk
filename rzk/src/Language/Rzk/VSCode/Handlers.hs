@@ -29,13 +29,10 @@ import           Control.Exception             (SomeAsyncException (..),
                                                 fromException, throwIO, try)
 import           Control.Lens
 import           Control.Monad                 (forM, forM_, unless, when)
-import           Control.Monad.Except          (ExceptT (ExceptT),
-                                                MonadError (throwError),
-                                                modifyError, runExceptT)
 import           Control.Monad.IO.Class        (MonadIO (..))
 import           Data.Default.Class
 import           Data.List                     (find, intercalate, isSuffixOf,
-                                                nub, sort, (\\))
+                                                nub, sort)
 import qualified Data.Map.Strict               as Map
 import           Data.Maybe                    (fromMaybe, isNothing)
 import qualified Data.Text                     as T
@@ -67,6 +64,7 @@ import           Language.Rzk.Syntax           (Module, Term,
                                                 VarIdent' (VarIdent),
                                                 parseModuleFile,
                                                 parseModuleSafe, printTree)
+import           Language.Rzk.VSCode.Checker
 import qualified Language.Rzk.VSCode.Config    as RzkConfig
 import           Language.Rzk.VSCode.Env
 import qualified Language.Rzk.VSCode.PositionEncoding as Enc
@@ -78,6 +76,7 @@ import qualified Rzk.Diagnostic                as Diag
 import qualified Rzk.Format                    as Fmt
 import           Rzk.Project.Config            (ProjectConfig (include))
 import           Rzk.TypeCheck
+import           Rzk.TypeCheck.Fragment.RSTT   (requestsRSTTChecks)
 import           Text.Read                     (readMaybe)
 
 -- | Like 'try', but re-throws asynchronous exceptions (a worker restart) and
@@ -211,46 +210,67 @@ typecheckFromConfigFile = do
           rawPaths <- liftIO $ globDir (map compile (include config)) rootPath
           let paths = concatMap sort rawPaths
 
-          cachedModules <- getCachedTypecheckedModules
-          let cachedPaths = map fst cachedModules
-              modifiedFiles = paths \\ cachedPaths
+          previous <- getCachedTypecheckedModules
+          -- A new file can sort before a cached one. Only the matching
+          -- prefix still has the right dependencies in scope.
+          let cachedModules = map snd $
+                takeWhile (\(path, (cachedPath, _)) -> path == cachedPath) (zip paths previous)
+              modifiedFiles = drop (length cachedModules) paths
+          when (length cachedModules /= length previous) $
+            cacheTypecheckedModules cachedModules
 
-          logDebug ("Found " <> tshow (length cachedPaths) <> " files in the cache")
-          logDebug (tshow (length modifiedFiles) <> " files have been modified")
+          preferred <- getEditorChecker
+          parsed <- liftIO $ parseFiles modifiedFiles
+          let checker = case preferred of
+                ClassicChecker -> ClassicChecker
+                NbeChecker
+                  | any (cachedModuleRequestsRSTT . snd) cachedModules
+                    || any (either (const False) requestsRSTTChecks . snd) parsed -> ClassicChecker
+                  | otherwise -> NbeChecker
+              switching = case cachedModules of
+                (_, entry) : _ -> cachedModuleChecker entry /= checker
+                []             -> False
 
-          (parseErrors, parsedModules) <- liftIO $ collectErrors <$> parseFiles modifiedFiles
+          when (preferred /= checker && (switching || null cachedModules)) $
+            logInfo "Using the classic checker for the requested RSTT mode."
 
-          -- Report parse errors to the client
+          if switching
+            then do
+              -- The two checkers cannot resume from each other's scope.
+              resetCacheForAllFiles
+              prefix <- liftIO $ parseFiles (map fst cachedModules)
+              checkProjectSuffix rootPath checker [] (prefix <> parsed)
+            else checkProjectSuffix rootPath checker cachedModules parsed
+  where
+    checkProjectSuffix rootPath checker cachedModules inputs =
+      case reverse cachedModules of
+        (path, entry) : _ | cachedModuleHasErrors entry ->
+          publishBlockedDiagnostics rootPath path (map fst inputs)
+        _ -> do
+          let (parseErrors, parsedModules) = collectErrors inputs
           forM_ parseErrors $ \(path, err) -> do
             als <- astralLinesOfFile path
-            publishDiagnostics maxDiagnosticCount (filePathToNormalizedUri path) Nothing (partitionBySource [diagnosticOfParseError als err])
+            publishDiagnostics maxDiagnosticCount (filePathToNormalizedUri path) Nothing
+              (partitionBySource [diagnosticOfParseError als err])
 
-          -- Files after the first parse error are not typechecked at all
-          -- ('collectErrors' stops collecting modules there); mark the ones
-          -- without a parse error of their own as blocked.
           case parseErrors of
-            [] -> return ()
+            [] -> pure ()
             (blockingPath, _) : _ -> do
               let reported = map fst parsedModules <> map fst parseErrors
-              publishBlockedDiagnostics rootPath blockingPath
-                (filter (`notElem` reported) modifiedFiles)
+              publishBlockedDiagnostics rootPath blockingPath (filter (\path -> path `notElem` reported) (map fst inputs))
 
-          -- Typecheck the modified modules one at a time on top of the cached
-          -- prefix, reporting progress to the client. Each module is cached
-          -- and its diagnostics are published as soon as it is checked, so a
-          -- cancelled run keeps the modules it has finished and the next run
-          -- continues from there.
           unless (null parsedModules) $
             withProgress "rzk typechecking" Nothing Cancellable $ \reportProgress ->
-              checkModulesInProject reportProgress rootPath cachedModules parsedModules
-  where
+              checkModulesInProject checker reportProgress rootPath cachedModules parsedModules
+
     checkModulesInProject
-      :: (ProgressAmount -> LSP ())
+      :: EditorChecker
+      -> (ProgressAmount -> LSP ())
       -> FilePath                -- ^ Workspace root (for progress messages).
       -> RzkTypecheckCache       -- ^ Cached results for the unchanged prefix.
       -> [(FilePath, Module)]    -- ^ Modified modules, in project order.
       -> LSP ()
-    checkModulesInProject reportProgress rootPath cache modules = go (0 :: Int) cache modules
+    checkModulesInProject checker reportProgress rootPath cache modules = go (0 :: Int) cache modules
       where
         total = length modules
 
@@ -259,42 +279,26 @@ typecheckFromConfigFile = do
           reportProgress (ProgressAmount
             (Just (fromIntegral (100 * i `div` total)))
             (Just (T.pack (makeRelative rootPath path))))
-          -- Run in lenient hole mode so holes are collected (and surfaced as
-          -- hints) rather than reported as errors while editing.
-          -- Resume from the context of the last module that is still cached: it
-          -- /is/ the elaborated prefix, so nothing is replayed or re-elaborated.
           let prefix = case reverse checked of
                 (_, entry) : _ -> cachedModuleChecked entry
-                []             -> emptyCheckedWithHoles
+                []             -> emptyCheckerState checker
           tcResult <- liftIO $ tryTypecheck $ evaluate $
-            recheckFrom prefix [(path, module_)]
+            checkEditorModule prefix (path, module_)
           case tcResult of
-            Left (ex :: SomeException) -> do
-              -- Just a warning to be logged in the "Output" panel and not shown to the user as an error message
-              --  because exceptions are expected when the file has invalid syntax
+            Left ex -> do
               logWarning ("Encountered an exception while typechecking:\n" <> tshow ex)
               publishBlockedDiagnostics rootPath path (map fst rest)
             Right (Left err) -> do
-              logError ("An impossible error happened! Please report a bug:\n" <> T.pack (ppTypeErrorInScopedContext BottomUp err))
-              publishModuleDiagnostics path [err] [] []    -- sort of impossible
+              logError (T.pack (Diag.diagnosticMessage err))
+              publishModuleDiagnostics path [err]
               publishBlockedDiagnostics rootPath path (map fst rest)
-            Right (Right (checkedNow, holeInfos)) -> do
-              let errors = checkedErrors checkedNow
-              logDebug (T.pack path <> ": " <> tshow (length errors) <> " errors, "
-                <> tshow (length holeInfos) <> " holes")
-              let decls = fromMaybe [] (lookup path (declViews checkedNow))
-                  checked' = checked ++
-                    [(path, RzkCachedModule checkedNow decls
-                        (filter ((== path) . filepathOfTypeError) errors))]
+            Right (Right entry) -> do
+              let checked' = checked ++ [(path, entry)]
               cacheTypecheckedModules checked'
-              publishModuleDiagnostics path errors (checkedWarnings checkedNow) holeInfos
-              -- Stop at the first module with errors, like the batch checker
-              -- ('typecheckModulesWithLocation'') does: later modules depend
-              -- on this one and would report cascading errors. Mark the
-              -- modules this run will not reach.
-              if null errors
-                then go (i + 1) checked' rest
-                else publishBlockedDiagnostics rootPath path (map fst rest)
+              publishModuleDiagnostics path (cachedModuleDiagnostics entry)
+              if cachedModuleHasErrors entry
+                then publishBlockedDiagnostics rootPath path (map fst rest)
+                else go (i + 1) checked' rest
 
     -- Publish the diagnostics of one checked module, grouped by file so all
     -- diagnostics for a file are published in a single call
@@ -307,19 +311,11 @@ typecheckFromConfigFile = do
     -- per-source map over the old one, and @partitionBySource []@ has no
     -- "rzk" key, so the old diagnostics would survive and be re-sent. A
     -- max count of 0 forces an empty publish to the client, clearing it.
-    publishModuleDiagnostics :: FilePath -> [TypeErrorInScopedContext] -> [CheckWarning] -> [HoleInfo] -> LSP ()
-    publishModuleDiagnostics path typeErrors warnings holeInfos = do
-      let errDiagnostics  = [ (filepathOfTypeError err, [Diag.diagnoseTypeError TopDown err])
-                            | err <- typeErrors ]
-          warnDiagnostics = [ (path', [Diag.diagnoseCheckWarning warning])
-                            | warning <- warnings
-                            , let path' = fromMaybe path
-                                    (warningLocation warning >>= locationFilePath) ]
-          holeDiagnostics = [ (path', [Diag.diagnoseHole hole])
-                            | hole <- holeInfos
-                            , Just path' <- [holeLocation hole >>= locationFilePath] ]
+    publishModuleDiagnostics :: FilePath -> [Diag.Diagnostic] -> LSP ()
+    publishModuleDiagnostics path diagnostics = do
+      let fileOf d = fromMaybe path (Diag.diagnosticLocation d >>= locationFilePath)
           diagnosticsByFile = Map.insertWith (flip (<>)) path [] $
-            Map.fromListWith (flip (<>)) (errDiagnostics <> warnDiagnostics <> holeDiagnostics)
+            Map.fromListWith (flip (<>)) [ (fileOf d, [d]) | d <- diagnostics ]
       -- The source of each file with something to report, read once: a
       -- diagnostic marks the token it points at, and its column is converted
       -- to the UTF-16 the client counts in.
@@ -358,12 +354,6 @@ typecheckFromConfigFile = do
           Nothing                   -- tags
           (Just [])                 -- related information
           Nothing                   -- data that is preserved between different calls
-
-    filepathOfTypeError :: TypeErrorInScopedContext -> FilePath
-    filepathOfTypeError (TypeErrorInScopedContext ctx _err) =
-      case ctxLocation ctx >>= locationFilePath of
-        Just path -> path
-        _         -> error "the impossible happened! Please contact Abdelrahman immediately!!!"
 
     -- Map a structured library diagnostic to an LSP diagnostic, marking the
     -- term it is about in the given source.
@@ -714,11 +704,7 @@ provideHover req res = do
         -- global's type). The surface annotation from the reference index is
         -- the fallback, e.g. for mid-edit or ill-typed code with no cache.
         defCol = RefInd.positionCharacter (RefInd.rangeStart (RefInd.locationRange (RefInd.bindingDef binding)))
-        -- The whole checked project is in scope, so that splitting a pair binder
-        -- can unfold defined Σ-types from any file of it.
-        binderTypes = case reverse cached of
-          (_, entry) : _ -> binderTypesOfFile (cachedModuleChecked entry) file
-          []             -> []
+        binderTypes = maybe [] cachedModuleBinderTypes (lookup file cached)
         elaboratedLocal = lookup (defLine, defCol)
           [ ((l - 1, c - 1), t)
           | (v, t) <- binderTypes
@@ -921,52 +907,6 @@ provideWorkspaceSymbols req res = do
       ]
   res $ Right $ InR $ InL symbols
 
-
-data IsChanged
-  = HasChanged
-  | NotChanged
-
--- | Detects if the given path has changes in its declaration compared to what's in the cache
-isChanged :: RzkTypecheckCache -> FilePath -> LSP IsChanged
-isChanged cache path = toIsChanged $ do
-  errors <- maybeToEitherLSP $ cachedModuleErrors <$> lookup path cache
-  cachedDecls <- maybeToEitherLSP $ cachedModuleDecls <$> lookup path cache
-  module' <- toExceptTLifted $ parseModuleFile path
-  -- Re-check this file from the context of the prefix before it.
-  let prefix = case reverse (takeWhile ((/= path) . fst) cache) of
-        (_, entry) : _ -> cachedModuleChecked entry
-        []             -> emptyCheckedWithHoles
-  e <- toExceptTLifted $ try @SomeException $ evaluate $
-    recheckFrom prefix [(path, module')]
-  (checkedNow, _holes) <- toExceptT $ return e
-  decls' <- maybeToEitherLSP $ lookup path (declViews checkedNow)
-  return $ if null (checkedErrors checkedNow) && null errors && decls' == cachedDecls
-    then NotChanged
-    else HasChanged
-  where
-    toExceptT = modifyError (const ()) . ExceptT
-    toExceptTLifted = toExceptT . liftIO
-    maybeToEitherLSP = \case
-      Nothing -> throwError ()
-      Just x -> return x
-    toIsChanged m = runExceptT m >>= \case
-      Left _ -> return HasChanged -- in case of error consider the file has changed
-      Right x -> return x
-
-hasNotChanged :: RzkTypecheckCache -> FilePath -> LSP Bool
-hasNotChanged cache path = isChanged cache path >>= \case
-  HasChanged -> return False
-  NotChanged -> return True
-
--- | Monadic 'dropWhile'
-dropWhileM :: (Monad m) => (a -> m Bool) -> [a] -> m [a]
-dropWhileM _ []     = return []
-dropWhileM p (x:xs) = do
-  q <- p x
-  if q
-    then dropWhileM p xs
-    else return (x:xs)
-
 -- | The cache eviction and the re-typecheck run on the typecheck worker
 -- thread, so this handler returns immediately and later requests (e.g. a
 -- formatting request from format-on-save) are answered while the project
@@ -980,8 +920,8 @@ handleFilesChanged msg = do
       then do
         logDebug "rzk.yaml modified. Clearing module cache"
         resetCacheForAllFiles
-      else do
-        cache <- getCachedTypecheckedModules
-        actualModified <- dropWhileM (hasNotChanged cache) modifiedPaths
-        resetCacheForFiles actualModified
+      else
+        -- A body edit can affect later conversions even when the displayed
+        -- declaration types agree.
+        resetCacheForFiles modifiedPaths
     typecheckFromConfigFile

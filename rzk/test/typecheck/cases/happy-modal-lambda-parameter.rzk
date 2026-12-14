@@ -1,0 +1,14 @@
+#lang rzk-1
+
+-- Parameter types of two lambda terms are domains and are compared under the
+-- lambda modality. The body itself remains outside that lock.
+#define lambda-parameter-conversion
+  (p :_b TOPE)
+  (B :_b U)
+  (f : (x :_op ((s : 1) -> B)) -> _id B)
+  : (u : 1 | _op p) ->
+    f =_{(x :_op ((s : 1 | p) -> B)) -> _id B}
+      (\ x ->
+        let mod _id y := f x in
+        mod _id y)
+  := \ _ -> refl

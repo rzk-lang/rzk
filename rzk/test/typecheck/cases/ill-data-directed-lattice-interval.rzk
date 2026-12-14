@@ -1,0 +1,6 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data Bad
+  := point
+  | edge (t : II) : Bad [t === 0_I |-> point]

@@ -10,6 +10,7 @@ module Rzk.Check.Monad
   , CheckLog (..)
   , emptyCheckLog
   , runCheck
+  , runCheckWithBinderTypes
   , askContext
   , askScope
   , inContext
@@ -20,6 +21,7 @@ module Rzk.Check.Monad
   , recordWarning
   , recordHint
   , recordHole
+  , recordBinderTypes
     -- * Helpers
   , asksContext
   , withLocation
@@ -32,10 +34,12 @@ module Rzk.Check.Monad
 import           Control.Monad.Foil       (Distinct, Scope)
 import           Debug.Trace              (trace)
 
+import           Language.Rzk.Foil.Names  (VarIdent)
 import           Rzk.Check.Context
 import           Rzk.Check.Error
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
+import           Rzk.TypeCheck.BinderTypes (BinderTypeView)
 
 -- | The checker's monad.
 newtype Check n a = Check
@@ -68,13 +72,17 @@ data CheckLog = CheckLog
   { logHoles    :: [HoleInfo]
   , logWarnings :: [Warning]
   , logHints    :: [Hint]
+  , logBinderTypes :: Maybe [(VarIdent, BinderTypeView)]
   }
 
 emptyCheckLog :: CheckLog
-emptyCheckLog = CheckLog [] [] []
+emptyCheckLog = CheckLog [] [] [] Nothing
 
 runCheck :: ContextWithScope n -> Check n a -> (Either ErrorInContext a, CheckLog)
 runCheck ctx (Check m) = m ctx emptyCheckLog
+
+runCheckWithBinderTypes :: ContextWithScope n -> Check n a -> (Either ErrorInContext a, CheckLog)
+runCheckWithBinderTypes ctx (Check m) = m ctx emptyCheckLog { logBinderTypes = Just [] }
 
 -- | The depth of nested judgements at which checking gives up: the cap
 -- catches a non-terminating search.
@@ -149,6 +157,14 @@ recordHole :: (Scope n -> Context n -> HoleInfo) -> Check n ()
 recordHole render = Check $ \(ContextWithScope scope ctx) l ->
   (Right (), l { logHoles = render scope ctx : logHoles l })
 {-# INLINE recordHole #-}
+
+-- | Collect rendered binder types during an editor check.
+recordBinderTypes :: (Scope n -> Context n -> [(VarIdent, BinderTypeView)]) -> Check n ()
+recordBinderTypes render = Check $ \(ContextWithScope scope ctx) l ->
+  case logBinderTypes l of
+    Nothing -> (Right (), l)
+    Just types -> (Right (), l { logBinderTypes = Just (render scope ctx <> types) })
+{-# INLINE recordBinderTypes #-}
 
 -- | Point the location at the sub-term an action is about, when the
 -- action's term carries a position.

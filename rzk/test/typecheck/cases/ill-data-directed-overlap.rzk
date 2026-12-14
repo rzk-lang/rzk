@@ -1,0 +1,10 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#define triangle : (2 * 2) -> TOPE := \ (t, s) -> s <= t
+#data Bad
+  := start
+  | finish
+  | edge (t : 2) : Bad [t === 0_2 |-> start, t === 1_2 |-> finish]
+  | triangle-cell ((t, s) : triangle)
+    : Bad [s === 0_2 |-> edge t, t === 1_2 |-> start]

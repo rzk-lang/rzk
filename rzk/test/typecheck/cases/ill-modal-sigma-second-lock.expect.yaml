@@ -1,0 +1,5 @@
+status: error
+error_tag: TypeErrorTopeNotSatisfied
+nbe_error_tag: TypeErrorUnify
+regression_for:
+  - modal-sigma-second-stays-outside-domain-lock
