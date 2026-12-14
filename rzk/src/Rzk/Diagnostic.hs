@@ -16,6 +16,7 @@ import           Data.Aeson           (ToJSON (..), Value (String), object,
                                        (.=))
 
 import           Language.Rzk.Foil.Names (TModality (Id))
+import qualified Rzk.Check             as NbE
 import           Rzk.TypeCheck
 
 -- | Diagnostic severity, mirroring the usual LSP levels.
@@ -374,11 +375,41 @@ holeData HoleInfo{..} = HoleData
       { holeDataTopeValue = show (holeTopeValue e)
       , holeDataTopeMode = modalData (holeTopeMode e)
       }
-    modalData mode = HoleModalData
-      { holeModalModality = ppModality (holeItemModality mode)
-      , holeModalLocks = ppModality (holeItemLocks mode)
-      , holeModalAccessible = holeItemAccessible mode
-      }
+-- | The checker-independent diagnostic view of NbE's results.
+diagnoseNbE :: NbE.Checked -> [Diagnostic]
+diagnoseNbE (NbE.Checked _ _ errors warnings hints holes) =
+  [ diagnostic SeverityError (NbE.errorTag e) (NbE.errorLocation e) (NbE.ppErrorInContext e)
+  | e <- errors ]
+  <> [ diagnostic SeverityWarning (NbE.warningTag w) (NbE.warningLocation w) (NbE.ppWarning w)
+     | w <- warnings ]
+  <> [ diagnostic SeverityHint (NbE.hintTag h) (NbE.hintLocation h) (NbE.ppHint h) | h <- hints ]
+  <> map nbeHole holes
+  where
+    diagnostic severity code loc message =
+      Diagnostic severity code (locationFromNbE <$> loc) message Nothing
+    nbeHole hole =
+      (diagnostic SeverityWarning "hole" (NbE.holeLocation hole) (NbE.ppHoleInfo hole))
+        { diagnosticHole = Just HoleData
+            { holeDataName = show <$> NbE.holeName hole
+            , holeDataGoal = NbE.holeGoal hole
+            , holeDataShape = NbE.holeGoalShape hole
+            , holeDataTermVars = map entry (NbE.holeTermVars hole)
+            , holeDataCubeVars = map entry (NbE.holeCubeVars hole)
+            , holeDataTopes = [ HoleDataTope tope (modalData mode)
+                              | NbE.HoleContextEntry tope mode <- NbE.holeTopes hole ]
+            }
+        }
+    entry (NbE.HoleContextEntry (name, ty) mode) = HoleDataEntry name ty (modalData mode)
+
+locationFromNbE :: NbE.LocationInfo -> LocationInfo
+locationFromNbE (NbE.LocationInfo path line column) = LocationInfo path line column
+
+modalData :: HoleModalInfo -> HoleModalData
+modalData mode = HoleModalData
+  { holeModalModality = ppModality (holeItemModality mode)
+  , holeModalLocks = ppModality (holeItemLocks mode)
+  , holeModalAccessible = holeItemAccessible mode
+  }
 
 -- | Render a hole's goal and local context (the structured query) for display,
 -- separating term variables, cube variables, and tope assumptions.
