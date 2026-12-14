@@ -350,6 +350,7 @@ extra-source-files:
     test/typecheck/cases/multimodule-first-error/lib.rzk
     test/typecheck/cases/multimodule-two-ok/lib.rzk
     test/typecheck/cases/multimodule-two-ok/user.rzk
+    test/typecheck/cases/uses-identity-carrier.rzk
     test/typecheck/cases/uses-whnf-discarded.rzk
     test/typecheck/cases/uses-whnf-masked-transitive.rzk
     test/typecheck/cases/warn-free-standing-restriction-assumed.rzk
@@ -703,6 +704,7 @@ extra-source-files:
     test/typecheck/cases/ill-variance-pair-boundary.expect.yaml
     test/typecheck/cases/ill-variance-restricted-endpoint.expect.yaml
     test/typecheck/cases/ill-variance-restricted-lambda-endpoint.expect.yaml
+    test/typecheck/cases/uses-identity-carrier.expect.yaml
     test/typecheck/cases/uses-whnf-discarded.expect.yaml
     test/typecheck/cases/uses-whnf-masked-transitive.expect.yaml
     test/typecheck/cases/warn-free-standing-restriction-assumed.expect.yaml
