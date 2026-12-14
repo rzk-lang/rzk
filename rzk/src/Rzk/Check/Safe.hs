@@ -8,7 +8,7 @@
 -- the latter pointwise, without generalising a successful instance.
 module Rzk.Check.Safe
   ( report, inspect, locally, argument, object, onSafe, Sort (..), classify
-  , source, use, validation ) where
+  , source, use, validation, fresh, branches ) where
 
 import Control.Monad (forM_, unless, when)
 import Control.Monad.Foil (DExt, Distinct)
@@ -78,6 +78,8 @@ argument ty v = locally (\c -> c { demand = Argument }) $ do
       let x = firstValueIn scope ctx v
       argument a x
       argument (codomainAt scope ctx env b x) (secondValueIn scope ctx v)
+    VAnn{} -> branches (stripRestrictions ty) (\a -> argument a v)
+    VHole{} -> incomplete "Unknown argument domain"
     _ -> pure ()
 
 object :: Distinct n => Value n -> Check n ()
@@ -142,8 +144,8 @@ spine v k = do
   ctx <- askContext
   scope <- askScope
   case force v of
-    VAnn term ty | VRecOr branches <- force term -> do
-      let guards = [(topeOf scope ctx g, b) | (g,b) <- branches]
+    VAnn term ty | VRecOr alternatives <- force term -> do
+      let guards = [(topeOf scope ctx g, b) | (g,b) <- alternatives]
           topes = ctxTopes ctx
       unless (entailsUnion topes (map fst guards)) $
         incomplete "Missing cover for a schematic case"
@@ -166,7 +168,8 @@ spine v k = do
       let arg = NbE.refine scope c a
       case piOf ty of
         Just (Pi env _ dom shape ret) -> do
-          argument dom arg
+          enabled <- asksContext (safeEnabled . ctxOptions)
+          when enabled (argument dom arg)
           forM_ shape $ \p -> unless (entailsValue scope c (appValue scope c p arg)) $
             incomplete "Cannot establish the shape of a schematic argument"
           advance origin (appValue scope c fun arg) (codomainAt scope c env ret arg) k
@@ -202,7 +205,7 @@ resume v ty k = do
   s <- askScope
   c <- askContext
   let value = NbE.refine s c v
-  case asNeutral value of
+  case asNeutral (NbE.fromWhnf (force value)) of
     Just _ -> spine value k
     Nothing -> k Reduced value ty
 
@@ -237,7 +240,7 @@ validation replay = do
         }
       result = case runCheck (ContextWithScope scope isolated) replay of
         (Right _, _) -> Validated
-        (_, logs) | RSTTIncompleteWarning `elem` logIssues logs -> Unfinished
+        (_, logs) | RSTTIncompleteWarning `elem` map fst (logIssues logs) -> Unfinished
         _ -> Rejected
   pure $ if safeEnabled opts
     then if null issues then Validated else Rejected
@@ -319,3 +322,14 @@ source term = onSafe $ do
           interval = report RSTTIntervalWarning "Auxiliary interval or involution outside RSTT"
           modal = report RSTTModalWarning "Modal syntax outside RSTT"
   when (inspection (ctxSafeMode ctx) == Current) (visit term)
+
+-- | Visit concrete alternatives of a neutral under their guards. The
+-- declaration or binder checks the abstract contract separately.
+branches :: Distinct n => Value n -> (Value n -> Check n ()) -> Check n ()
+branches ty visit = do
+  _ <- spine ty $ \origin result _ -> do
+    case origin of
+      Parameter -> pure ()
+      Reduced -> visit result
+    pure ObjectType
+  pure ()

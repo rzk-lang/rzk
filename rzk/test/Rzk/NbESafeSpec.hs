@@ -99,3 +99,24 @@ spec = describe "NbE fragment judgements" $ do
     run [f, "#def alias : U → Unit := f Unit unit"] `shouldBe` accepted
     run [f, "#def stored : Σ (g : U → Unit), Unit := (f Unit unit, unit)"]
       `shouldBe` ([], ["MetaPrefixWarning"])
+
+  it "prunes only bottom faces, including under abstract families" $ do
+    let family face = "#def test (F : U → U) (A : U) (a : A) (x : F A) : F (A [" <> face <> " ↦ a]) := x"
+    run [strict, family "BOT"] `shouldBe` accepted
+    run [strict, "#def never (s : 2) : TOPE := BOT", family "never 0_2"] `shouldBe` accepted
+    run [strict, "#postulate bad (s t : 2) (x : Unit [s === t ↦ unit]) : Unit"]
+      `shouldBe` (["TypeErrorRSTT"], ["FreeStandingRestrictionWarning"])
+    run [strict, "#def bad : U [BOT ↦ U] := Unit"] `shouldBe` rejected
+
+  it "checks tope arguments forwarded to shapes inside a proof" $ do
+    let defs = [strict,
+          "#def inside (k : (X : U) → X → Unit) (φ : 2 → TOPE) : Unit := k ((t : 2) → Unit [φ t ↦ unit]) (\\ _ → unit)",
+          "#def forward (k : (X : U) → X → Unit) (φ : 2 → TOPE) : Unit := inside k φ"]
+        use g = "#def test (k : (X : U) → X → Unit) (s : 2) : Unit := forward k (\\ t → " <> g <> ")"
+    run (defs <> [use "0_2 === t"]) `shouldBe` accepted
+    run (defs <> [use "s === t"]) `shouldBe` (["TypeErrorRSTT"], ["RSTTShapeDependencyWarning"])
+
+  it "keeps the immediate shape exception local to one restriction" $ do
+    run [strict, "#postulate ok (f : (t : 2) → Unit [TOP ↦ unit]) : Unit"] `shouldBe` accepted
+    run [strict, "#postulate bad (f : (t : 2) → (Unit [TOP ↦ unit]) [TOP ↦ unit]) : Unit"]
+      `shouldBe` (["TypeErrorRSTT"], ["FreeStandingRestrictionWarning"])

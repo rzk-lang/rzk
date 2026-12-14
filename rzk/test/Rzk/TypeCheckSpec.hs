@@ -55,6 +55,7 @@ data Expect = Expect
   , expectModules         :: Maybe [FilePath]
   , expectApi             :: Maybe String
   , expectWarnings        :: Maybe [String]
+  , expectNbeWarnings     :: Maybe [String]
   } deriving (Show, Eq)
 
 instance FromJSON Expect where
@@ -70,6 +71,7 @@ instance FromJSON Expect where
     <*> o .:? "modules"
     <*> o .:? "api"
     <*> o .:? "warnings"
+    <*> o .:? "nbe_warnings"
 
 -- | The line an error was raised on.
 --
@@ -585,7 +587,7 @@ assertExpectNew label Expect{..} collect (errs, warnings) = case errs of
     pendingWith ("not covered by the new checker yet: " <> Check.ppErrorInContext err)
   _ -> case expectStatus of
     "ok" -> case errs of
-      [] -> case expectWarnings of
+      [] -> case expectNbeWarnings <|> expectWarnings of
         Nothing -> pure ()
         Just want -> do
           let got = map Check.warningTag warnings

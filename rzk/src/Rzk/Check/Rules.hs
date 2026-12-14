@@ -82,7 +82,7 @@ inferOrCheckValue :: Distinct n => Maybe (Raw n) -> Raw n -> Check n (Core n, Va
 inferOrCheckValue mannot val = Fragment.outside $ case mannot of
   Nothing -> infer val
   Just annot -> do
-    (_, annotV) <- checkEval annot universe
+    (_, annotV) <- Fragment.at Concluded Allowed (checkEval annot universe)
     (, annotV) <$> check val annotV
 
 -- | A value read back, with defined names folded. Lazy: nothing is read
@@ -546,6 +546,8 @@ check term ty = performing (ActionCheck term ty) $ case term of
                   Just (Param _ _ (Just s)) -> Just s
                   _ -> mshape'
             Fragment.binder dom'
+            Fragment.checkType dom'
+            Fragment.checkLambda ty
             body' <- underRawScopeBody md' dom' mshapeAssumed body $ \pat bodyTerm -> do
               ctxIn <- askContext
               scopeIn <- askScope
@@ -949,7 +951,13 @@ inferDirectedPoint term = performing (ActionInfer term) $ do
         "the (t ≤ s) tope expects a point in a directed cube (2 or 𝕀); got " <> ppValueIn scope ctx cube
 
 infer :: forall n. Distinct n => Raw n -> Check n (Core n, Value n)
-infer tt = performing (ActionInfer tt) $ case tt of
+infer tt = performing (ActionInfer tt) $ do
+  result@(term, ty) <- inferTerm tt
+  Fragment.elaborated term ty
+  pure result
+
+inferTerm :: forall n. Distinct n => Raw n -> Check n (Core n, Value n)
+inferTerm tt = case tt of
   RHole (Just name) | Just x <- unmarkUnresolved name ->
     issueTypeError (TypeErrorUndefined x)
   RHole _ -> issueTypeError (TypeErrorCannotInferHole tt)
@@ -1097,14 +1105,14 @@ infer tt = performing (ActionInfer tt) $ case tt of
     pure (Ann (RecOr [ b | (b, _, _) <- branches ]) tyC, ty)
 
   RTypeFun md a Nothing b -> do
-    (a', aTy, aV) <- underLock md $ do
+    (a', aTy, aV) <- Fragment.binderType $ underLock md $ do
       (a', ty) <- infer a
       (a', ty,) <$> evalM a'
     scope <- askScope
     case force aTy of
       -- a type, including TOPE: a bare tope parameter
       VUniverse -> do
-        b' <- underRawScopeBody md aV Nothing b $ \_ bTerm -> check bTerm universe
+        b' <- underRawScopeBody md aV Nothing b $ \_ bTerm -> Fragment.base (check bTerm universe)
         pure (TypeFun md a' Nothing b', universe)
       -- a cube: the shape is ⊤
       VUniverseCube -> do
@@ -1162,12 +1170,14 @@ infer tt = performing (ActionInfer tt) $ case tt of
         Safe.onSafe (evalM x' >>= Safe.argument cube)
         pure (AppAt md f' x', topeUniverse)
       Just (Pi env md a mshape b) -> do
+        Fragment.checkType a
         (x', xV) <- underLock md $ do
           arg <- Fragment.actual f' a (checkArgument x a mshape)
           val <- evalM arg
           case force a of
             VUniverse -> ensureTypeAtU "a type argument" val
             _ -> pure ()
+          Fragment.shapeArgument a val
           Safe.onSafe (Safe.argument a val)
           pure (arg, val)
         forM_ mshape $ \shape -> contextEntails (appValue scope ctx shape xV)
@@ -1253,13 +1263,13 @@ infer tt = performing (ActionInfer tt) $ case tt of
   RAnn term _ -> infer term
 
   RTypeAsc term ty -> Fragment.outside $ do
-    (ty', _) <- inferAs universe ty
+    (ty', _) <- Fragment.at Concluded Allowed (inferAs universe ty)
     tyV <- evalM ty'
     term' <- check term tyV
     pure (TypeAsc term' ty', tyV)
 
   RTypeRestricted ty rs -> do
-    (ty', tyV) <- checkEval ty universe
+    (ty', tyV) <- Fragment.base (checkEval ty universe)
     ctx <- askContext
     scope <- askScope
     rs' <- forM rs $ \(tope, term) -> do
@@ -1313,7 +1323,7 @@ piOrFamily
   => TModality -> Core n -> Core n -> Value n -> Value n -> ScopedRaw n -> Check n (Core n, Value n)
 piOrFamily md cubeC shapeC cubeV shapeV ret = do
   (ret', isTope) <- underRawScope md cubeV (Just shapeV) ret $ \pat retTerm -> do
-    (retIn, retV) <- checkEval retTerm universe
+    (retIn, retV) <- Fragment.codomain pat (checkEval retTerm universe)
     let isTope = case force retV of
           VUniverseTope -> True
           _ -> False
@@ -1329,6 +1339,7 @@ inferLambda
   => TModality -> Value n -> Maybe (Value n) -> ScopedRaw n -> Check n (Core n, Value n)
 inferLambda md dom mshape body = do
   Fragment.binder dom
+  Fragment.checkType dom
   (body', retScoped, isTope) <- underRawScope md dom mshape body $ \pat bodyTerm -> do
     (bodyIn, retIn) <- infer bodyTerm
     retC <- quoteM retIn

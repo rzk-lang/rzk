@@ -75,7 +75,7 @@ instance Monad (Check n) where
 -- | What a run records: the holes, warnings, and hints it found, newest first.
 data CheckLog = CheckLog
   { logSteps :: !Int
-  , logIssues :: [FragmentIssue]
+  , logIssues :: [(FragmentIssue, String)]
   , logHoles    :: [HoleInfo]
   , logWarnings :: [Warning]
   , logHints    :: [Hint]
@@ -159,18 +159,19 @@ inspectionStep = Check $ \ctx l ->
     else (Right (), l { logSteps = logSteps l + 1 })
 
 commandIssues :: Check n [FragmentIssue]
-commandIssues = Check $ \_ l -> (Right (logIssues l), l)
+commandIssues = Check $ \_ l -> (Right (map fst (logIssues l)), l)
 
 recordIssue :: FragmentIssue -> String -> Check n ()
 recordIssue issue msg = Check $ \(ContextWithScope _ ctx) l ->
   let warning = FragmentWarning issue msg (ctxLocation ctx)
       issues = logIssues l
-      repeated = issue `elem` issues && issue `elem`
-        [FreeStandingRestrictionWarning, RSTTShapeDependencyWarning,
-         RSTTInductiveWarning, RSTTIncompleteWarning]
+      repeated = case issue of
+        FreeStandingRestrictionWarning -> (issue, msg) `elem` issues
+        _ -> issue `elem` map fst issues && issue `elem`
+          [RSTTShapeDependencyWarning, RSTTInductiveWarning, RSTTIncompleteWarning]
       warnings = logWarnings l
   in (Right (), if repeated || warning `elem` warnings then l else l
-        { logIssues = issue : issues, logWarnings = warning : warnings })
+        { logIssues = (issue, msg) : issues, logWarnings = warning : warnings })
 
 -- | Record a warning, rendered from the context, once.
 recordWarning :: (Context n -> Warning) -> Check n ()
