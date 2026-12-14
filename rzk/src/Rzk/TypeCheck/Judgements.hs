@@ -1133,7 +1133,7 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
       Refl mx ->
         case ty' of
           TypeIdT _ty y _tA z -> do
-            tA <- typeOf y
+            tA <- typeOfUncomputed y
             forM_ mx $ \(x, mxty) -> do
               forM_ mxty $ \xty -> do
                 xty' <- typecheck xty universeT
@@ -1710,7 +1710,9 @@ infer tt = performing (ActionInfer tt) $ case tt of
 
   TypeId x Nothing y -> do
     x' <- inferAs universeT x
-    tA <- typeOf x'
+    -- Keep the inferred carrier folded so it does not expose section variables
+    -- from the bodies of aliases.
+    tA <- typeOfUncomputed x'
     ensureTypeAtU "the carrier of an identity type" tA
     y' <- typecheck y tA
     return (typeIdT x' (Just tA) y')
@@ -1852,7 +1854,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
   Refl Nothing -> issueTypeError $ TypeErrorCannotInferBareRefl tt
   Refl (Just (x, Nothing)) -> do
     x' <- inferAs universeT x
-    ty <- typeOf x'
+    ty <- typeOfUncomputed x'
     return (reflT (typeIdT x' (Just ty) x') (Just (x', Just ty)))
   Refl (Just (x, Just ty)) -> do
     ty' <- typecheck ty universeT
