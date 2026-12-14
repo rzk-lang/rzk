@@ -10,6 +10,7 @@ import           Data.List                  (isInfixOf)
 import qualified Data.Text                  as T
 
 import qualified Language.Rzk.Syntax        as Rzk
+import qualified Rzk.Check                 as NbE
 import           Rzk.Diagnostic
 import           Rzk.TypeCheck
 
@@ -26,8 +27,68 @@ diagnose src =
       Right (checked, holes) ->
         map (diagnoseTypeError BottomUp) (checkedErrors checked) ++ map diagnoseHole holes
 
+diagnoseWithNbE :: T.Text -> [Diagnostic]
+diagnoseWithNbE src =
+  case Rzk.parseModule src of
+    Left err -> error ("parse error: " <> T.unpack err)
+    Right m -> diagnoseNbE $ NbE.checkModules options [("<test>", m)]
+  where
+    options = NbE.defaultOptions { NbE.optVerbosity = NbE.Silent, NbE.optHoles = NbE.HolesDeferred }
+
 spec :: Spec
 spec = do
+  describe "diagnoseNbE" $ do
+    it "uses the shared severity, code, and location fields" $ do
+      case diagnoseWithNbE "#lang rzk-1\n#define bad : Unit := missing\n" of
+        [d] -> do
+          diagnosticSeverity d `shouldBe` SeverityError
+          diagnosticCode d `shouldBe` "TypeErrorUndefined"
+          diagnosticLocation d `shouldBe` Just (LocationInfo (Just "<test>") (Just 2) (Just 23))
+          diagnosticHole d `shouldBe` Nothing
+        ds -> expectationFailure ("expected one NbE error, got " <> show ds)
+
+    it "keeps inaccessible bindings and faces in the structured payload" $ do
+      let src = "#lang rzk-1\n\
+                \#def g : (i : 2 | i === 0_2) -> _op Unit\n\
+                \  := \\ i -> mod _op ?goal\n"
+      case diagnoseWithNbE src of
+        [d] -> case diagnosticHole d of
+          Just hd -> do
+            diagnosticSeverity d `shouldBe` SeverityWarning
+            diagnosticCode d `shouldBe` "hole"
+            holeDataName hd `shouldBe` Just "goal"
+            holeDataGoal hd `shouldBe` "Unit"
+            holeDataShape hd `shouldBe` Nothing
+            let locked = HoleModalData "_id" "ᵒᵖ" False
+            holeDataCubeVars hd `shouldContain` [HoleDataEntry "i" "2" locked]
+            holeDataTopes hd `shouldContain` [HoleDataTope "i ≡ 0₂" locked]
+            BL8.unpack (encode d) `shouldSatisfy` isInfixOf "\"topes\":[]"
+          Nothing -> expectationFailure "expected a structured NbE hole payload"
+        ds -> expectationFailure ("expected one NbE hole, got " <> show ds)
+
+    it "records the face of a shape-restricted argument under a fresh binder" $ do
+      let src = "#lang rzk-1\n\
+                \#def g : (I : CUBE) -> (psi : I -> TOPE) -> (A : U) -> (a : (s : I | psi s) -> A) -> I -> A\n\
+                \  := \\ I psi A a s -> a ?\n"
+      case diagnoseWithNbE src of
+        [d] -> case diagnosticHole d of
+          Just hd -> do
+            holeDataGoal hd `shouldBe` "I"
+            case holeDataShape hd of
+              Just (binder, tope) -> do
+                binder `shouldNotBe` "s"
+                tope `shouldBe` ("psi " <> binder)
+              Nothing -> expectationFailure "expected a shape goal"
+          Nothing -> expectationFailure "expected a structured NbE hole payload"
+        ds -> expectationFailure ("expected one NbE hole, got " <> show ds)
+
+    it "maps warnings and hints to their own severities" $ do
+      let src = "#lang rzk-1\n\
+                \#set-option \"warn-meta-prefix\" = \"strict\"\n\
+                \#def test : (t : 2 | (\\ (s : 2) → TOP) t) → TOPE := \\ _ → TOP\n"
+      map (\d -> (diagnosticCode d, diagnosticSeverity d)) (diagnoseWithNbE src)
+        `shouldBe` [("UnsupportedOptionWarning", SeverityWarning), ("SimplificationHint", SeverityHint)]
+
   describe "diagnoseTypeError" $ do
     it "produces an error-severity diagnostic with a stable code and a line" $ do
       case diagnose "#lang rzk-1\n#check U U : U\n" of

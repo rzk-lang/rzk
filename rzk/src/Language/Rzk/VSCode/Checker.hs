@@ -21,7 +21,7 @@ import qualified Rzk.Check.Decl          as NbE
 import qualified Rzk.Check.Display       as NbE
 import           Rzk.Data.Role            (DataRole (..), DataRoleKind (..))
 import           Rzk.Diagnostic
-import           Rzk.TypeCheck           (DeclKind (..), DeclView (..), LocationInfo (..),
+import           Rzk.TypeCheck           (DeclKind (..), DeclView (..),
                                           OutputDirection (TopDown), Rendered (..))
 import qualified Rzk.TypeCheck           as Classic
 import           Rzk.TypeCheck.BinderTypes (BinderTypeView)
@@ -72,7 +72,7 @@ checkEditorModule (ClassicState prefix) file@(path, _) =
       }
 checkEditorModule (NbeState prefix) file =
   case NbE.recheckModule prefix file of
-    (checked@(NbE.Checked (NbE.ContextWithScope scope ctx) modules errors warnings hints holes), binders) ->
+    (checked@(NbE.Checked (NbE.ContextWithScope scope ctx) modules _ _ _ _), binders) ->
       let decls = concatMap snd modules
           entry d = NbE.lookupEntry (NbE.declNameOf d) ctx
           formerIds = [ dataRoleDataType role | d <- decls, Just role <- [NbE.entryDataRole (entry d)] ]
@@ -88,22 +88,11 @@ checkEditorModule (NbeState prefix) file =
                     | otherwise -> DeclKindDefine
             in DeclView (NbE.declName d) (Rendered (NbE.renderValue scope ctx (NbE.declType d)))
                  (NbE.entryKind info == NbE.EntryAssumption)
-                 (convertLocation <$> NbE.declLocation d) kind
+                 (locationFromNbE <$> NbE.declLocation d) kind
       in Right RzkCachedModule
         { cachedModuleChecked = NbeState checked
         , cachedModuleDecls = map view decls
         , cachedModuleBinderTypes = binders
-        , cachedModuleDiagnostics =
-            [ diagnostic SeverityError (NbE.errorTag e) (NbE.errorLocation e) (NbE.ppErrorInContext e)
-            | e <- errors ]
-            <> [ diagnostic SeverityWarning (NbE.warningTag w) (NbE.warningLocation w) (NbE.ppWarning w)
-               | w <- warnings ]
-            <> [ diagnostic SeverityHint (NbE.hintTag h) (NbE.hintLocation h) (NbE.ppHint h) | h <- hints ]
-            <> [ diagnostic SeverityWarning "hole" (NbE.holeLocation h) (NbE.ppHoleInfo h) | h <- holes ]
+        , cachedModuleDiagnostics = diagnoseNbE checked
         , cachedModuleRequestsRSTT = requestsRSTTChecks (snd file)
         }
-  where
-    diagnostic severity code loc message = Diagnostic severity code (convertLocation <$> loc) message Nothing
-
-convertLocation :: NbE.LocationInfo -> LocationInfo
-convertLocation (NbE.LocationInfo path line column) = LocationInfo path line column
