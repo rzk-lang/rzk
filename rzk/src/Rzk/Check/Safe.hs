@@ -7,17 +7,21 @@
 -- An actual parameter at U must instead denote an object type. We establish
 -- the latter pointwise, without generalising a successful instance.
 module Rzk.Check.Safe
-  ( report, inspect, locally, argument, object, onSafe, Sort (..), classify ) where
+  ( report, inspect, locally, argument, object, onSafe, Sort (..), classify
+  , source, use, validation ) where
 
 import Control.Monad (forM_, unless, when)
 import Control.Monad.Foil (DExt, Distinct)
 import qualified Control.Monad.Foil as Foil
+import Control.Monad.Free.Foil (AST (..), ScopedAST (..))
+import Data.Bifoldable (bifoldMap)
+import Rzk.Check.Syntax
 import qualified FreeFoil.NbE as NbE
 import Language.Rzk.Foil.Names (TModality (..))
 import Rzk.Check.Context
 import Rzk.Check.Error
 import Rzk.Check.Monad
-import Rzk.Check.Topes (entailsBottom, entailsUnion, disjoint)
+import Rzk.Check.Topes (emptyTopeContext, entailsBottom, entailsUnion, disjoint)
 import Rzk.Check.Value
 
 locally :: (SafeModeContext n -> SafeModeContext n) -> Check n a -> Check n a
@@ -25,9 +29,11 @@ locally f = localContext $ \ctx -> ctx { ctxSafeMode = f (ctxSafeMode ctx) }
 
 report :: Distinct n => FragmentIssue -> String -> Check n ()
 report issue msg = do
-  recordIssue issue msg
-  mode <- asksContext (safeMode . ctxOptions)
-  when (mode == RSTTSafeError) (failWith (TypeErrorRSTT msg))
+  phase <- asksContext (inspection . ctxSafeMode)
+  when (phase == Current || issue `elem` [RSTTSchematicWarning, RSTTIncompleteWarning, RSTTHoleWarning]) $ do
+    recordIssue issue msg
+    mode <- asksContext (safeMode . ctxOptions)
+    when (mode == RSTTSafeError) (failWith (TypeErrorRSTT msg))
 
 -- An unfinished inspection aborts only that demand in warning mode.
 inspect :: Distinct n => Check n () -> Check n ()
@@ -214,3 +220,99 @@ contract v ty k = do
       when (branch /= result) $
         report RSTTSchematicWarning "A boundary changes the schematic kind"
   pure result
+
+-- | An unchecked entry retains a lazy replay of its own elaboration, with
+-- the original scope and no caller topes. Only a use demands this result.
+-- This also checks annotations that are absent from the elaborated core.
+validation :: Check n a -> Check n Validation
+validation replay = do
+  scope <- askScope
+  ctx <- askContext
+  issues <- commandIssues
+  let opts = ctxOptions ctx
+      isolated = ctx
+        { ctxTopes = emptyTopeContext
+        , ctxOptions = opts { optRSTTSafeOverride = Just RSTTSafeError, optVerbosity = Silent }
+        , ctxSafeMode = (ctxSafeMode ctx) { inspection = Dependency }
+        }
+      result = case runCheck (ContextWithScope scope isolated) replay of
+        (Right _, _) -> Validated
+        (_, logs) | RSTTIncompleteWarning `elem` logIssues logs -> Unfinished
+        _ -> Rejected
+  pure $ if safeEnabled opts
+    then if null issues then Validated else Rejected
+    else result
+
+use :: Distinct n => Entry n -> Check n ()
+use e = onSafe $ case entryDataRole e of
+  Just _ -> report RSTTInductiveWarning "Inductive declaration outside RSTT"
+  Nothing -> case entryValidation e of
+    Validated -> pure ()
+    Rejected -> report RSTTSchematicWarning ("Invalid dependency" <> maybe "" ((" " <>) . show) (entryName e))
+    Unfinished -> incomplete "Schematic dependency check incomplete"
+
+-- | Allow-list the written syntax before elaboration can erase a branch,
+-- an annotation, or a match. Name uses are checked at resolved variables.
+source :: forall n. Distinct n => Raw n -> Check n ()
+source term = onSafe $ do
+  ctx <- askContext
+  let visit :: Raw l -> Check n ()
+      visit (Var _) = pure ()
+      visit t@(RawNode sig) = localContext narrow $ case sig of
+        UniverseF -> pure ()
+        UniverseCubeF -> pure ()
+        UniverseTopeF -> pure ()
+        CubeUnitF -> pure ()
+        CubeUnitStarF -> pure ()
+        Cube2F -> pure ()
+        Cube2_0F -> pure ()
+        Cube2_1F -> pure ()
+        CubeProductF{} -> children
+        TopeTopF -> pure ()
+        TopeBottomF -> pure ()
+        TopeEQF{} -> children
+        TopeLEQF{} -> children
+        TopeAndF{} -> children
+        TopeOrF{} -> children
+        RecBottomF -> pure ()
+        RecOrF{} -> children
+        TypeFunF Id _ _ _ -> children
+        TypeSigmaF Id _ _ -> children
+        TypeIdF{} -> children
+        AppF Id _ _ -> children
+        LetF{} -> children
+        LambdaF Nothing _ -> children
+        LambdaF (Just (Param Id _ _)) _ -> children
+        PairF Id _ _ -> children
+        FirstF{} -> children
+        SecondF{} -> children
+        ReflF{} -> children
+        IdJF{} -> children
+        UnitF -> pure ()
+        TypeUnitF -> pure ()
+        TypeAscF{} -> children
+        TypeRestrictedF{} -> children
+        HoleF{} -> pure ()
+        MatchF{} -> report RSTTInductiveWarning "Inductive match outside RSTT"
+        CubeIF -> interval
+        CubeI_0F -> interval
+        CubeI_1F -> interval
+        CubeFlipF{} -> interval
+        CubeUnflipF{} -> interval
+        TopeInvF{} -> interval
+        TopeUninvF{} -> interval
+        TypeFunF{} -> modal
+        TypeSigmaF{} -> modal
+        LambdaF{} -> modal
+        TypeModalF{} -> modal
+        ModAppF{} -> modal
+        LetModF{} -> modal
+        _ -> report RSTTSyntaxWarning "Unsupported syntax outside RSTT"
+        where
+          narrow c = case positionOfRaw t of
+            Just pos -> c { ctxLocation = atPosition pos <$> ctxLocation c }
+            Nothing -> c
+          children = sequence_ (bifoldMap (\(ScopedAST _ b) -> [visit b]) ((:[]) . visit) sig)
+          interval = report RSTTIntervalWarning "Auxiliary interval or involution outside RSTT"
+          modal = report RSTTModalWarning "Modal syntax outside RSTT"
+  when (inspection (ctxSafeMode ctx) == Current) (visit term)

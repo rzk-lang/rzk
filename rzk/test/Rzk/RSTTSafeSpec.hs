@@ -49,12 +49,15 @@ spec = describe "RSTT-safe run policy" $ do
     let source = "#section\n#set-option \"rstt-safe\" = \"error\"\n#end\n#unset-option \"rstt-safe\"\n"
     requestsRSTTChecks (rsttModule source) `shouldBe` True
 
-  it "rejects enabled RSTT modes in the direct NbE API" $ do
-    let checkMode mode = do
+  it "checks inductive declarations in the direct NbE API" $ do
+    let checkMode mode expected = do
           let source = rsttModule ("#set-option \"rstt-safe\" = \"" <> mode <> "\"\n#data Cell := cell\n")
           case NbE.checkModules NbE.defaultOptions { NbE.optVerbosity = NbE.Silent } [("rstt.rzk", source)] of
-            NbE.Checked _ _ errors _ _ _ -> map NbE.errorTag errors `shouldBe` ["TypeErrorUnsupported"]
-    mapM_ checkMode ["warn", "error"]
+            NbE.Checked _ _ errors warnings _ _ -> do
+              map NbE.errorTag errors `shouldBe` expected
+              map NbE.warningTag warnings `shouldBe` ["RSTTInductiveWarning"]
+    checkMode "warn" []
+    checkMode "error" ["TypeErrorRSTT"]
 
   it "reports exhausted meta-prefix classification in warn and error modes" $ do
     -- A valid type ascription needs a head reduction; force that inspection

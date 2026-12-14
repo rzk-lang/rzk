@@ -28,6 +28,8 @@ module Rzk.Check.Context
   , safeMode
   , safeEnabled
   , Position (..)
+  , Validation (..)
+  , Inspection (..)
   , Prefix (..)
   , Demand (..)
   , SafeModeContext (..)
@@ -181,9 +183,14 @@ data Position = Concluded | Assumed | ShapeCodomain | TypeData deriving (Eq)
 data Prefix = Allowed | StructuralOnly | Outside deriving (Eq)
 data Demand = Signature | Argument | Object deriving (Eq)
 
+data Inspection = Current | Dependency deriving (Eq)
+data Validation = Validated | Rejected | Unfinished deriving (Eq)
+
 data SafeModeContext n = SafeModeContext
-  { position :: Position
-  , prefix :: Prefix
+  { safePosition :: Position
+  , safePrefix :: Prefix
+  , supplied :: Int
+  , inspection :: Inspection
   , demand :: Demand
   , shapePoints :: [Foil.Name n]
   }
@@ -237,6 +244,7 @@ data Entry n = Entry
     -- reads its dependencies off and abstracts
   , entryValueCore :: Maybe (Core n)
     -- ^ a definition's body as elaborated
+  , entryValidation :: Validation
   , entryDataRole :: Maybe (DataRole n)
     -- ^ the entry's role in a @#data@ declaration, if any
   }
@@ -264,6 +272,7 @@ localEntry md mname loc ty = Entry
   , entryUses = []
   , entryTypeCore = Nothing
   , entryValueCore = Nothing
+  , entryValidation = Validated
   , entryDataRole = Nothing
   }
 
@@ -380,7 +389,7 @@ emptyContext = Context
   , ctxUnfolding = Unfolded
   , ctxApproximation = ApproxRigid
   , ctxOptions = defaultOptions
-  , ctxSafeMode = SafeModeContext TypeData Outside Signature []
+  , ctxSafeMode = SafeModeContext TypeData Outside 0 Current Signature []
   , ctxLocation = Nothing
   , ctxSections = []
   , ctxDiag = emptyDiag

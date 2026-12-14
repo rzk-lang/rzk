@@ -443,6 +443,7 @@ checkHole mname goal mshape = do
           , holeTopes = [ topeEntry mt | mt <- contextTopes (ctxTopes ctx), tTope mt /= TTop ]
           , holeLocation = ctxLocation ctx
           }
+      Safe.onSafe (Safe.report RSTTHoleWarning "Unfinished RSTT obligation")
       pure (Hole mname)
 
 -- | Display a shape goal with the same fresh name in its binder and face.
@@ -952,6 +953,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
   RHole _ -> issueTypeError (TypeErrorCannotInferHole tt)
   Var x -> do
     entry <- asksContext (lookupEntry x)
+    Safe.use entry
     when (entryKind entry == EntryLocal && not (coe (entryModality entry) (entryLocks entry))) $
       issueTypeError (TypeErrorUnaccessibleVar x (entryModality entry) (entryLocks entry))
     pure (Var x, entryType entry)

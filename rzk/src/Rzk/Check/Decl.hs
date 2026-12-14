@@ -50,6 +50,7 @@ import           Rzk.Check.Display
 import           Rzk.Check.Error
 import           Rzk.Check.Monad
 import           Rzk.Check.Rules
+import qualified Rzk.Check.Safe as Safe
 import           Rzk.Check.Syntax
 import qualified Rzk.Check.Topes          as Topes
 import           Rzk.Check.Value
@@ -94,7 +95,9 @@ resolveNames term = do
   let env name = case lookupNamed name ctx of
         Just v  -> Var v
         Nothing -> rawNode noPosition (HoleF (Just (markUnresolved name)))
-  pure (toRaw scope env term)
+  let raw = toRaw scope env term
+  Safe.source raw
+  pure raw
 
 -- | Bind a top-level entry and run the rest of the module under it. The
 -- entry keeps its elaborated type and body, and is recorded in the
@@ -105,7 +108,15 @@ withTopLevel
   -> Maybe (DataRole n)
   -> (forall l. (DExt n l, Distinct l) => Decl l -> Check l r)
   -> Check n r
-withTopLevel name tyCore ty mval kind uses mrole k = do
+withTopLevel = bindTopLevel Rejected
+
+bindTopLevel
+  :: Distinct n
+  => Validation -> VarIdent -> Core n -> Value n -> Maybe (Core n) -> EntryKind -> [Foil.Name n]
+  -> Maybe (DataRole n)
+  -> (forall l. (DExt n l, Distinct l) => Decl l -> Check l r)
+  -> Check n r
+bindTopLevel status name tyCore ty mval kind uses mrole k = do
   checkTopLevelDuplicate name
   ctx <- askContext
   scope <- askScope
@@ -124,6 +135,7 @@ withTopLevel name tyCore ty mval kind uses mrole k = do
           , entryUses = Foil.sink1 uses
           , entryTypeCore = Just (Foil.sink tyCore)
           , entryValueCore = Foil.sink1 mval
+          , entryValidation = status
           , entryDataRole = Foil.sink1 mrole
           }
         ctx' = recordInSection (Foil.nameOf binder) (enterPattern pat [entry] ctx)
@@ -147,13 +159,13 @@ recordInSection name ctx = ctx
 -- | Assume names of one type, each a top-level entry.
 assume
   :: (Distinct n)
-  => [VarIdent] -> Core n -> Value n
+  => Validation -> [VarIdent] -> Core n -> Value n
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> Check l r)
   -> Check n r
-assume [] _ _ k = k []
-assume (name : names) tyCore ty k =
-  withTopLevel name tyCore ty Nothing EntryAssumption [] Nothing $ \decl ->
-    assume names (Foil.sink tyCore) (Foil.sink ty) $ \decls ->
+assume _ [] _ _ k = k []
+assume status (name : names) tyCore ty k =
+  bindTopLevel status name tyCore ty Nothing EntryAssumption [] Nothing $ \decl ->
+    assume status names (Foil.sink tyCore) (Foil.sink ty) $ \decls ->
       k (Foil.sink decl : decls)
 
 -- | The names a declaration says it uses.
@@ -684,7 +696,13 @@ checkCommands path i total commands k = beginCommand >> case commands of
                 TypeErrorOther "\"latex\" rendering is not yet supported"
               _ -> pure ()
           let renderErrors = either pure (const []) renderResult
-          withTopLevel (varIdentAt path name) tyC tyV mvalue EntryTopLevel used Nothing $ \decl ->
+          status <- case mvalue of
+            Nothing -> pure Rejected
+            Just _ -> Safe.validation $ do
+              (_, _, domain) <- checkDeclType path vars params ty
+              raw <- resolveNames (addParams params term)
+              check raw domain
+          bindTopLevel status (varIdentAt path name) tyC tyV mvalue EntryTopLevel used Nothing $ \decl ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (Foil.sink decl : decls) (bodyErrors <> renderErrors <> errs)
 
@@ -693,8 +711,9 @@ checkCommands path i total commands k = beginCommand >> case commands of
       typeResult <- attempt $ checkDeclType path vars params ty
       case typeResult of
         Left err -> skipping err path i total more k
-        Right (used, tyC, tyV) ->
-          withTopLevel (varIdentAt path name) tyC tyV Nothing EntryTopLevel used Nothing $ \decl ->
+        Right (used, tyC, tyV) -> do
+          status <- Safe.validation (checkDeclType path vars params ty)
+          bindTopLevel status (varIdentAt path name) tyC tyV Nothing EntryTopLevel used Nothing $ \decl ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (Foil.sink decl : decls) errs
 
@@ -744,8 +763,9 @@ checkCommands path i total commands k = beginCommand >> case commands of
         (ty',) <$> evalM ty'
       case typeResult of
         Left err -> skipping err path i total more k
-        Right (tyC, tyV) ->
-          assume (map (varIdentAt path) names) tyC tyV $ \assumed ->
+        Right (tyC, tyV) -> do
+          status <- Safe.validation (resolveNames ty >>= (`check` universe))
+          assume status (map (varIdentAt path) names) tyC tyV $ \assumed ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (sinkDecls assumed <> decls) errs
 
@@ -770,6 +790,7 @@ checkCommands path i total commands k = beginCommand >> case commands of
   command@(Rzk.CommandData _loc name (Rzk.DeclUsedVars _ vars) params sort body) : more ->
     announce (" Checking #data " <> Rzk.printTree name) $ atCommand command $ do
       result <- attempt $ do
+        Safe.onSafe (Safe.report RSTTInductiveWarning "Inductive declaration outside RSTT")
         used <- usedNames path vars
         sortIndices <- either (issueTypeError . TypeErrorOther) pure (dataSortIndices sort)
         let (cons, elims) = dataBodyParts body

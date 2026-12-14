@@ -5,6 +5,8 @@ module Rzk.NbESafeSpec (spec) where
 import qualified Data.Text as T
 import qualified Language.Rzk.Syntax as Syntax
 import qualified Rzk.Check as N
+import qualified Rzk.Check.Monad as M
+import qualified Rzk.Check.Safe as Safe
 import Test.Hspec
 
 run :: [T.Text] -> ([String], [String])
@@ -46,10 +48,46 @@ spec = describe "NbE fragment judgements" $ do
       let f r = "(\\ (x : Unit) (y : Unit) → " <> r <> ")"
       argument (choose "Unit → Unit → U" (f "Unit") (f result)) "choose i unit unit"
         `shouldBe` verdict
+    let pairVerdict = if result == "U"
+          then (replicate 2 "TypeErrorRSTT", replicate 2 "RSTTSchematicWarning")
+          else accepted
+    -- Reject both the invalid pair and the use of its failed definition.
     it "checks the first projection" $
       argument (choose "Σ (X : U), Unit" "(Unit, unit)" ("(" <> result <> ", unit)"))
-        "first (choose i)" `shouldBe` verdict
+        "first (choose i)" `shouldBe` pairVerdict
     it "checks the second projection" $
       argument (choose "Σ (x : Unit), U" "(unit, Unit)" ("(unit, " <> result <> ")"))
-        "second (choose i)" `shouldBe` verdict
+        "second (choose i)" `shouldBe` pairVerdict
     ) [("U", rejected), ("(Unit → Unit)", accepted)]
+
+  it "checks erased annotations and dependencies in their defining scope" $ do
+    let defs = [ident, "#def bad : U := id U Unit", strict]
+    run (defs <> ["#def good : Unit := unit"]) `shouldBe` accepted
+    run (defs <> ["#def test : Unit := let x : bad := unit in unit"]) `shouldBe` rejected
+    run (defs <> ["#def test : unit = unit := refl_{unit : bad}"]) `shouldBe` rejected
+    run [strict, ident, "#def test : Unit := let x : id U Unit := unit in unit"]
+      `shouldBe` rejected
+  it "does not reuse a failed warning-mode check" $ do
+    run ["#set-option \"rstt-safe\" = \"warn\"", ident,
+         "#def bad : U := id U Unit", strict, "#def test : U := bad"]
+      `shouldBe` (["TypeErrorRSTT"], replicate 2 "RSTTSchematicWarning")
+
+  it "checks projected families directly, independently of pair formation" $ do
+    let probe body projection expected = do
+          let src = T.unlines ["#lang rzk-1", body,
+                "#def test " <> index <> " : U := " <> projection <> " (choose i)"]
+          case Syntax.parseModule src of
+            Left err -> expectationFailure (T.unpack err)
+            Right m -> case N.checkModules N.defaultOptions { N.optVerbosity = N.Silent } [("pairs", m)] of
+              N.Checked cs@(N.ContextWithScope _ ctx) _ [] _ _ _
+                | Just x <- N.lookupNamed "test" ctx
+                , e <- N.lookupEntry x ctx, Just v <- N.entryValue e -> do
+                    let (result, logs) = M.runCheck cs $
+                          M.withOptions (\o -> o { N.optRSTTSafe = N.RSTTSafeError }) $
+                            Safe.inspect (Safe.argument (N.entryType e) v)
+                    (either ((:[]) . N.errorTag) (const []) result,
+                      map N.warningTag (M.logWarnings logs)) `shouldBe` expected
+              _ -> expectationFailure "ordinary pair elaboration failed"
+    probe (choose "Σ (X : U), Unit" "(Unit, unit)" "(U, unit)") "first" rejected
+    probe (choose "Σ (x : Unit), U" "(unit, Unit)" "(unit, U)") "second" rejected
+    probe (choose "Σ (x : Unit), U" "(unit, Unit)" "(unit, (Unit → Unit))") "second" accepted
