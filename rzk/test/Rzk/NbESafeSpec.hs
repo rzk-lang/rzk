@@ -120,3 +120,34 @@ spec = describe "NbE fragment judgements" $ do
     run [strict, "#postulate ok (f : (t : 2) → Unit [TOP ↦ unit]) : Unit"] `shouldBe` accepted
     run [strict, "#postulate bad (f : (t : 2) → (Unit [TOP ↦ unit]) [TOP ↦ unit]) : Unit"]
       `shouldBe` (["TypeErrorRSTT"], ["FreeStandingRestrictionWarning"])
+
+  it "preserves a global override across modules and source changes" $ do
+    let parse = either (error . T.unpack) id . Syntax.parseModule . T.unlines . ("#lang rzk-1" :)
+        files = [("a",parse [ident]), ("b",parse ["#set-option \"rstt-safe\" = \"off\"", "#def bad : U := id U Unit"])]
+        checkMode mode = case N.checkModules N.defaultOptions
+                 { N.optVerbosity = N.Silent, N.optRSTTSafeOverride = Just mode } files of
+          N.Checked _ _ es ws _ _ -> (map N.errorTag es, map N.warningTag ws)
+    checkMode N.RSTTSafeError `shouldBe` rejected
+    checkMode N.RSTTSafeWarn `shouldBe` ([], ["RSTTSchematicWarning"])
+    checkMode N.RSTTSafeOff `shouldBe` accepted
+
+  it "rejects a deferred hole and keeps its location and goal" $ do
+    let src = T.unlines ["#lang rzk-1", strict, "#def test : Unit := ?"]
+    case Syntax.parseModule src of
+      Left err -> expectationFailure (T.unpack err)
+      Right m -> case N.checkModules N.defaultOptions
+          { N.optVerbosity = N.Silent, N.optHoles = N.HolesDeferred } [("holes", m)] of
+        N.Checked _ _ es ws _ hs -> do
+          map N.errorTag es `shouldBe` ["TypeErrorRSTT"]
+          map N.warningTag ws `shouldBe` ["RSTTHoleWarning"]
+          map N.holeGoal hs `shouldBe` ["Unit"]
+
+  -- The shared Σ tree follows happy-glued-equal-names-after-unfolding.
+  it "bounds total work across branches of a shared type" $ do
+    let tree = ["#def d0 (A : U) : U := 2 → A"] <>
+          [ "#def d" <> T.pack (show i) <> " (A : U) : U := Σ (_ : " <> prev <> "), " <> prev
+          | i <- [1 .. 30 :: Int], let prev = "d" <> T.pack (show (i - 1)) <> " A" ]
+        use = "#postulate test (p : d30 Unit) : Unit"
+    run (tree <> [strict, use]) `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])
+    run (tree <> ["#set-option \"warn-shape-dependency\" = \"yes\"", use])
+      `shouldBe` ([], ["RSTTIncompleteWarning"])
