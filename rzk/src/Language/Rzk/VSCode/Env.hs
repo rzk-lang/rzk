@@ -9,27 +9,10 @@ import qualified Data.Map.Strict            as Map
 import qualified Data.Text                  as T
 import           Language.LSP.Server
 import           Language.Rzk.Syntax        (Module)
+import           Language.Rzk.VSCode.Checker (EditorChecker (..), RzkCachedModule)
 import qualified Language.Rzk.VSCode.Config as RzkConfig
 import           Language.Rzk.VSCode.Logging
 import qualified Language.Rzk.VSCode.ReferenceIndex as RefInd
-import           Rzk.TypeCheck              (Checked, DeclView,
-                                             TypeErrorInScopedContext)
-
--- | What checking one module produced.
---
--- 'cachedModuleChecked' is the state of the whole run /after/ this module: the
--- top-level scope and every declaration elaborated so far. That is what a resume
--- starts from — a cached elaborated term names the definitions it uses by their
--- foil name, which only means anything in the scope that produced it, so the scope
--- has to be cached with them.
---
--- 'cachedModuleDecls' is the rendered view of this module's own declarations,
--- which is all that completion, symbols and hover need.
-data RzkCachedModule = RzkCachedModule
-  { cachedModuleChecked :: Checked
-  , cachedModuleDecls   :: [DeclView]
-  , cachedModuleErrors  :: [TypeErrorInScopedContext]
-  }
 
 type RzkTypecheckCache = [(FilePath, RzkCachedModule)]
 
@@ -65,24 +48,32 @@ emptyReferenceIndexCache :: ReferenceIndexCache
 emptyReferenceIndexCache = ReferenceIndexCache Map.empty Nothing
 
 data RzkEnv = RzkEnv
-  { rzkEnvTypecheckCache      :: TVar RzkTypecheckCache
+  { rzkEnvChecker             :: EditorChecker
+  , rzkEnvTypecheckCache      :: TVar RzkTypecheckCache
   , rzkEnvReferenceIndexCache :: TVar ReferenceIndexCache
   , rzkEnvTypecheckWorker     :: TVar (Maybe (Async ()))
     -- ^ The thread running the current project typecheck, if any.
   }
 
 defaultRzkEnv :: IO RzkEnv
-defaultRzkEnv = do
+defaultRzkEnv = rzkEnvWithChecker ClassicChecker
+
+rzkEnvWithChecker :: EditorChecker -> IO RzkEnv
+rzkEnvWithChecker checker = do
   typecheckCache <- newTVarIO []
   referenceIndexCache <- newTVarIO emptyReferenceIndexCache
   typecheckWorker <- newTVarIO Nothing
   return RzkEnv
-    { rzkEnvTypecheckCache = typecheckCache
+    { rzkEnvChecker = checker
+    , rzkEnvTypecheckCache = typecheckCache
     , rzkEnvReferenceIndexCache = referenceIndexCache
     , rzkEnvTypecheckWorker = typecheckWorker
     }
 
 type LSP = LspT RzkConfig.ServerConfig (ReaderT RzkEnv IO)
+
+getEditorChecker :: LSP EditorChecker
+getEditorChecker = lift $ asks rzkEnvChecker
 
 -- | Run the given action (a project typecheck) on a fresh worker thread,
 -- cancelling the previous worker first. Cancellation waits for the old

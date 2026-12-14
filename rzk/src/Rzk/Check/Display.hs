@@ -21,6 +21,7 @@ module Rzk.Check.Display
   , displayOf
   , ppName
   , renderCore
+  , renderValue
   , ppCore
   , ppValue
   , ppValueIn
@@ -99,7 +100,10 @@ ppCore naming = Rzk.printTree . renderCore naming
 
 -- | A value shown to the user: read back with defined names folded.
 ppValue :: Distinct n => Scope n -> Context n -> Value n -> String
-ppValue scope ctx = ppCore (namingOfContext ctx) . quoteFolded scope ctx
+ppValue scope ctx = Rzk.printTree . renderValue scope ctx
+
+renderValue :: Distinct n => Scope n -> Context n -> Value n -> Rzk.Term
+renderValue scope ctx = renderCore (namingOfContext ctx) . quoteFolded scope ctx
 
 ppValueIn :: Distinct n => Scope n -> Context n -> Value n -> String
 ppValueIn = ppValue

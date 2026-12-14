@@ -15,7 +15,9 @@ import           Main.Utf8               (withUtf8)
 import           Control.Monad           (forM, forM_, unless, when, (>=>))
 
 #ifdef LSP_ENABLED
-import           Language.Rzk.VSCode.Lsp (runLsp)
+import           Data.Functor            (void)
+import           Language.Rzk.VSCode.Checker (EditorChecker (..))
+import           Language.Rzk.VSCode.Lsp (runLspWithChecker)
 #endif
 
 import           Options.Generic
@@ -23,7 +25,7 @@ import           System.Exit             (exitFailure, exitSuccess)
 
 import           Data.Aeson              (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
-import           Data.Functor            (void, (<&>))
+import           Data.Functor            ((<&>))
 import qualified Data.Text.IO            as T
 
 import           Rzk.Diagnostic          (Diagnostic (..), Severity (..),
@@ -72,9 +74,16 @@ instance ParseFields VersionOptions where
     <$> parseFields (Just "Print the commit, compiler, platform and LSP support as well") (Just "full") (Just 'f') Nothing
     <*> parseFields (Just "Output the build details as JSON on stdout") (Just "json") (Just 'j') Nothing
 
+newtype LspOptions = LspOptions (Maybe String)
+  deriving (Generic, Show, ParseRecord, Read, ParseField)
+
+instance ParseFields LspOptions where
+  parseFields _ _ _ _ = LspOptions
+    <$> parseFields (Just "The checker to run: classic (the default) or nbe") (Just "checker") Nothing Nothing
+
 data Command
   = Typecheck TypecheckOptions [FilePath]
-  | Lsp
+  | Lsp LspOptions
   | Format FormatOptions [FilePath]
   | Version VersionOptions
   deriving (Generic, Show, ParseRecord)
@@ -165,11 +174,15 @@ main = do
                 [] -> putStrLn "Everything is ok!"
                 _ -> do forM_ errors reportError; exitFailure
 
-    Lsp ->
 #ifdef LSP_ENABLED
-      void runLsp
+    Lsp (LspOptions checker) ->
+      case checker of
+        Nothing        -> void (runLspWithChecker ClassicChecker)
+        Just "classic" -> void (runLspWithChecker ClassicChecker)
+        Just "nbe"     -> void (runLspWithChecker NbeChecker)
+        _              -> putStrLn "Unknown --checker (use classic or nbe)" >> exitFailure
 #else
-      error "rzk lsp is not supported with this build"
+    Lsp _ -> error "rzk lsp is not supported with this build"
 #endif
 
     Format (FormatOptions {check, write}) paths -> do

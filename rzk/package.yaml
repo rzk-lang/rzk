@@ -103,6 +103,7 @@ library:
   when:
     - condition: flag(lsp) && !impl(ghcjs)
       exposed-modules:
+        - Language.Rzk.VSCode.Checker
         - Language.Rzk.VSCode.Config
         - Language.Rzk.VSCode.Env
         - Language.Rzk.VSCode.Handlers

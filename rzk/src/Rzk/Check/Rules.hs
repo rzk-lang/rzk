@@ -48,7 +48,8 @@ import           Language.Rzk.Foil.Names  (TModality (..), VarIdent,
                                            unmarkUnresolved)
 import           Rzk.Check.Context
 import           Rzk.Check.Conversion
-import           Rzk.Check.Display        (namingOfContext, ppName, ppValue, ppValueIn)
+import           Rzk.Check.Display        (namingOfContext, ppName, ppValue, ppValueIn,
+                                           renderValue)
 import           Rzk.Check.Error
 import           Rzk.Check.Monad
 import           Rzk.Check.Modality       (coe, comp)
@@ -56,6 +57,8 @@ import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
 import           Rzk.Check.Value
 import           Rzk.Data.Match
+import           Rzk.TypeCheck.BinderTypes (BinderTypeView (..))
+import           Rzk.TypeCheck.Display (Rendered (..))
 
 -- * Values in the monad
 
@@ -158,7 +161,22 @@ underRawScope
   -> Check n r
 underRawScope md dom mshape body@(ScopedAST pat _) k = do
   validatePattern dom pat
-  enterRawScope (\scope' pat' ctx -> underPattern scope' ctx md dom mshape pat') body k
+  enterRawScope (\scope' pat' ctx -> underPattern scope' ctx md dom mshape pat') body $ \pat' term -> do
+    logPatternTypes pat' (Foil.sink <$> mshape)
+    k pat' term
+
+-- | Read binder types from the entries created during elaboration. This uses
+-- the same dependent component types as checking a destructuring pattern.
+logPatternTypes :: (Distinct n, Distinct l) => Pattern n l -> Maybe (Value l) -> Check l ()
+logPatternTypes pat mshape = recordBinderTypes $ \scope ctx ->
+  let render = Rendered . renderValue scope ctx
+      binderType name =
+        let ty = render (entryType (lookupEntry name ctx))
+        in case (pat, mshape) of
+          (PatternVar _ _, Just shape) ->
+            ShapeView ty (render (appValue scope ctx shape (patternValue pat)))
+          _ -> TypeView ty
+  in [ (ident, binderType name) | (Just ident, name) <- patternNames pat ]
 
 -- | Enter a raw scope and wrap the elaborated body with its pattern.
 underRawScopeBody
@@ -590,7 +608,9 @@ underLet
   -> Check n r
 underLet md ty val body@(ScopedAST pat _) k = do
   validatePattern ty pat
-  enterRawScope (\scope' pat' ctx -> underLetPattern scope' ctx md ty val pat') body k
+  enterRawScope (\scope' pat' ctx -> underLetPattern scope' ctx md ty val pat') body $ \pat' term -> do
+    logPatternTypes pat' Nothing
+    k pat' term
 
 -- | Enter a local definition's scope and wrap the elaborated body with its
 -- pattern.
