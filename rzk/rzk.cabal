@@ -774,6 +774,7 @@ library
       Rzk.Check.Modality
       Rzk.Check.Monad
       Rzk.Check.Rules
+      Rzk.Check.Safe
       Rzk.Check.Syntax
       Rzk.Check.Topes
       Rzk.Check.Value

@@ -53,6 +53,7 @@ import           Rzk.Check.Display        (namingOfContext, ppName, ppValue, ppV
 import           Rzk.Check.Error
 import           Rzk.Check.Monad
 import           Rzk.Check.Modality       (coe, comp)
+import qualified Rzk.Check.Safe as Safe
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
 import           Rzk.Check.Value
@@ -578,7 +579,10 @@ check term ty = performing (ActionCheck term ty) $ case term of
                 VUniverse -> ensureTypeAtU "a pair component at type U" val
                 _ -> pure ()
               pure result
-            r' <- check r (codomainAt scope ctx env b lV)
+            let rightTy = codomainAt scope ctx env b lV
+            Safe.onSafe (Safe.argument a lV)
+            r' <- check r rightTy
+            Safe.onSafe (evalM r' >>= Safe.argument rightTy)
             pure (PairAt md l' r')
           _ -> issueTypeError (TypeErrorUnexpectedPair term ty)
 
@@ -587,6 +591,7 @@ check term ty = performing (ActionCheck term ty) $ case term of
             tA <- case mtA of
               Just tA -> pure tA
               Nothing -> panicImpossible "an elaborated identity type without its carrier"
+            Safe.onSafe (Safe.object tA)
             forM_ mx $ \(x, mxty) -> do
               forM_ mxty $ \xty -> do
                 (_, xtyV) <- checkEval xty universe
@@ -993,6 +998,9 @@ infer tt = performing (ActionInfer tt) $ case tt of
         let sigma = Foil.withFresh scope $ \b ->
               NbE.vsuspended Foil.identitySubst
                 (TypeSigmaF Id lt (ScopedAST (singlePattern b) (Foil.sink rtC)))
+        Safe.onSafe $ do
+          evalM l' >>= Safe.argument lt
+          evalM r' >>= Safe.argument rt
         pure (Pair l' r', sigma)
 
   RFirst t -> do
@@ -1126,6 +1134,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
   RTypeId x (Just tA) y -> do
     (tA', tAV) <- checkEval tA universe
     ensureTypeAtU "the carrier of an identity type" tAV
+    Safe.onSafe (Safe.object tAV)
     x' <- check x tAV
     y' <- check y tAV
     pure (TypeId x' (Just tA') y', universe)
@@ -1133,6 +1142,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
   RTypeId x Nothing y -> do
     (x', tAV) <- inferAs universe x
     ensureTypeAtU "the carrier of an identity type" tAV
+    Safe.onSafe (Safe.object tAV)
     y' <- check y tAV
     tA' <- quoteM tAV
     pure (TypeId x' (Just tA') y', universe)
@@ -1144,6 +1154,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
     case piOf fTy of
       _ | Just (Family md cube shape) <- familyOf fTy -> do
         x' <- underLock md (checkArgument x cube shape)
+        Safe.onSafe (evalM x' >>= Safe.argument cube)
         pure (AppAt md f' x', topeUniverse)
       Just (Pi env md a mshape b) -> do
         (x', xV) <- underLock md $ do
@@ -1152,6 +1163,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
           case force a of
             VUniverse -> ensureTypeAtU "a type argument" val
             _ -> pure ()
+          Safe.onSafe (Safe.argument a val)
           pure (arg, val)
         forM_ mshape $ \shape -> contextEntails (appValue scope ctx shape xV)
         pure (AppAt md f' x', codomainAt scope ctx env b xV)
@@ -1198,11 +1210,13 @@ infer tt = performing (ActionInfer tt) $ case tt of
   RRefl Nothing -> issueTypeError (TypeErrorCannotInferBareRefl tt)
   RRefl (Just (x, Nothing)) -> do
     (x', ty) <- inferAs universe x
+    Safe.onSafe (Safe.object ty)
     xV <- evalM x'
     tyC <- quoteM ty
     pure (Refl (Just (x', Just tyC)), vnode (TypeIdF xV (Just ty) xV))
   RRefl (Just (x, Just ty)) -> do
     (ty', tyV) <- checkEval ty universe
+    Safe.onSafe (Safe.object tyV)
     (x', xV) <- checkEval x tyV
     pure (Refl (Just (x', Just ty')), vnode (TypeIdF xV (Just tyV) xV))
 
@@ -1222,6 +1236,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
                    (ScopedAST (singlePattern zB)
                      (TypeFun Id idType Nothing (ScopedAST (singlePattern pB) Universe))))
     (tC', tCV) <- checkEval tC motiveTy
+    Safe.onSafe (Safe.object tAV >> Safe.argument motiveTy tCV)
     let reflAt = vnode (ReflF Nothing)
         typeOfD = appValue scope ctx (appValue scope ctx tCV aV) reflAt
     d' <- check d typeOfD
@@ -1244,7 +1259,10 @@ infer tt = performing (ActionInfer tt) $ case tt of
     scope <- askScope
     rs' <- forM rs $ \(tope, term) -> do
       (tope', topeV) <- checkEval tope topeUniverse
-      (term', termV) <- underTope (topeOf scope ctx topeV) $ checkEval term tyV
+      (term', termV) <- underTope (topeOf scope ctx topeV) $ do
+        result@(_, val) <- checkEval term tyV
+        Safe.onSafe (Safe.argument tyV val)
+        pure result
       pure ((tope', term'), (topeV, termV))
     sequence_ [ checkCoherence l r | l : rest <- tails (map snd rs'), r <- rest ]
     pure (TypeRestricted ty' (map fst rs'), universe)

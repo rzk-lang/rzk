@@ -115,6 +115,9 @@ module Rzk.Check.Value
   , appValue
   , modalPayload
   , collectValueSpine
+  , firstValueIn
+  , secondValueIn
+  , idJValueIn
   , firstValue
   , secondValue
   , codomainAt

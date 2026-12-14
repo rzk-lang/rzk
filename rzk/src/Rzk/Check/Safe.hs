@@ -1,0 +1,216 @@
+{-# LANGUAGE GADTs #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE RankNTypes #-}
+{-# LANGUAGE ScopedTypeVariables #-}
+-- | Schematic formation follows "Rzk.TypeCheck.Schematic" and the parameter
+-- layer of Kudasov, Sim, and Ahrens (`3.2). A definition may name a kind.
+-- An actual parameter at U must instead denote an object type. We establish
+-- the latter pointwise, without generalising a successful instance.
+module Rzk.Check.Safe
+  ( report, inspect, locally, argument, object, onSafe, Sort (..), classify ) where
+
+import Control.Monad (forM_, unless, when)
+import Control.Monad.Foil (DExt, Distinct)
+import qualified Control.Monad.Foil as Foil
+import qualified FreeFoil.NbE as NbE
+import Language.Rzk.Foil.Names (TModality (..))
+import Rzk.Check.Context
+import Rzk.Check.Error
+import Rzk.Check.Monad
+import Rzk.Check.Topes (entailsBottom, entailsUnion, disjoint)
+import Rzk.Check.Value
+
+locally :: (SafeModeContext n -> SafeModeContext n) -> Check n a -> Check n a
+locally f = localContext $ \ctx -> ctx { ctxSafeMode = f (ctxSafeMode ctx) }
+
+report :: Distinct n => FragmentIssue -> String -> Check n ()
+report issue msg = do
+  recordIssue issue msg
+  mode <- asksContext (safeMode . ctxOptions)
+  when (mode == RSTTSafeError) (failWith (TypeErrorRSTT msg))
+
+-- An unfinished inspection aborts only that demand in warning mode.
+inspect :: Distinct n => Check n () -> Check n ()
+inspect action = attempt action >>= \case
+  Right () -> pure ()
+  Left (ErrorInContext _ (TypeErrorRSTT msg)) -> failWith (TypeErrorRSTT msg)
+  Left (ErrorInContext _ (TypeErrorOther msg)) -> report RSTTIncompleteWarning msg
+  Left _ -> report RSTTIncompleteWarning "Cannot complete the fragment check"
+
+onSafe :: Distinct n => Check n () -> Check n ()
+onSafe action = do
+  enabled <- asksContext (safeEnabled . ctxOptions)
+  when enabled (inspect action)
+
+incomplete :: Distinct n => String -> Check n a
+incomplete = failWith . TypeErrorOther
+
+data Sort = ObjectType | ParameterKind | SchematicRule | Shape deriving (Eq, Show)
+
+fresh :: Distinct n => TModality -> Value n -> Maybe (Value n)
+      -> (forall l. DExt n l => Foil.Scope l -> Context l -> Value l -> Check l a)
+      -> Check n a
+fresh md dom shape k = do
+  scope <- askScope
+  ctx <- askContext
+  underFreshVar scope ctx md dom shape $ \s c x ->
+    inContext (ContextWithScope s c) (k s c (NbE.vvar x))
+
+-- The caller has already checked ordinary typing. Check a family at a
+-- fresh admissible index, and a dependent pair at its actual components.
+argument :: Distinct n => Value n -> Value n -> Check n ()
+argument ty v = locally (\c -> c { demand = Argument }) $ do
+  inspectionStep
+  scope <- askScope
+  ctx <- askContext
+  case force (stripRestrictions ty) of
+    VUniverse -> object v
+    VTypeFun env md a shape b ->
+      fresh md a shape $ \s c x ->
+        argument (codomainAt s c (Foil.sink env) b x) (appValue s c (Foil.sink v) x)
+    VTypeSigma env _ a b -> do
+      let x = firstValueIn scope ctx v
+      argument a x
+      argument (codomainAt scope ctx env b x) (secondValueIn scope ctx v)
+    _ -> pure ()
+
+object :: Distinct n => Value n -> Check n ()
+object v = locally (\c -> c { demand = Object }) $ do
+  sort <- classify v
+  unless (sort == ObjectType) $
+    report RSTTSchematicWarning ("Expected an object type, got " <> show sort)
+
+classify :: Distinct n => Value n -> Check n Sort
+classify v = do
+  inspectionStep
+  scope <- askScope
+  ctx <- askContext
+  case force v of
+    VUniverse -> pure ParameterKind
+    VUniverseCube -> pure ParameterKind
+    VUniverseTope -> pure ParameterKind
+    VTypeShape{} -> pure ParameterKind
+    VTypeUnit -> pure ObjectType
+    VTypeFun env md a shape b -> do
+      d <- classify a
+      r <- fresh md a shape $ \s c x -> classify (codomainAt s c (Foil.sink env) b x)
+      case (d, r) of
+        (ObjectType, ObjectType) -> pure ObjectType
+        (Shape, ObjectType) -> pure ObjectType
+        (_, ParameterKind) -> pure ParameterKind
+        (_, Shape) -> incomplete "A cube family is not an object type"
+        _ -> pure SchematicRule
+    VTypeSigma env md a b -> do
+      d <- classify a
+      r <- fresh md a Nothing $ \s c x -> classify (codomainAt s c (Foil.sink env) b x)
+      pure (if d == ObjectType && r == ObjectType then ObjectType else ParameterKind)
+    VTypeId _ (Just a) _ -> object a >> pure ObjectType
+    VTypeRestricted base faces -> do
+      forM_ faces $ \(guard, value) ->
+        underTope (topeOf scope ctx guard) (argument base value)
+      classify base
+    VCube2 -> pure Shape
+    VCubeUnit -> pure Shape
+    VCubeProduct{} -> pure Shape
+    VRecBottom | entailsBottom (ctxTopes ctx) -> pure ObjectType
+    _ -> spine v $ \origin result ty -> case origin of
+      Reduced -> classify result
+      Parameter -> case force (stripRestrictions ty) of
+        VUniverse -> pure ObjectType
+        VUniverseCube -> pure Shape
+        VUniverseTope -> pure Shape
+        _ -> incomplete "No schematic contract for the neutral type"
+
+-- Only a parameter (or a trusted postulate) supplies a contract. A
+-- concrete branch must be inspected after the entire elimination spine.
+data Origin = Parameter | Reduced
+
+type Continuation n = Origin -> Value n -> Value n -> Check n Sort
+
+-- Reconstruct each elimination type from its principal term. Only the
+-- checked case itself needs its annotation. The continuation runs in the
+-- branch context, so later domains see the refined result of earlier steps.
+spine :: Distinct n => Value n -> Continuation n -> Check n Sort
+spine v k = do
+  inspectionStep
+  ctx <- askContext
+  scope <- askScope
+  case force v of
+    VAnn term ty | VRecOr branches <- force term -> do
+      let guards = [(topeOf scope ctx g, b) | (g,b) <- branches]
+          topes = ctxTopes ctx
+      unless (entailsUnion topes (map fst guards)) $
+        incomplete "Missing cover for a schematic case"
+      sorts <- sequence
+        [ underTope g (resume b ty k) | (g,b) <- guards, not (disjoint topes g) ]
+      case sorts of
+        [] | entailsBottom topes -> pure ObjectType
+        [] -> incomplete "No live branch in a schematic case"
+        s : rest | all (== s) rest -> pure s
+        _ -> do
+          report RSTTSchematicWarning "Case split between different schematic kinds"
+          pure ParameterKind
+    VAnn term _ -> spine term k
+    NbE.VVar x -> case lookupEntry x ctx of
+      entry | Nothing <- entryDataRole entry, Nothing <- entryValue entry ->
+        contract v (entryType entry) k
+      _ -> incomplete "No schematic contract for this declaration"
+    VApp f a -> spine f $ \origin fun ty -> do
+      c <- askContext
+      let arg = NbE.refine scope c a
+      case piOf ty of
+        Just (Pi env _ dom shape ret) -> do
+          argument dom arg
+          forM_ shape $ \p -> unless (entailsValue scope c (appValue scope c p arg)) $
+            incomplete "Cannot establish the shape of a schematic argument"
+          advance origin (appValue scope c fun arg) (codomainAt scope c env ret arg) k
+        Nothing | Just Family{} <- familyOf ty ->
+          advance origin (appValue scope c fun arg) topeUniverse k
+        _ -> incomplete "Cannot recover a schematic function domain"
+    VFirst p -> spine p $ \origin pair ty -> do
+      c <- askContext
+      case sigmaOf ty of
+        Just (Sigma _ _ a _) -> advance origin (firstValueIn scope c pair) a k
+        _ -> incomplete "Cannot recover the first projection type"
+    VSecond p -> spine p $ \origin pair ty -> do
+      c <- askContext
+      case sigmaOf ty of
+        Just (Sigma env _ _ b) ->
+          advance origin (secondValueIn scope c pair)
+            (codomainAt scope c env b (firstValueIn scope c pair)) k
+        _ -> incomplete "Cannot recover the second projection type"
+    VIdJ a x motive d y p -> spine p $ \origin proof _ -> do
+      c <- askContext
+      let ty = appValue scope c (appValue scope c motive y) proof
+      case origin of
+        Parameter -> incomplete "A neutral identity elimination has no type-family contract"
+        Reduced -> resume (idJValueIn scope c a x motive d y proof) ty k
+    _ -> incomplete "Cannot establish schematic formation"
+
+advance :: Distinct n => Origin -> Value n -> Value n -> Continuation n -> Check n Sort
+advance Parameter = contract
+advance Reduced = resume
+
+resume :: Distinct n => Value n -> Value n -> Continuation n -> Check n Sort
+resume v ty k = do
+  s <- askScope
+  c <- askContext
+  let value = NbE.refine s c v
+  case asNeutral value of
+    Just _ -> spine value k
+    Nothing -> k Reduced value ty
+
+-- A partial boundary does not cover the parameter. Check every possible
+-- refinement as well as the contract away from the listed faces.
+contract :: Distinct n => Value n -> Value n -> Continuation n -> Check n Sort
+contract v ty k = do
+  s <- askScope
+  c <- askContext
+  result <- k Parameter v ty
+  forM_ (restrictionsOf ty) $ \(g, b) -> do
+    let guard = topeOf s c g
+    unless (disjoint (ctxTopes c) guard) $ underTope guard $ do
+      branch <- resume b (stripRestrictions ty) k
+      when (branch /= result) $
+        report RSTTSchematicWarning "A boundary changes the schematic kind"
+  pure result

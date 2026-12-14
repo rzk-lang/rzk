@@ -548,8 +548,7 @@ setOption name value = case name of
     _ -> const $ issueTypeError $ TypeErrorOther
       "unknown render backend (use \"svg\", \"latex\", or \"none\")"
   "rstt-safe" -> case RSTT.parseRSTTSafeMode value of
-    Just RSTT.RSTTSafeOff -> id
-    Just _ -> const $ issueTypeError $ TypeErrorUnsupported "RSTT-safe checking. Use the classic checker"
+    Just mode -> withOptions (\o -> o { optRSTTSafe = mode })
     Nothing -> const $ issueTypeError $ TypeErrorOther "unknown rstt-safe mode (use warn, error, or off)"
   _ | Just outcome <- ignoredFragmentOption name value -> case outcome of
       Left msg -> const $ issueTypeError $ TypeErrorOther msg
@@ -570,7 +569,7 @@ unsetOption name = case name of
   "warn-tope-family-domain" ->
     withOptions (\o -> o { optWarnTopeFamilyDomain = optWarnTopeFamilyDomain defaultOptions })
   "render" -> withOptions (\o -> o { optRender = Nothing })
-  "rstt-safe" -> id
+  "rstt-safe" -> withOptions (\o -> o { optRSTTSafe = RSTTSafeOff })
   _ | name `elem` ignoredOptions -> warnIgnoredOption name
   _ -> const $ issueTypeError $ TypeErrorOther ("unknown option " <> show name)
 
@@ -638,7 +637,7 @@ checkCommands
   => Maybe FilePath -> Integer -> Integer -> [Rzk.Command]
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> [ErrorInContext] -> Check l r)
   -> Check n r
-checkCommands path i total commands k = case commands of
+checkCommands path i total commands k = beginCommand >> case commands of
   [] -> k [] []
   command : more | (dup, previous) : _ <- duplicateBinders command -> do
     result <- attempt $ atCommand command $ issueTypeError (TypeErrorRepeatedBinder dup previous)
