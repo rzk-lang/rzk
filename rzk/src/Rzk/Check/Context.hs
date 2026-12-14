@@ -23,6 +23,14 @@ module Rzk.Check.Context
   , atPosition
   , HoleMode (..)
   , Options (..)
+  , RSTTSafeMode (..)
+  , MetaPrefixSensitivity (..)
+  , safeMode
+  , safeEnabled
+  , Position (..)
+  , Prefix (..)
+  , Demand (..)
+  , SafeModeContext (..)
   , defaultOptions
   , Approximation (..)
   , Unfolding (..)
@@ -70,6 +78,7 @@ import           Rzk.Check.Modality         (comp)
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes             (Tope, TopeContext,
                                               applyModality, emptyTopeContext)
+import           Rzk.TypeCheck.Context    (MetaPrefixSensitivity (..), RSTTSafeMode (..))
 import           Rzk.Data.Role
 
 -- * Values
@@ -131,14 +140,20 @@ data Options = Options
     -- ^ whether to warn when a face or guard overhangs the local context
   , optWarnTopeFamilyDomain :: Bool
     -- ^ whether to warn when a tope family needs its domain conjoined
+  , optRSTTSafe            :: RSTTSafeMode
+  , optRSTTSafeOverride    :: Maybe RSTTSafeMode
+  , optMetaPrefix          :: MetaPrefixSensitivity
+  , optWarnMetaBinder      :: Bool
+  , optWarnFreeStandingRestriction :: Bool
+  , optWarnShapeDependency :: Bool
   , optRender              :: Maybe String
     -- ^ the render backend, which the new checker accepts but does not run
   } deriving (Eq, Show)
 
 -- | The default options.
 --
--- >>> defaultOptions
--- Options {optVerbosity = Normal, optHoles = HolesAreErrors, optHintLemmas = [], optWarnOverhang = False, optWarnTopeFamilyDomain = True, optRender = Nothing}
+-- >>> safeMode defaultOptions
+-- RSTTSafeOff
 defaultOptions :: Options
 defaultOptions = Options
   { optVerbosity = Normal
@@ -146,8 +161,35 @@ defaultOptions = Options
   , optHintLemmas = []
   , optWarnOverhang = False
   , optWarnTopeFamilyDomain = True
+  , optRSTTSafe = RSTTSafeOff
+  , optRSTTSafeOverride = Nothing
+  , optMetaPrefix = MetaPrefixStrict
+  , optWarnMetaBinder = False
+  , optWarnFreeStandingRestriction = False
+  , optWarnShapeDependency = False
   , optRender = Nothing
   }
+
+safeMode :: Options -> RSTTSafeMode
+safeMode opts = maybe (optRSTTSafe opts) id (optRSTTSafeOverride opts)
+
+safeEnabled :: Options -> Bool
+safeEnabled = (/= RSTTSafeOff) . safeMode
+
+-- | The exception for an immediate boundary is consumed by one restriction.
+data Position = Concluded | Assumed | ShapeCodomain | TypeData deriving (Eq)
+data Prefix = Allowed | StructuralOnly | Outside deriving (Eq)
+data Demand = Signature | Argument | Object deriving (Eq)
+
+data SafeModeContext n = SafeModeContext
+  { position :: Position
+  , prefix :: Prefix
+  , demand :: Demand
+  , shapePoints :: [Foil.Name n]
+  }
+
+instance Foil.Sinkable SafeModeContext where
+  sinkabilityProof rename c = c { shapePoints = map rename (shapePoints c) }
 
 -- | How conversion treats defined names. It starts in 'ApproxRigid',
 -- which tries congruence for a shared head before unfolding it.
@@ -304,6 +346,7 @@ data Context n = Context
     -- ^ the current glued-comparison strategy
   , ctxOptions       :: Options
     -- ^ options inherited from the run and source commands
+  , ctxSafeMode      :: SafeModeContext n
   , ctxLocation      :: Maybe LocationInfo
     -- ^ the location narrowed to the current command and judgement
   , ctxSections      :: [Section n]
@@ -337,6 +380,7 @@ emptyContext = Context
   , ctxUnfolding = Unfolded
   , ctxApproximation = ApproxRigid
   , ctxOptions = defaultOptions
+  , ctxSafeMode = SafeModeContext TypeData Outside Signature []
   , ctxLocation = Nothing
   , ctxSections = []
   , ctxDiag = emptyDiag
@@ -367,6 +411,7 @@ sinkContextWithEntries entries ctx = Context
   , ctxUnfolding = ctxUnfolding ctx
   , ctxApproximation = ctxApproximation ctx
   , ctxOptions = ctxOptions ctx
+  , ctxSafeMode = Foil.sink (ctxSafeMode ctx)
   , ctxLocation = ctxLocation ctx
   , ctxSections = Foil.sink1 (ctxSections ctx)
   , ctxDiag = Foil.sink (ctxDiag ctx)

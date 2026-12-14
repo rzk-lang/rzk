@@ -18,6 +18,10 @@ module Rzk.Check.Monad
   , failWith
   , attempt
   , performing
+  , beginCommand
+  , inspectionStep
+  , commandIssues
+  , recordIssue
   , recordWarning
   , recordHint
   , recordHole
@@ -69,14 +73,16 @@ instance Monad (Check n) where
 
 -- | What a run records: the holes, warnings, and hints it found, newest first.
 data CheckLog = CheckLog
-  { logHoles    :: [HoleInfo]
+  { logSteps :: !Int
+  , logIssues :: [FragmentIssue]
+  , logHoles    :: [HoleInfo]
   , logWarnings :: [Warning]
   , logHints    :: [Hint]
   , logBinderTypes :: Maybe [(VarIdent, BinderTypeView)]
   }
 
 emptyCheckLog :: CheckLog
-emptyCheckLog = CheckLog [] [] [] Nothing
+emptyCheckLog = CheckLog 0 [] [] [] [] Nothing
 
 runCheck :: ContextWithScope n -> Check n a -> (Either ErrorInContext a, CheckLog)
 runCheck ctx (Check m) = m ctx emptyCheckLog
@@ -137,6 +143,30 @@ performing action (Check m) = Check $ \ctxWithScope@(ContextWithScope scope ctx)
               (m (ContextWithScope scope ctx') l)
          else m (ContextWithScope scope ctx') l
 {-# INLINE performing #-}
+
+-- | Share one work limit across all inspections and branches of a command.
+beginCommand :: Check n ()
+beginCommand = Check $ \_ l -> (Right (), l { logSteps = 0, logIssues = [] })
+
+inspectionStep :: Distinct n => Check n ()
+inspectionStep = Check $ \ctx l ->
+  if logSteps l >= 16384
+    then (Left (ErrorInContext ctx (TypeErrorOther "fragment inspection limit reached")), l)
+    else (Right (), l { logSteps = logSteps l + 1 })
+
+commandIssues :: Check n [FragmentIssue]
+commandIssues = Check $ \_ l -> (Right (logIssues l), l)
+
+recordIssue :: FragmentIssue -> String -> Check n ()
+recordIssue issue msg = Check $ \(ContextWithScope _ ctx) l ->
+  let warning = FragmentWarning issue msg (ctxLocation ctx)
+      issues = logIssues l
+      repeated = issue `elem` issues && issue `elem`
+        [FreeStandingRestrictionWarning, RSTTShapeDependencyWarning,
+         RSTTInductiveWarning, RSTTIncompleteWarning]
+      warnings = logWarnings l
+  in (Right (), if repeated || warning `elem` warnings then l else l
+        { logIssues = issue : issues, logWarnings = warning : warnings })
 
 -- | Record a warning, rendered from the context, once.
 recordWarning :: (Context n -> Warning) -> Check n ()

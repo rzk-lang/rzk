@@ -937,10 +937,10 @@ test-suite rzk-test
       Rzk.FoilCoreSpec
       Rzk.FormatSpec
       Rzk.HolesSpec
+      Rzk.NbESafeSpec
       Rzk.ParserSpec
       Rzk.PositionEncodingSpec
       Rzk.RefIndexSpec
-      Rzk.NbESafeSpec
       Rzk.RSTTSafeSpec
       Rzk.SchematicSpec
       Rzk.SemanticTokensSpec

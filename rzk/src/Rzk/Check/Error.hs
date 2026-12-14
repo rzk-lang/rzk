@@ -24,6 +24,7 @@ module Rzk.Check.Error
   , ppPoint
     -- * Warnings
   , Warning (..)
+  , FragmentIssue (..)
   , warningTag
   , warningLocation
   , ppWarning
@@ -54,6 +55,7 @@ import           Rzk.TypeCheck.Monad      (HoleModalInfo (..))
 data TypeError n
   = TypeErrorOther String
     -- ^ a diagnostic that does not yet have a dedicated constructor
+  | TypeErrorRSTT String
   | TypeErrorUnsupported String
     -- ^ a construct the new checker does not cover yet
   | TypeErrorUnify (Core n) (Value n) (Value n)
@@ -120,6 +122,7 @@ data TypeError n
 -- fixtures pin.
 typeErrorTag :: TypeError n -> String
 typeErrorTag = \case
+  TypeErrorRSTT{}                 -> "TypeErrorRSTT"
   TypeErrorOther{}                -> "TypeErrorOther"
   TypeErrorUnsupported{}          -> "TypeErrorUnsupported"
   TypeErrorUnify{}                -> "TypeErrorUnify"
@@ -176,6 +179,7 @@ ppPattern = \case
 
 ppTypeError :: Distinct n => Scope n -> Context n -> TypeError n -> String
 ppTypeError scope ctx = \case
+  TypeErrorRSTT msg -> "RSTT-safe check failed. " <> msg
   TypeErrorOther msg -> msg
   TypeErrorUnsupported what -> "not supported by the new checker yet: " <> what
   TypeErrorUnify term expected actual -> block
@@ -454,6 +458,14 @@ ppModality = \case
 
 -- * Warnings
 
+-- | The constructor names are the diagnostic codes shared with classic.
+data FragmentIssue
+  = RSTTSchematicWarning | RSTTIncompleteWarning | RSTTHoleWarning
+  | RSTTSyntaxWarning | RSTTModalWarning | RSTTInductiveWarning | RSTTIntervalWarning
+  | RSTTShapeDependencyWarning | FreeStandingRestrictionWarning | MetaBinderWarning
+  | MetaPrefixWarning | MetaPrefixWarningStrictOnly
+  deriving (Eq, Show)
+
 -- | A warning, rendered.
 data Warning
   = OverhangWarning String String [String] (Maybe LocationInfo)
@@ -463,6 +475,7 @@ data Warning
     -- ^ the family, its declared domain
   | ShadowingWarning String [String] (Maybe LocationInfo)
     -- ^ a binder, and the binding it shadows, each with where it was written
+  | FragmentWarning FragmentIssue String (Maybe LocationInfo)
   | UnsupportedOptionWarning String (Maybe LocationInfo)
     -- ^ an option that the new checker accepts but does not implement
   | LargeInductiveTypeWarning VarIdent VarIdent (Maybe LocationInfo)
@@ -475,6 +488,7 @@ warningTag = \case
   OverhangWarning{}         -> "OverhangWarning"
   TopeFamilyDomainWarning{} -> "TopeFamilyDomainWarning"
   ShadowingWarning{}        -> "ShadowingWarning"
+  FragmentWarning issue _ _ -> show issue
   UnsupportedOptionWarning{} -> "UnsupportedOptionWarning"
   LargeInductiveTypeWarning{} -> "LargeInductiveTypeWarning"
 
@@ -483,6 +497,7 @@ warningLocation = \case
   OverhangWarning _ _ _ loc     -> loc
   TopeFamilyDomainWarning _ _ loc -> loc
   ShadowingWarning _ _ loc        -> loc
+  FragmentWarning _ _ loc          -> loc
   UnsupportedOptionWarning _ loc   -> loc
   LargeInductiveTypeWarning _ _ loc -> loc
 
@@ -502,6 +517,7 @@ ppWarning = \case
     [ "Warning: a binder shadows a name in scope"
     , "  " <> binder
     , "previously bound at" ] <> map ("  " <>) previous
+  FragmentWarning _ msg _ -> "Warning: " <> msg
   UnsupportedOptionWarning name _ ->
     "Warning: option " <> show name <> " is not supported by the new checker yet and has no effect"
   LargeInductiveTypeWarning _ conName _ ->
