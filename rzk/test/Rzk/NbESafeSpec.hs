@@ -8,6 +8,7 @@ import qualified Language.Rzk.Syntax as Syntax
 import qualified Rzk.Check as N
 import qualified Rzk.Check.Monad as M
 import qualified Rzk.Check.Safe as Safe
+import qualified Rzk.Check.Value as Value
 import Test.Hspec
 #ifdef LSP_ENABLED
 import qualified Language.Rzk.VSCode.Checker as Editor
@@ -177,3 +178,33 @@ spec = describe "NbE fragment judgements" $ do
     checkSuffix bad "#set-option \"rstt-safe\" = \"off\"" `shouldBe` (True, [])
     checkSuffix (imported "Unit") strict `shouldBe` (True, [])
 #endif
+
+  it "checks the kind of a computed binder type before using its contract" $ do
+    let assumption = "#postulate test " <> index <> " (x : choose i unit) : Unit"
+    run [strict, functions "U", assumption] `shouldBe` rejected
+    run [strict, functions "(Unit → Unit)", assumption] `shouldBe` accepted
+  it "follows an inductive dependency through an unchecked alias" $
+    run ["#data bool := false | true", "#def old : bool := false", strict,
+         "#def use : Unit := let x := old in unit"] `shouldBe` rejected
+  it "ends the leading binder prefix at a let" $
+    run [strict, "#def test : U → Unit := let x := unit in (\\ (A : U) → unit)"]
+      `shouldBe` (["TypeErrorRSTT"], ["MetaBinderWarning"])
+
+  -- Adapted from the shape-dependency prototype in Rzk.RSTTSafeSpec.
+  it "keeps conversion independent of the shape advisory and safe mode" $ do
+    let src = T.unlines
+          [ "#lang rzk-1"
+          , "#postulate pruned (s : 2) (f : (t : 2) → Unit [let u := s in BOT ↦ unit]) : Unit"
+          , "#postulate plain (s : 2) (f : 2 → Unit) : Unit"
+          , "#postulate other (s : 2) (f : Unit) : Unit" ]
+        compareTypes opts = case Syntax.parseModule src of
+          Left err -> error (T.unpack err)
+          Right m -> case N.checkModules opts { N.optVerbosity = N.Silent } [("shape.rzk", m)] of
+            N.Checked (N.ContextWithScope scope ctx) _ errors warnings _ _ ->
+              let ty name = N.entryType . (\x -> N.lookupEntry x ctx) <$> N.lookupNamed name ctx
+                  equal x y = Value.conv scope ctx <$> ty x <*> ty y
+              in (map N.errorTag errors, map N.warningTag warnings,
+                  equal "pruned" "plain", equal "pruned" "other")
+    mapM_ (\opts -> compareTypes opts `shouldBe` ([], [], Just True, Just False))
+      [ N.defaultOptions, N.defaultOptions { N.optWarnShapeDependency = True }
+      , N.defaultOptions { N.optRSTTSafe = N.RSTTSafeError } ]

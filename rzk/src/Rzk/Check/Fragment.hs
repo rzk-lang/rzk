@@ -6,7 +6,7 @@
 -- from the current telescope, including any section parameters.
 module Rzk.Check.Fragment
   ( at, outside, function, actual, variable, binder, meta, arity
-  , checkLambda, elaborated, binderType, codomain, shapeArgument, base, checkType ) where
+  , exportType, checkLambda, elaborated, binderType, codomain, shapeArgument, base, checkType ) where
 
 import Control.Monad (forM_, unless, when)
 import Data.Bifoldable (bifoldMap)
@@ -19,7 +19,7 @@ import qualified FreeFoil.NbE as NbE
 import Rzk.Check.Context
 import Rzk.Check.Error
 import Rzk.Check.Monad
-import Rzk.Check.Safe (locally, report, inspect, fresh, branches)
+import Rzk.Check.Safe (locally, report, inspect, fresh, branches, signature)
 import Rzk.Check.Topes (emptyTopeContext)
 import Rzk.Check.Syntax
 import Rzk.Check.Value
@@ -185,6 +185,16 @@ plainProducts ctx term = simple term && go Foil.emptyNameSet (freeNamesOf term)
           go (Foil.nameSetInsert x seen) (freeNamesOf body <> xs)
       | otherwise = False
 
+-- Section abstraction wraps the statement in new binders. Inspect the
+-- resulting telescope at its original position and policy.
+exportType :: Distinct n => Entry n -> Check n ()
+exportType entry = do
+  opts <- asksContext ctxOptions
+  let pos = if isJust (entryValueCore entry) then Concluded else Assumed
+      ty = entryType entry
+  when (sensitivity opts /= MetaPrefixOff) (inspect (arity ty >> pure ()))
+  structural (at pos Allowed (formation ty))
+
 checkType :: Distinct n => Value n -> Check n ()
 checkType = structural . binderType . formation
 
@@ -218,7 +228,9 @@ formation ty = do
       formation a
       fresh md a Nothing $ \s c x -> formation (codomainAt s c (Foil.sink env) b x)
     VTypeId _ (Just a) _ -> binderType (formation a)
-    VAnn{} -> branches ty formation
+    VAnn{} -> do
+      when (pos /= TypeData) (signature ty)
+      branches ty formation
     _ -> pure ()
 
 -- The inclusion in Riehl and Shulman, Appendix A.2, is formed without

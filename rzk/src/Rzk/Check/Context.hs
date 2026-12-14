@@ -245,6 +245,7 @@ data Entry n = Entry
   , entryValueCore :: Maybe (Core n)
     -- ^ a definition's body as elaborated
   , entryValidation :: Validation
+  , entryOptions :: Options
   , entryDataRole :: Maybe (DataRole n)
     -- ^ the entry's role in a @#data@ declaration, if any
   }
@@ -273,6 +274,7 @@ localEntry md mname loc ty = Entry
   , entryTypeCore = Nothing
   , entryValueCore = Nothing
   , entryValidation = Validated
+  , entryOptions = defaultOptions
   , entryDataRole = Nothing
   }
 

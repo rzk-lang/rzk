@@ -3,12 +3,12 @@
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 -- | Schematic formation follows "Rzk.TypeCheck.Schematic" and the parameter
--- layer of Kudasov, Sim, and Ahrens (`3.2). A definition may name a kind.
+-- layer of Kudasov, Sim, and Ahrens (Section 3.2). A definition may name a kind.
 -- An actual parameter at U must instead denote an object type. We establish
 -- the latter pointwise, without generalising a successful instance.
 module Rzk.Check.Safe
   ( report, inspect, locally, argument, object, onSafe, Sort (..), classify
-  , source, use, validation, fresh, branches ) where
+  , source, use, validation, fresh, branches, signature ) where
 
 import Control.Monad (forM_, unless, when)
 import Control.Monad.Foil (DExt, Distinct)
@@ -30,7 +30,7 @@ locally f = localContext $ \ctx -> ctx { ctxSafeMode = f (ctxSafeMode ctx) }
 report :: Distinct n => FragmentIssue -> String -> Check n ()
 report issue msg = do
   phase <- asksContext (inspection . ctxSafeMode)
-  when (phase == Current || issue `elem` [RSTTSchematicWarning, RSTTIncompleteWarning, RSTTHoleWarning]) $ do
+  when (phase == Current || issue `elem` [RSTTSchematicWarning, RSTTIncompleteWarning, RSTTHoleWarning, RSTTInductiveWarning]) $ do
     recordIssue issue msg
     mode <- asksContext (safeMode . ctxOptions)
     when (mode == RSTTSafeError) (failWith (TypeErrorRSTT msg))
@@ -80,6 +80,15 @@ argument ty v = locally (\c -> c { demand = Argument }) $ do
       argument (codomainAt scope ctx env b x) (secondValueIn scope ctx v)
     VAnn{} -> branches (stripRestrictions ty) (\a -> argument a v)
     VHole{} -> incomplete "Unknown argument domain"
+    _ -> pure ()
+
+-- An open signature must keep one kind in all reachable branches.
+-- Ordinary parameters already have a kind by their binding contract.
+signature :: Distinct n => Value n -> Check n ()
+signature ty = onSafe $ do
+  expected <- asksContext (demand . ctxSafeMode)
+  case (expected, force ty) of
+    (Signature, VAnn{}) -> classify ty >> pure ()
     _ -> pure ()
 
 object :: Distinct n => Value n -> Check n ()
@@ -150,7 +159,10 @@ spine v k = do
       unless (entailsUnion topes (map fst guards)) $
         incomplete "Missing cover for a schematic case"
       sorts <- sequence
-        [ underTope g (resume b ty k) | (g,b) <- guards, not (disjoint topes g) ]
+        [ underTope g $ do
+            guarded <- askContext
+            resume b (NbE.refine scope guarded ty) k
+        | (g,b) <- guards, not (disjoint topes g) ]
       case sorts of
         [] | entailsBottom topes -> pure ObjectType
         [] -> incomplete "No live branch in a schematic case"

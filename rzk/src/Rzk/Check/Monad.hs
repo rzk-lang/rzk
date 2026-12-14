@@ -170,8 +170,9 @@ recordIssue issue msg = Check $ \(ContextWithScope _ ctx) l ->
         _ -> issue `elem` map fst issues && issue `elem`
           [RSTTShapeDependencyWarning, RSTTInductiveWarning, RSTTIncompleteWarning]
       warnings = logWarnings l
-  in (Right (), if repeated || warning `elem` warnings then l else l
-        { logIssues = (issue, msg) : issues, logWarnings = warning : warnings })
+  in (Right (), if repeated then l else l
+        { logIssues = (issue, msg) : issues
+        , logWarnings = if warning `elem` warnings then warnings else warning : warnings })
 
 -- | Record a warning, rendered from the context, once.
 recordWarning :: (Context n -> Warning) -> Check n ()

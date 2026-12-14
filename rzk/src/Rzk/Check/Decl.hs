@@ -30,7 +30,7 @@ module Rzk.Check.Decl
   ) where
 
 import           Control.Applicative      ((<|>))
-import           Control.Monad            (forM, forM_, unless, when)
+import           Control.Monad            (foldM, forM, forM_, unless, when)
 import           Control.Monad.Foil       (DExt, Distinct)
 import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..))
@@ -137,6 +137,7 @@ bindTopLevel status name tyCore ty mval kind uses mrole k = do
           , entryTypeCore = Just (Foil.sink tyCore)
           , entryValueCore = Foil.sink1 mval
           , entryValidation = status
+          , entryOptions = ctxOptions ctx
           , entryDataRole = Foil.sink1 mrole
           }
         ctx' = recordInSection (Foil.nameOf binder) (enterPattern pat [entry] ctx)
@@ -1010,7 +1011,24 @@ endSection errs = do
           localContext (\c -> c { ctxLocation = entryLocation entry <|> ctxLocation c }) $
             issueTypeError (TypeErrorUnusedUsedVariables unused name)
 
-  pure (decls, errs <> unusedAssumptions <> unusedUses, ctx')
+  -- Recheck only rewritten exports. In particular an option set just
+  -- before #end must not change the policy of earlier declarations.
+  let validate (current, failures) (name, _, changed)
+        | not changed || not (safeEnabled (entryOptions (lookupEntry name current))) = pure (current, failures)
+        | otherwise = do
+            let e = lookupEntry name current
+                opts = entryOptions e
+                here = current { ctxLocation = entryLocation e, ctxOptions = opts }
+            beginCommand
+            result <- inContext (ContextWithScope scope here) (attempt (Fragment.exportType e))
+            issues <- commandIssues
+            let failed = insertEntry name (e { entryValidation = Rejected }) current
+            pure $ case result of
+              Left err -> (failed, err : failures)
+              Right () | not (null issues) -> (failed, failures)
+                       | otherwise -> (current, failures)
+  (exported, failures) <- foldM validate (ctx', []) kept
+  pure (decls, errs <> unusedAssumptions <> unusedUses <> reverse failures, exported)
   where
     sameName a b = a == b
     isTopeUniverse ty = case NbE.force ty of

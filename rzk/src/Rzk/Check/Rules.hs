@@ -570,7 +570,7 @@ check term ty = performing (ActionCheck term ty) $ case term of
           (val', valTy) <- performing (ActionCheckLetValue (patternName body)) $ inferOrCheckValue mannot val
           valV <- evalM val'
           body' <- underLetBody valTy valV body $ \_ bodyTerm ->
-            check bodyTerm (Foil.sink ty)
+            Safe.locally (\c -> c { safePrefix = Outside }) (check bodyTerm (Foil.sink ty))
           valTyC <- quoteM valTy
           pure (Let (Just valTyC) val' body')
 
@@ -1214,7 +1214,7 @@ inferTerm tt = case tt of
     valV <- evalM val'
     valTyC <- quoteM valTy
     (body', retScoped) <- underLet Id valTy valV body $ \pat bodyTerm -> do
-      (bodyIn, retIn) <- infer bodyTerm
+      (bodyIn, retIn) <- Safe.locally (\c -> c { safePrefix = Outside }) (infer bodyTerm)
       retC <- quoteM retIn
       pure (ScopedAST pat bodyIn, ScopedAST pat retC)
     ctx <- askContext
