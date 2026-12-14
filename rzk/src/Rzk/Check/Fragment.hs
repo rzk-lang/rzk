@@ -161,9 +161,10 @@ elaborated term ty = structural $ do
           _ -> formation value
       _ -> pure ()
 
--- A closed expression built only out of products, U, Unit, variables,
--- λ and application cannot introduce a restriction or a shape. Follow
--- each transparent name at most once, before expanding a shared Σ tree.
+-- Products, U, Unit, λ and application cannot introduce a restriction
+-- or a shape on their own. An abstract parameter at bare U has no faces.
+-- Its actuals are checked separately. Follow each transparent name at
+-- most once, before expanding a shared Σ tree.
 plainProducts :: Distinct n => Context n -> Core n -> Bool
 plainProducts ctx term = simple term && go Foil.emptyNameSet (freeNamesOf term)
   where
@@ -180,9 +181,12 @@ plainProducts ctx term = simple term && go Foil.emptyNameSet (freeNamesOf term)
     go _ [] = True
     go seen (x:xs)
       | Foil.nameSetMember x seen = go seen xs
-      | Just body <- entryValueCore (lookupEntry x ctx), simple body =
+      | Just body <- entryValueCore entry, simple body =
           go (Foil.nameSetInsert x seen) (freeNamesOf body <> xs)
+      | entryKind entry == EntryLocal, Nothing <- entryValue entry
+      , VUniverse <- force (entryType entry) = go seen xs
       | otherwise = False
+      where entry = lookupEntry x ctx
 
 -- Section abstraction wraps the statement in new binders. Inspect the
 -- resulting telescope at its original position and policy.

@@ -159,6 +159,7 @@ spec = describe "NbE fragment judgements" $ do
       `shouldBe` ([], ["RSTTIncompleteWarning"])
     run (tree "A" <> ["#set-option \"warn-shape-dependency\" = \"yes\"", use])
       `shouldBe` accepted
+    run (tree "A" <> [strict, use]) `shouldBe` accepted
 
 #ifdef LSP_ENABLED
   it "rechecks the same editor suffix after changing a dependency or policy" $ do
