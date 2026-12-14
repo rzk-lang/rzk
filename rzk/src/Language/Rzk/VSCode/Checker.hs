@@ -9,6 +9,7 @@ module Language.Rzk.VSCode.Checker
   , RzkCachedModule (..)
   , emptyCheckerState
   , checkEditorModule
+  , cachedModuleChecker
   , cachedModuleHasErrors
   ) where
 
@@ -24,8 +25,10 @@ import           Rzk.TypeCheck           (DeclKind (..), DeclView (..), Location
                                           OutputDirection (TopDown), Rendered (..))
 import qualified Rzk.TypeCheck           as Classic
 import           Rzk.TypeCheck.BinderTypes (BinderTypeView)
+import           Rzk.TypeCheck.Fragment.RSTT (requestsRSTTChecks)
 
 data EditorChecker = ClassicChecker | NbeChecker
+  deriving (Eq)
 
 data CheckerState
   = ClassicState Classic.Checked
@@ -37,6 +40,7 @@ data RzkCachedModule = RzkCachedModule
   , cachedModuleDecls       :: [DeclView]
   , cachedModuleBinderTypes :: [(VarIdent, BinderTypeView)]
   , cachedModuleDiagnostics :: [Diagnostic]
+  , cachedModuleRequestsRSTT :: Bool
   }
 
 emptyCheckerState :: EditorChecker -> CheckerState
@@ -47,6 +51,11 @@ emptyCheckerState NbeChecker =
 
 cachedModuleHasErrors :: RzkCachedModule -> Bool
 cachedModuleHasErrors = any ((== SeverityError) . diagnosticSeverity) . cachedModuleDiagnostics
+
+cachedModuleChecker :: RzkCachedModule -> EditorChecker
+cachedModuleChecker entry = case cachedModuleChecked entry of
+  ClassicState _ -> ClassicChecker
+  NbeState _     -> NbeChecker
 
 checkEditorModule :: CheckerState -> (FilePath, Module) -> Either Diagnostic RzkCachedModule
 checkEditorModule (ClassicState prefix) file@(path, _) =
@@ -59,6 +68,7 @@ checkEditorModule (ClassicState prefix) file@(path, _) =
       , cachedModuleDiagnostics = map (diagnoseTypeError TopDown) (Classic.checkedErrors checked)
           <> map diagnoseCheckWarning (Classic.checkedWarnings checked)
           <> map diagnoseHole holes
+      , cachedModuleRequestsRSTT = requestsRSTTChecks (snd file)
       }
 checkEditorModule (NbeState prefix) file =
   case NbE.recheckModule prefix file of
@@ -90,6 +100,7 @@ checkEditorModule (NbeState prefix) file =
                | w <- warnings ]
             <> [ diagnostic SeverityHint (NbE.hintTag h) (NbE.hintLocation h) (NbE.ppHint h) | h <- hints ]
             <> [ diagnostic SeverityWarning "hole" (NbE.holeLocation h) (NbE.ppHoleInfo h) | h <- holes ]
+        , cachedModuleRequestsRSTT = requestsRSTTChecks (snd file)
         }
   where
     diagnostic severity code loc message = Diagnostic severity code (convertLocation <$> loc) message Nothing

@@ -76,6 +76,7 @@ import qualified Rzk.Diagnostic                as Diag
 import qualified Rzk.Format                    as Fmt
 import           Rzk.Project.Config            (ProjectConfig (include))
 import           Rzk.TypeCheck
+import           Rzk.TypeCheck.Fragment.RSTT   (requestsRSTTChecks)
 import           Text.Read                     (readMaybe)
 
 -- | Like 'try', but re-throws asynchronous exceptions (a worker restart) and
@@ -218,28 +219,49 @@ typecheckFromConfigFile = do
           when (length cachedModules /= length previous) $
             cacheTypecheckedModules cachedModules
 
-          case reverse cachedModules of
-            (path, entry) : _ | cachedModuleHasErrors entry ->
-              publishBlockedDiagnostics rootPath path modifiedFiles
-            _ -> checkProjectSuffix rootPath cachedModules modifiedFiles
+          preferred <- getEditorChecker
+          parsed <- liftIO $ parseFiles modifiedFiles
+          let checker = case preferred of
+                ClassicChecker -> ClassicChecker
+                NbeChecker
+                  | any (cachedModuleRequestsRSTT . snd) cachedModules
+                    || any (either (const False) requestsRSTTChecks . snd) parsed -> ClassicChecker
+                  | otherwise -> NbeChecker
+              switching = case cachedModules of
+                (_, entry) : _ -> cachedModuleChecker entry /= checker
+                []             -> False
+
+          when (preferred /= checker && (switching || null cachedModules)) $
+            logInfo "Using the classic checker for the requested RSTT mode."
+
+          if switching
+            then do
+              -- The two checkers cannot resume from each other's scope.
+              resetCacheForAllFiles
+              prefix <- liftIO $ parseFiles (map fst cachedModules)
+              checkProjectSuffix rootPath checker [] (prefix <> parsed)
+            else checkProjectSuffix rootPath checker cachedModules parsed
   where
-    checkProjectSuffix rootPath cachedModules modifiedFiles = do
-      (parseErrors, parsedModules) <- liftIO $ collectErrors <$> parseFiles modifiedFiles
-      forM_ parseErrors $ \(path, err) -> do
-        als <- astralLinesOfFile path
-        publishDiagnostics maxDiagnosticCount (filePathToNormalizedUri path) Nothing
-          (partitionBySource [diagnosticOfParseError als err])
+    checkProjectSuffix rootPath checker cachedModules inputs =
+      case reverse cachedModules of
+        (path, entry) : _ | cachedModuleHasErrors entry ->
+          publishBlockedDiagnostics rootPath path (map fst inputs)
+        _ -> do
+          let (parseErrors, parsedModules) = collectErrors inputs
+          forM_ parseErrors $ \(path, err) -> do
+            als <- astralLinesOfFile path
+            publishDiagnostics maxDiagnosticCount (filePathToNormalizedUri path) Nothing
+              (partitionBySource [diagnosticOfParseError als err])
 
-      case parseErrors of
-        [] -> pure ()
-        (blockingPath, _) : _ -> do
-          let reported = map fst parsedModules <> map fst parseErrors
-          publishBlockedDiagnostics rootPath blockingPath (filter (`notElem` reported) modifiedFiles)
+          case parseErrors of
+            [] -> pure ()
+            (blockingPath, _) : _ -> do
+              let reported = map fst parsedModules <> map fst parseErrors
+              publishBlockedDiagnostics rootPath blockingPath (filter (\path -> path `notElem` reported) (map fst inputs))
 
-      checker <- getEditorChecker
-      unless (null parsedModules) $
-        withProgress "rzk typechecking" Nothing Cancellable $ \reportProgress ->
-          checkModulesInProject checker reportProgress rootPath cachedModules parsedModules
+          unless (null parsedModules) $
+            withProgress "rzk typechecking" Nothing Cancellable $ \reportProgress ->
+              checkModulesInProject checker reportProgress rootPath cachedModules parsedModules
 
     checkModulesInProject
       :: EditorChecker
