@@ -34,6 +34,7 @@ module Rzk.Check.Error
   , ppHint
     -- * Holes
   , HoleInfo (..)
+  , HoleContextEntry (..)
   , ppHoleInfo
   ) where
 
@@ -48,6 +49,7 @@ import           Rzk.Check.Context
 import           Rzk.Check.Display
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
+import           Rzk.TypeCheck.Monad      (HoleModalInfo (..))
 
 data TypeError n
   = TypeErrorOther String
@@ -533,28 +535,41 @@ ppHint = \case
 
 -- * Holes
 
+-- | A rendered binding or tope, with its accessibility at the hole.
+data HoleContextEntry a = HoleContextEntry a HoleModalInfo
+  deriving (Eq, Show)
+
 -- | The goal and the context at a hole, rendered.
 data HoleInfo = HoleInfo
-  { holeName     :: Maybe VarIdent
+  { holeName      :: Maybe VarIdent
     -- ^ the optional user-supplied name of the hole
-  , holeGoal     :: String
+  , holeGoal      :: String
     -- ^ the rendered type expected at the hole
-  , holeTermVars :: [(String, String)]
-    -- ^ rendered names and types of local term variables
-  , holeCubeVars :: [(String, String)]
-    -- ^ rendered names and types of local cube variables
-  , holeTopes    :: [String]
-    -- ^ the rendered local tope context
-  , holeLocation :: Maybe LocationInfo
+  , holeGoalShape :: Maybe (String, String)
+    -- ^ the binder and tope of a shape-restricted argument
+  , holeTermVars  :: [HoleContextEntry (String, String)]
+  , holeCubeVars  :: [HoleContextEntry (String, String)]
+  , holeTopes     :: [HoleContextEntry String]
+  , holeLocation  :: Maybe LocationInfo
     -- ^ where the hole occurs
   } deriving (Eq, Show)
 
 ppHoleInfo :: HoleInfo -> String
 ppHoleInfo info = unlines $
   [ "Hole" <> maybe "" ((" ?" <>) . show) (holeName info) <> maybe "" ppLoc (holeLocation info)
-  , "  Goal: " <> holeGoal info ]
-  <> [ "  " <> x <> " : " <> ty | (x, ty) <- holeCubeVars info <> holeTermVars info ]
-  <> [ "  tope: " <> t | t <- holeTopes info ]
+  , "  Goal: " <> renderedGoal ]
+  <> [ "  " <> renderEntry (x <> " : " <> ty) mode
+     | HoleContextEntry (x, ty) mode <- holeCubeVars info <> holeTermVars info ]
+  <> [ "  tope: " <> renderEntry t mode | HoleContextEntry t mode <- holeTopes info ]
   where
+    renderedGoal = case holeGoalShape info of
+      Nothing -> holeGoal info
+      Just (binder, tope) -> "(" <> binder <> " : " <> holeGoal info <> " | " <> tope <> ")"
+    renderEntry content (HoleModalInfo md locks accessible) =
+      let marker = if accessible then "" else "× "
+          suffix
+            | md == Id && locks == Id = ""
+            | otherwise = "  [modality: " <> ppModality md <> ", locks: " <> ppModality locks <> "]"
+      in marker <> content <> suffix
     ppLoc (LocationInfo path line col) =
       " at " <> maybe "" id path <> maybe "" ((":" <>) . show) line <> maybe "" ((":" <>) . show) col

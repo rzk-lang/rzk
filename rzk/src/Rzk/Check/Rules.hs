@@ -39,7 +39,7 @@ import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..),
                                            substitute)
 import           Data.List                (tails)
-import           Data.Maybe               (isNothing)
+import           Data.Maybe               (fromMaybe, isNothing)
 
 import qualified FreeFoil.NbE             as NbE
 
@@ -59,6 +59,7 @@ import           Rzk.Check.Value
 import           Rzk.Data.Match
 import           Rzk.TypeCheck.BinderTypes (BinderTypeView (..))
 import           Rzk.TypeCheck.Display (Rendered (..))
+import           Rzk.TypeCheck.Monad (HoleModalInfo (..))
 
 -- * Values in the monad
 
@@ -416,26 +417,51 @@ checkCoherence (ltope, lterm) (rtope, rterm) = do
 
 -- | A hole in checking position: an error in strict mode; otherwise its
 -- goal and context are recorded and it stands for a term of the goal.
-checkHole :: Distinct n => Maybe VarIdent -> Value n -> Check n (Core n)
-checkHole mname goal = do
+checkHole :: Distinct n => Maybe VarIdent -> Value n -> Maybe (Value n) -> Check n (Core n)
+checkHole mname goal mshape = do
   mode <- asksContext (optHoles . ctxOptions)
   case mode of
     HolesAreErrors -> issueTypeError (TypeErrorUnsolvedHole mname goal)
     _ -> do
       recordHole $ \scope ctx ->
         let naming = namingOfContext ctx
-            entry (x, e) = (ppName naming x, ppValueIn scope ctx (entryType e))
+            entry (x, e) =
+              HoleContextEntry (ppName naming x, ppValueIn scope ctx (entryType e))
+                (HoleModalInfo (entryModality e) (entryLocks e) (coe (entryModality e) (entryLocks e)))
+            topeEntry mt =
+              HoleContextEntry (ppTope naming (tTope mt))
+                (HoleModalInfo (tModVar mt) (tModAccum mt) (isAccessible mt))
             locals = [ (x, e) | (x, e) <- entriesInScope ctx, entryKind e == EntryLocal ]
-            isCubeEntry e = cubeOfType (entryType e) /= KOther
+            isCubeEntry = isCube scope ctx . entryType
         in HoleInfo
           { holeName = mname
           , holeGoal = ppValue scope ctx goal
+          , holeGoalShape = renderHoleShape scope ctx goal <$> mshape
           , holeTermVars = [ entry xe | xe@(_, e) <- locals, not (isCubeEntry e) ]
           , holeCubeVars = [ entry xe | xe@(_, e) <- locals, isCubeEntry e ]
-          , holeTopes = [ ppTope naming (tTope mt) | mt <- contextTopes (ctxTopes ctx), tTope mt /= TTop ]
+          , holeTopes = [ topeEntry mt | mt <- contextTopes (ctxTopes ctx), tTope mt /= TTop ]
           , holeLocation = ctxLocation ctx
           }
       pure (Hole mname)
+
+-- | Display a shape goal with the same fresh name in its binder and face.
+renderHoleShape :: Distinct n => Foil.Scope n -> Context n -> Value n -> Value n -> (String, String)
+renderHoleShape scope ctx cube shape =
+  underFreshVar scope ctx Id cube Nothing $ \scope' ctx' name ->
+    let original = case force shape of
+          VLambda _ _ (ScopedAST (PatternVar mname _) _) -> mname
+          _ -> Nothing
+        entry = (lookupEntry name ctx') { entryName = Just (fromMaybe "t" original) }
+        named = insertEntry name entry ctx'
+        face = appValue scope' named (Foil.sink shape) (NbE.vvar name)
+    in (ppName (namingOfContext named) name, ppValue scope' named face)
+
+checkArgument :: Distinct n => Raw n -> Value n -> Maybe (Value n) -> Check n (Core n)
+checkArgument term domain mshape = case (term, mshape) of
+  (RHole mname, Just shape)
+    | not (isTopShape shape), isNothing (mname >>= unmarkUnresolved) ->
+        performing (ActionCheck term domain) $ checkHole mname domain (Just shape)
+  _ -> check term domain
 
 -- * Checking
 
@@ -443,7 +469,7 @@ check :: forall n. Distinct n => Raw n -> Value n -> Check n (Core n)
 check term ty = performing (ActionCheck term ty) $ case term of
   RHole (Just name) | Just x <- unmarkUnresolved name ->
     issueTypeError (TypeErrorUndefined x)
-  RHole mname -> checkHole mname ty
+  RHole mname -> checkHole mname ty Nothing
   _ -> do
     ctx <- askContext
     scope <- askScope
@@ -896,7 +922,7 @@ inferPoint term@((RHole mname)) = performing (ActionInfer term) $ do
     HolesAreErrors -> issueTypeError (TypeErrorCannotInferHole term)
     _ -> do
       let cube = vhole Nothing
-      hole <- checkHole mname cube
+      hole <- checkHole mname cube Nothing
       pure (hole, cube)
 inferPoint term = inferAs cubeUniverse term
 
@@ -1116,16 +1142,17 @@ infer tt = performing (ActionInfer tt) $ case tt of
     ctx <- askContext
     scope <- askScope
     case piOf fTy of
-      _ | Just (Family md cube _) <- familyOf fTy -> do
-        x' <- underLock md (check x cube)
+      _ | Just (Family md cube shape) <- familyOf fTy -> do
+        x' <- underLock md (checkArgument x cube shape)
         pure (AppAt md f' x', topeUniverse)
       Just (Pi env md a mshape b) -> do
         (x', xV) <- underLock md $ do
-          result@(_, val) <- checkEval x a
+          arg <- checkArgument x a mshape
+          val <- evalM arg
           case force a of
             VUniverse -> ensureTypeAtU "a type argument" val
             _ -> pure ()
-          pure result
+          pure (arg, val)
         forM_ mshape $ \shape -> contextEntails (appValue scope ctx shape xV)
         pure (AppAt md f' x', codomainAt scope ctx env b xV)
       Nothing -> issueTypeError (TypeErrorNotFunction f' fTy)
