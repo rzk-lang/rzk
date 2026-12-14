@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 module Rzk.NbESafeSpec (spec) where
@@ -8,6 +9,10 @@ import qualified Rzk.Check as N
 import qualified Rzk.Check.Monad as M
 import qualified Rzk.Check.Safe as Safe
 import Test.Hspec
+#ifdef LSP_ENABLED
+import qualified Language.Rzk.VSCode.Checker as Editor
+import Rzk.Diagnostic (diagnosticCode)
+#endif
 
 run :: [T.Text] -> ([String], [String])
 run ds = case Syntax.parseModule (T.unlines ("#lang rzk-1" : ds)) of
@@ -153,3 +158,22 @@ spec = describe "NbE fragment judgements" $ do
       `shouldBe` ([], ["RSTTIncompleteWarning"])
     run (tree "A" <> ["#set-option \"warn-shape-dependency\" = \"yes\"", use])
       `shouldBe` accepted
+
+#ifdef LSP_ENABLED
+  it "rechecks the same editor suffix after changing a dependency or policy" $ do
+    let parse = either (error . T.unpack) id . Syntax.parseModule . T.unlines . ("#lang rzk-1" :)
+        load state path ds = case Editor.checkEditorModule state (path, parse ds) of
+          Left err -> error (diagnosticCode err)
+          Right result -> result
+        imported body = load (Editor.emptyCheckerState Editor.NbeChecker) "a.rzk"
+          [ident, "#def old : U := " <> body]
+        checkSuffix checkpoint option =
+          let result = load (Editor.cachedModuleChecked checkpoint) "b.rzk"
+                [option, "#def use : U := old"]
+          in (Editor.cachedModuleChecker result == Editor.NbeChecker,
+              map diagnosticCode (Editor.cachedModuleDiagnostics result))
+        bad = imported "id U Unit"
+    checkSuffix bad strict `shouldBe` (True, ["TypeErrorRSTT", "RSTTSchematicWarning"])
+    checkSuffix bad "#set-option \"rstt-safe\" = \"off\"" `shouldBe` (True, [])
+    checkSuffix (imported "Unit") strict `shouldBe` (True, [])
+#endif

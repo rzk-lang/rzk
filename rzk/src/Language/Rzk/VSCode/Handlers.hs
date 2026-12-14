@@ -76,7 +76,6 @@ import qualified Rzk.Diagnostic                as Diag
 import qualified Rzk.Format                    as Fmt
 import           Rzk.Project.Config            (ProjectConfig (include))
 import           Rzk.TypeCheck
-import           Rzk.TypeCheck.Fragment.RSTT   (requestsRSTTChecks)
 import           Text.Read                     (readMaybe)
 
 -- | Like 'try', but re-throws asynchronous exceptions (a worker restart) and
@@ -219,20 +218,11 @@ typecheckFromConfigFile = do
           when (length cachedModules /= length previous) $
             cacheTypecheckedModules cachedModules
 
-          preferred <- getEditorChecker
+          checker <- getEditorChecker
           parsed <- liftIO $ parseFiles modifiedFiles
-          let checker = case preferred of
-                ClassicChecker -> ClassicChecker
-                NbeChecker
-                  | any (cachedModuleRequestsRSTT . snd) cachedModules
-                    || any (either (const False) requestsRSTTChecks . snd) parsed -> ClassicChecker
-                  | otherwise -> NbeChecker
-              switching = case cachedModules of
+          let switching = case cachedModules of
                 (_, entry) : _ -> cachedModuleChecker entry /= checker
                 []             -> False
-
-          when (preferred /= checker && (switching || null cachedModules)) $
-            logInfo "Using the classic checker for the requested RSTT mode."
 
           if switching
             then do
