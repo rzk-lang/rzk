@@ -55,6 +55,7 @@ import qualified Rzk.Check.Topes          as Topes
 import           Rzk.Check.Value
 import           Rzk.TypeCheck.Decl       (duplicateBinders)
 import           Rzk.TypeCheck.Decl.Data
+import qualified Rzk.TypeCheck.Fragment.RSTT as RSTT
 
 -- | A top-level declaration, as checked.
 data Decl n = Decl
@@ -546,6 +547,10 @@ setOption name value = case name of
     "none"  -> withOptions (\o -> o { optRender = Nothing })
     _ -> const $ issueTypeError $ TypeErrorOther
       "unknown render backend (use \"svg\", \"latex\", or \"none\")"
+  "rstt-safe" -> case RSTT.parseRSTTSafeMode value of
+    Just RSTT.RSTTSafeOff -> id
+    Just _ -> const $ issueTypeError $ TypeErrorUnsupported "RSTT-safe checking. Use the classic checker"
+    Nothing -> const $ issueTypeError $ TypeErrorOther "unknown rstt-safe mode (use warn, error, or off)"
   _ | Just outcome <- ignoredFragmentOption name value -> case outcome of
       Left msg -> const $ issueTypeError $ TypeErrorOther msg
       Right warn -> if warn then warnIgnoredOption name else id
@@ -565,6 +570,7 @@ unsetOption name = case name of
   "warn-tope-family-domain" ->
     withOptions (\o -> o { optWarnTopeFamilyDomain = optWarnTopeFamilyDomain defaultOptions })
   "render" -> withOptions (\o -> o { optRender = Nothing })
+  "rstt-safe" -> id
   _ | name `elem` ignoredOptions -> warnIgnoredOption name
   _ -> const $ issueTypeError $ TypeErrorOther ("unknown option " <> show name)
 
@@ -572,18 +578,13 @@ unsetOption name = case name of
 -- without effect.
 ignoredOptions :: [String]
 ignoredOptions =
-  [ "render-hide-term", "rstt-safe", "warn-meta-prefix"
+  [ "render-hide-term", "warn-meta-prefix"
   , "warn-free-standing-restriction", "warn-shape-dependency", "warn-meta-binder" ]
 
 -- | Disabled fragment options need no warning: ignoring them has exactly the
 -- requested effect. Enabled ones are accepted with a warning until the checks
 -- are implemented. Invalid values are rejected as in the classic checker.
 ignoredFragmentOption :: String -> String -> Maybe (Either String Bool)
-ignoredFragmentOption "rstt-safe" = \case
-  "off"   -> Just (Right False)
-  "warn"  -> Just (Right True)
-  "error" -> Just (Right True)
-  _ -> Just (Left "unknown rstt-safe mode (use warn, error, or off)")
 ignoredFragmentOption "warn-meta-prefix" = \case
   "off"        -> Just (Right False)
   "structural" -> Just (Right True)

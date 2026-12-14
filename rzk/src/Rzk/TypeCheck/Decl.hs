@@ -446,11 +446,9 @@ setOption "render-hide-term" = \case
   "no"  -> localHideTerm False
   _ -> const $
     issueTypeError $ TypeErrorOther "unknown value for \"render-hide-term\" (use \"yes\" or \"no\")"
-setOption "rstt-safe" = \case
-  "warn" -> local $ \ctx -> ctx { ctxRSTTSafe = RSTTSafeWarn }
-  "error" -> local $ \ctx -> ctx { ctxRSTTSafe = RSTTSafeError }
-  "off" -> local $ \ctx -> ctx { ctxRSTTSafe = RSTTSafeOff }
-  _ -> const $ issueTypeError $ TypeErrorOther "unknown rstt-safe mode (use warn, error, or off)"
+setOption "rstt-safe" = \mode -> case RSTT.parseRSTTSafeMode mode of
+  Just setting -> local $ \ctx -> ctx { ctxRSTTSafe = setting }
+  Nothing -> const $ issueTypeError $ TypeErrorOther "unknown rstt-safe mode (use warn, error, or off)"
 -- Opt-in: overhang checking adds a solver query per face or guard.
 setOption "warn-overhang" = \case
   "yes" -> localWarnOverhang True
