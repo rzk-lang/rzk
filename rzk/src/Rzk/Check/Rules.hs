@@ -166,7 +166,7 @@ underRawScope md dom mshape body@(ScopedAST pat _) k = do
   validatePattern dom pat
   enterRawScope (\scope' pat' ctx -> underPattern scope' ctx md dom mshape pat') body $ \pat' term -> do
     logPatternTypes pat' (Foil.sink <$> mshape)
-    k pat' term
+    Fragment.parameter pat' (k pat' term)
 
 -- | Read binder types from the entries created during elaboration. This uses
 -- the same dependent component types as checking a destructuring pattern.
@@ -1173,7 +1173,9 @@ inferTerm tt = case tt of
     case piOf fTy of
       _ | Just (Family md cube shape) <- familyOf fTy -> do
         x' <- underLock md (Fragment.actual f' cube (checkArgument x cube shape))
-        Safe.onSafe (evalM x' >>= Safe.argument cube)
+        point <- evalM x'
+        Fragment.applied f' point
+        Safe.onSafe (Safe.argument cube point)
         pure (AppAt md f' x', topeUniverse)
       Just (Pi env md a mshape b) -> do
         Fragment.checkType a
@@ -1183,6 +1185,7 @@ inferTerm tt = case tt of
           case force a of
             VUniverse -> ensureTypeAtU "a type argument" val
             _ -> pure ()
+          Fragment.applied f' val
           Fragment.shapeArgument a val
           Safe.onSafe (Safe.argument a val)
           pure (arg, val)

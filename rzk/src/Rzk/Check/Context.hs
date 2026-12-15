@@ -32,6 +32,7 @@ module Rzk.Check.Context
   , Inspection (..)
   , Prefix (..)
   , Demand (..)
+  , ShapeInput (..)
   , SafeModeContext (..)
   , defaultOptions
   , Approximation (..)
@@ -186,6 +187,10 @@ data Demand = Signature | Argument | Object deriving (Eq)
 data Inspection = Current | Dependency deriving (Eq)
 data Validation = Validated | Rejected | Unfinished | Inductive deriving (Eq)
 
+-- Positions in the declaration telescope and the enclosing sections,
+-- numbered from the outside. Only scoped names identify occurrences.
+data ShapeInput = ArgumentAt Int | SectionAt Int deriving (Eq)
+
 data SafeModeContext n = SafeModeContext
   { safePosition :: Position
   , safePrefix :: Prefix
@@ -193,10 +198,14 @@ data SafeModeContext n = SafeModeContext
   , inspection :: Inspection
   , demand :: Demand
   , shapePoints :: [Foil.Name n]
+  , shapeParameters :: [(Foil.Name n, ShapeInput)]
+  , nextParameter :: Maybe Int
   }
 
 instance Foil.Sinkable SafeModeContext where
-  sinkabilityProof rename c = c { shapePoints = map rename (shapePoints c) }
+  sinkabilityProof rename c = c
+    { shapePoints = map rename (shapePoints c)
+    , shapeParameters = [(rename x, slot) | (x, slot) <- shapeParameters c] }
 
 -- | How conversion treats defined names. It starts in 'ApproxRigid',
 -- which tries congruence for a shared head before unfolding it.
@@ -245,6 +254,9 @@ data Entry n = Entry
   , entryValueCore :: Maybe (Core n)
     -- ^ a definition's body as elaborated
   , entryValidation :: Validation
+  , entryShapeInputs :: Maybe [ShapeInput]
+    -- ^ Actuals required to be independent of ambient points. Nothing
+    -- means that the declaration's requirements could not be determined.
   , entryOptions :: Options
   , entryDataRole :: Maybe (DataRole n)
     -- ^ the entry's role in a @#data@ declaration, if any
@@ -274,6 +286,7 @@ localEntry md mname loc ty = Entry
   , entryTypeCore = Nothing
   , entryValueCore = Nothing
   , entryValidation = Validated
+  , entryShapeInputs = Just []
   , entryOptions = defaultOptions
   , entryDataRole = Nothing
   }
@@ -391,7 +404,7 @@ emptyContext = Context
   , ctxUnfolding = Unfolded
   , ctxApproximation = ApproxRigid
   , ctxOptions = defaultOptions
-  , ctxSafeMode = SafeModeContext TypeData Outside 0 Current Signature []
+  , ctxSafeMode = SafeModeContext TypeData Outside 0 Current Signature [] [] Nothing
   , ctxLocation = Nothing
   , ctxSections = []
   , ctxDiag = emptyDiag

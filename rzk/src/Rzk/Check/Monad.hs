@@ -22,6 +22,9 @@ module Rzk.Check.Monad
   , beginCommand
   , inspectionStep
   , commandIssues
+  , requireIndependent
+  , unknownShapeInputs
+  , shapeInputs
   , recordIssue
   , recordWarning
   , recordHint
@@ -75,6 +78,7 @@ instance Monad (Check n) where
 -- | What a run records: the holes, warnings, and hints it found, newest first.
 data CheckLog = CheckLog
   { logSteps :: !Int
+  , logShapeInputs :: Maybe [ShapeInput]
   , logIssues :: [(FragmentIssue, String)]
   , logHoles    :: [HoleInfo]
   , logWarnings :: [Warning]
@@ -83,7 +87,7 @@ data CheckLog = CheckLog
   }
 
 emptyCheckLog :: CheckLog
-emptyCheckLog = CheckLog 0 [] [] [] [] Nothing
+emptyCheckLog = CheckLog 0 (Just []) [] [] [] [] Nothing
 
 runCheck :: ContextWithScope n -> Check n a -> (Either ErrorInContext a, CheckLog)
 runCheck ctx (Check m) = m ctx emptyCheckLog
@@ -150,13 +154,25 @@ performing action (Check m) = Check $ \ctxWithScope@(ContextWithScope scope ctx)
 
 -- | Share one work limit across all inspections and branches of a command.
 beginCommand :: Check n ()
-beginCommand = Check $ \_ l -> (Right (), l { logSteps = 0, logIssues = [] })
+beginCommand = Check $ \_ l -> (Right (), l { logSteps = 0, logIssues = [], logShapeInputs = Just [] })
 
 inspectionStep :: Distinct n => Check n ()
 inspectionStep = Check $ \ctx l ->
   if logSteps l >= 16384
     then (Left (ErrorInContext ctx (TypeErrorOther "fragment inspection limit reached")), l)
     else (Right (), l { logSteps = logSteps l + 1 })
+
+-- Repeated uses of the same parameter impose a single requirement.
+requireIndependent :: ShapeInput -> Check n ()
+requireIndependent slot = Check $ \_ l ->
+  let add inputs = if slot `elem` inputs then inputs else slot : inputs
+  in (Right (), l { logShapeInputs = add <$> logShapeInputs l })
+
+unknownShapeInputs :: Check n ()
+unknownShapeInputs = Check $ \_ l -> (Right (), l { logShapeInputs = Nothing })
+
+shapeInputs :: Check n (Maybe [ShapeInput])
+shapeInputs = Check $ \_ l -> (Right (logShapeInputs l), l)
 
 commandIssues :: Check n [FragmentIssue]
 commandIssues = Check $ \_ l -> (Right (map fst (logIssues l)), l)

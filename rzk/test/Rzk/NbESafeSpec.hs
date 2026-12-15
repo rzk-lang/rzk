@@ -266,3 +266,52 @@ spec = describe "NbE fragment judgements" $ do
       run [strict, family, "#postulate f " <> index <> " : choose i",
            "#def stored : Σ (g : U → Unit), Unit := (f 0_2, unit)"]
         `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])
+
+  describe "ordinary parameters used to form shapes" $ do
+    let params = "(B : U) (x : B) (q : B → 2 → TOPE) (take : U → Unit)"
+        inside = "#def inside " <> params <> " : Unit := take ((t : q x) → Unit)"
+        forward = "#def forward " <> params <> " : Unit := inside B x q take"
+        caller body = "#def test (B : U) (b : 2 → B) (q : B → 2 → TOPE) " <>
+          "(take : U → Unit) (s : 2) : Unit := " <> body
+        use name arg = caller (name <> " B (b " <> arg <> ") q take")
+        captured = (["TypeErrorRSTT"], ["RSTTShapeDependencyWarning"])
+    it "agrees with inlining and propagates the requirement through a call" $ do
+      run [strict, caller "take ((t : q (b s)) → Unit)"] `shouldBe` captured
+      run [strict, inside, use "inside" "s"] `shouldBe` captured
+      run [strict, inside, forward, use "forward" "s"] `shouldBe` captured
+      run [strict, inside, forward, use "forward" "0_2"] `shouldBe` accepted
+    it "requires independence only for the arguments used in a shape" $ do
+      let ignores = "#def ignores (B : U) (x y : B) (q : B → 2 → TOPE) (take : U → Unit) " <>
+            ": Unit := take ((t : q y) → Unit)"
+      run [strict, ignores, caller "ignores B (b s) (b 0_2) q take"] `shouldBe` accepted
+      run [strict, ignores, caller "ignores B (b 0_2) (b s) q take"] `shouldBe` captured
+    it "retains requirements across policy changes and in the standalone advisory" $ do
+      run [inside, forward, strict, use "forward" "s"] `shouldBe` captured
+      run [inside, "#set-option \"warn-shape-dependency\" = \"yes\"", use "inside" "s"]
+        `shouldBe` ([], ["RSTTShapeDependencyWarning"])
+      run [inside, use "inside" "s"] `shouldBe` accepted
+    it "reindexes requirements when closing a section" $ do
+      let ds = [strict, "#section S", "#assume B : U", "#assume x : B",
+                "#def inside (q : B → 2 → TOPE) (take : U → Unit) : Unit := take ((t : q x) → Unit)",
+                "#end S"]
+      run (ds <> [use "inside" "s"]) `shouldBe` captured
+      run (ds <> [use "inside" "0_2"]) `shouldBe` accepted
+
+    it "follows leading aliases, partial applications and reordered parameters" $ do
+      let partial = "#def partial (B : U) : B → (B → 2 → TOPE) → (U → Unit) → Unit := inside B"
+          alias = "#def alias : (B : U) → B → (B → 2 → TOPE) → (U → Unit) → Unit := partial"
+          swapped = "#def swapped (B : U) (q : B → 2 → TOPE) (x : B) (take : U → Unit) : Unit := " <>
+            "let y := x in alias B y q take"
+          ds = [strict, inside, partial, alias, swapped]
+      run (ds <> [caller "swapped B q (b s) take"]) `shouldBe` captured
+      run (ds <> [caller "swapped B q (b 0_2) take"]) `shouldBe` accepted
+    it "retains a boundary obligation even after an application is erased" $ do
+      let boundary = "#def boundary " <> params <>
+            " : Unit := let y := take ((t : 2) → Unit [q x t ↦ unit]) in unit"
+      run [strict, boundary, use "boundary" "s"] `shouldBe` captured
+      run [strict, boundary, use "boundary" "0_2"] `shouldBe` accepted
+    it "does not lose an outstanding requirement through a higher-order consumer" $ do
+      let consume = "#def consume (B : U) (g : B → (B → 2 → TOPE) → (U → Unit) → Unit) " <>
+            "(x : B) (q : B → 2 → TOPE) (take : U → Unit) : Unit := g x q take"
+      run [strict, inside, consume, caller "consume B (inside B) (b s) q take"]
+        `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])

@@ -261,11 +261,12 @@ contract question v ty k = do
 -- | An unchecked entry retains a lazy replay of its own elaboration, with
 -- the original scope and no caller topes. Only a use demands this result.
 -- This also checks annotations that are absent from the elaborated core.
-validation :: Check n a -> Check n Validation
+validation :: Check n a -> Check n (Validation, Maybe [ShapeInput])
 validation replay = do
   scope <- askScope
   ctx <- askContext
   issues <- commandIssues
+  inputs <- shapeInputs
   let opts = ctxOptions ctx
       isolated = ctx
         { ctxTopes = emptyTopeContext
@@ -276,9 +277,24 @@ validation replay = do
         (Right _, _) -> Validated
         (_, logs) | RSTTIncompleteWarning `elem` map fst (logIssues logs) -> Unfinished
         _ -> Rejected
-  pure $ if safeEnabled opts
-    then if null issues then Validated else Rejected
-    else result
+      status | not (safeEnabled opts) = result
+             | null issues = Validated
+             | otherwise = Rejected
+      -- A later caller may enable just the shape advisory. Recover the
+      -- earlier declaration's requirements lazily, without caller topes.
+      shapeContext = ctx
+        { ctxTopes = emptyTopeContext
+        , ctxOptions = opts { optWarnShapeDependency = True, optMetaPrefix = MetaPrefixOff
+                            , optVerbosity = Silent }
+        }
+      requirements
+        | safeEnabled opts || optWarnShapeDependency opts =
+            if RSTTIncompleteWarning `elem` issues then Nothing else inputs
+        | otherwise = case runCheck (ContextWithScope scope shapeContext) replay of
+            (Right _, logs) | RSTTIncompleteWarning `notElem` map fst (logIssues logs) ->
+              logShapeInputs logs
+            _ -> Nothing
+  pure (status, requirements)
 
 use :: Distinct n => Entry n -> Check n ()
 use e = onSafe $ case entryDataRole e of

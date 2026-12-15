@@ -109,15 +109,15 @@ withTopLevel
   -> Maybe (DataRole n)
   -> (forall l. (DExt n l, Distinct l) => Decl l -> Check l r)
   -> Check n r
-withTopLevel = bindTopLevel Inductive
+withTopLevel = bindTopLevel (Inductive, Just [])
 
 bindTopLevel
   :: Distinct n
-  => Validation -> VarIdent -> Core n -> Value n -> Maybe (Core n) -> EntryKind -> [Foil.Name n]
+  => (Validation, Maybe [ShapeInput]) -> VarIdent -> Core n -> Value n -> Maybe (Core n) -> EntryKind -> [Foil.Name n]
   -> Maybe (DataRole n)
   -> (forall l. (DExt n l, Distinct l) => Decl l -> Check l r)
   -> Check n r
-bindTopLevel status name tyCore ty mval kind uses mrole k = do
+bindTopLevel (status, inputs) name tyCore ty mval kind uses mrole k = do
   checkTopLevelDuplicate name
   ctx <- askContext
   scope <- askScope
@@ -137,10 +137,18 @@ bindTopLevel status name tyCore ty mval kind uses mrole k = do
           , entryTypeCore = Just (Foil.sink tyCore)
           , entryValueCore = Foil.sink1 mval
           , entryValidation = status
+          , entryShapeInputs = inputs
           , entryOptions = ctxOptions ctx
           , entryDataRole = Foil.sink1 mrole
           }
-        ctx' = recordInSection (Foil.nameOf binder) (enterPattern pat [entry] ctx)
+        extended = recordInSection (Foil.nameOf binder) (enterPattern pat [entry] ctx)
+        ctx' = case kind of
+          EntryAssumption ->
+            let safe = ctxSafeMode extended
+                params = shapeParameters safe
+                slot = SectionAt (length params)
+            in extended { ctxSafeMode = safe { shapeParameters = (Foil.nameOf binder, slot) : params } }
+          _ -> extended
         decl = Decl
           { declName = name
           , declNameOf = Foil.nameOf binder
@@ -161,7 +169,7 @@ recordInSection name ctx = ctx
 -- | Assume names of one type, each a top-level entry.
 assume
   :: (Distinct n)
-  => Validation -> [VarIdent] -> Core n -> Value n
+  => (Validation, Maybe [ShapeInput]) -> [VarIdent] -> Core n -> Value n
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> Check l r)
   -> Check n r
 assume _ [] _ _ k = k []
@@ -198,7 +206,7 @@ checkDeclType
   :: (Distinct n)
   => Position -> Maybe FilePath -> [Rzk.VarIdent] -> [Rzk.Param] -> Rzk.Term
   -> Check n ([Foil.Name n], Core n, Value n)
-checkDeclType pos path vars params ty = Fragment.at pos Allowed $ do
+checkDeclType pos path vars params ty = Fragment.declaration pos $ do
   used <- usedNames path vars
   paramDecls <- either (issueTypeError . TypeErrorOther) (pure . concat) (mapM paramDeclsOf params)
   tyTerm <- resolveNames (addParamDecls paramDecls ty)
@@ -667,7 +675,7 @@ checkCommands path i total commands k = beginCommand >> case commands of
           -- type is fine but whose proof is not still enters the scope
           result <- attempt $ do
             valTerm <- resolveNames (addParams params term)
-            val' <- atSurface term $ Fragment.at TypeData Allowed $ check valTerm tyV
+            val' <- atSurface term $ Fragment.declaration TypeData $ check valTerm tyV
             case force tyV of
               VUniverse -> evalM val' >>= ensureTypeAtU "a definition at type U"
               _ -> pure ()
@@ -683,11 +691,11 @@ checkCommands path i total commands k = beginCommand >> case commands of
               _ -> pure ()
           let renderErrors = either pure (const []) renderResult
           status <- case mvalue of
-            Nothing -> pure Rejected
+            Nothing -> pure (Rejected, Nothing)
             Just _ -> Safe.validation $ do
               (_, _, domain) <- checkDeclType Concluded path vars params ty
               raw <- resolveNames (addParams params term)
-              Fragment.at TypeData Allowed $ check raw domain
+              Fragment.declaration TypeData $ check raw domain
           bindTopLevel status (varIdentAt path name) tyC tyV mvalue EntryTopLevel used Nothing $ \decl ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (Foil.sink decl : decls) (bodyErrors <> renderErrors <> errs)
@@ -745,12 +753,12 @@ checkCommands path i total commands k = beginCommand >> case commands of
     announce (" Checking #assume " <> unwords (map Rzk.printTree names)) $ atCommand command $ do
       typeResult <- attempt $ do
         tyTerm <- resolveNames ty
-        ty' <- atSurface ty $ Fragment.at Assumed Allowed $ check tyTerm universe
+        ty' <- atSurface ty $ Fragment.declaration Assumed $ check tyTerm universe
         (ty',) <$> evalM ty'
       case typeResult of
         Left err -> skipping err path i total more k
         Right (tyC, tyV) -> do
-          status <- Safe.validation (Fragment.at Assumed Allowed (resolveNames ty >>= (`check` universe)))
+          status <- Safe.validation (Fragment.declaration Assumed (resolveNames ty >>= (`check` universe)))
           assume status (map (varIdentAt path) names) tyC tyV $ \assumed ->
             checkCommands path (i + 1) total more $ \decls errs ->
               k (sinkDecls assumed <> decls) errs
@@ -944,8 +952,16 @@ endSection errs = do
              , entryValueCore = abstractBody <$> entryValueCore entry
              , entryModality = Id
              , entryUses = filter (not . sameName a) (entryUses entry)
+             , entryShapeInputs = map (abstractInput a) <$> entryShapeInputs entry
              , entryDataRole = bumpDataRoleParams <$> entryDataRole entry
              }
+
+      -- Abstraction prepends a binder. A requirement on this section
+      -- assumption becomes a requirement on the new first argument.
+      abstractInput _ (ArgumentAt i) = ArgumentAt (i + 1)
+      abstractInput a slot
+        | lookup a (shapeParameters (ctxSafeMode ctx)) == Just slot = ArgumentAt 1
+        | otherwise = slot
 
       -- Rewrite every use of a definition into its application to the
       -- assumption it has just been abstracted over.
@@ -981,6 +997,8 @@ endSection errs = do
       final = [ (name, if changed then reevaluate entry else entry) | (name, entry, changed) <- kept ]
       ctx1 = ctx
         { ctxSections = closeInnermost (ctxSections ctx)
+        , ctxSafeMode = (ctxSafeMode ctx)
+            { shapeParameters = filter (not . isAssumption . fst) (shapeParameters (ctxSafeMode ctx)) }
         , ctxBound = filter (not . isAssumption) (ctxBound ctx)
         , ctxNamed = Map.filter (not . isAssumption) (ctxNamed ctx)
         }

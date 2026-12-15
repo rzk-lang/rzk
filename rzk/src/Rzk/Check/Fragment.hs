@@ -5,7 +5,8 @@
 -- saturation rules follow "Rzk.TypeCheck.MetaPrefix". Compute arities
 -- from the current telescope, including any section parameters.
 module Rzk.Check.Fragment
-  ( at, outside, function, actual, variable, binder, meta, arity
+  ( at, declaration, parameter, outside, function, actual, variable, binder, meta, arity
+  , applied
   , exportType, checkLambda, elaborated, binderType, codomain, shapeArgument, base, checkType ) where
 
 import Control.Monad (forM_, when)
@@ -26,7 +27,20 @@ import Rzk.Check.Value
 
 at :: Position -> Prefix -> Check n a -> Check n a
 at pos permission = locally $ \c -> c
-  { safePosition = pos, safePrefix = permission, supplied = 0 }
+  { safePosition = pos, safePrefix = permission, supplied = 0, nextParameter = Nothing }
+
+-- The statement and its proof number the same telescope independently.
+-- All names of a destructuring pattern belong to one argument.
+declaration :: Position -> Check n a -> Check n a
+declaration pos = at pos Allowed . locally (\c -> c { nextParameter = Just 1 })
+
+parameter :: (Distinct n, Distinct l) => Pattern n l -> Check l a -> Check l a
+parameter pat = locally $ \c -> case nextParameter c of
+  Nothing -> c
+  Just i -> c
+    { nextParameter = Just (i + 1)
+    , shapeParameters = [(x, ArgumentAt i) | (_, x) <- patternNames pat] <> shapeParameters c
+    }
 
 outside :: Check n a -> Check n a
 outside = at TypeData Outside
@@ -78,10 +92,33 @@ arity ty = do
           arity (codomainAt s' c' (Foil.sink env) b (NbE.vvar x))
       if rest > 0 then pure (rest + 1) else fromEnum <$> meta a
 
+shapeChecks :: Distinct n => Check n () -> Check n ()
+shapeChecks action = do
+  opts <- asksContext ctxOptions
+  phase <- asksContext (inspection . ctxSafeMode)
+  when (phase == Current && (safeEnabled opts || optWarnShapeDependency opts)) (inspect action)
+
+-- Preserve obligations through a leading alias or partial application.
+-- A function passed as data has no place to carry a stronger contract.
 variable :: Distinct n => Entry n -> Check n ()
 variable e = do
   policy <- asksContext (sensitivity . ctxOptions)
   pos <- asksContext ctxSafeMode
+  shapeChecks $ case entryShapeInputs e of
+    Nothing -> do
+      -- Propagate uncertainty without repeating an advisory at every use.
+      -- A later strict caller must still fail, even through a chain of aliases.
+      unknownShapeInputs
+      mode <- asksContext (safeMode . ctxOptions)
+      let old = entryOptions e
+      when (mode == RSTTSafeError || not (safeEnabled old || optWarnShapeDependency old)) $
+        failWith (TypeErrorOther "Unknown shape requirements of a dependency")
+    Just inputs -> forM_ inputs $ \slot -> case slot of
+      SectionAt _ -> requireIndependent slot
+      ArgumentAt i | i <= supplied pos -> pure ()
+                   | Just j <- nextParameter pos, safePosition pos == TypeData ->
+                       requireIndependent (ArgumentAt (j + i - supplied pos - 1))
+                   | otherwise -> failWith (TypeErrorOther "A function with shape requirements escapes its telescope")
   when (policy /= MetaPrefixOff && entryKind e == EntryTopLevel && safePrefix pos /= Allowed) $
     inspect $ do
       required <- arity (entryType e)
@@ -101,6 +138,18 @@ binder ty = do
     inspect $ do
       schematic <- meta ty
       when schematic (report MetaBinderWarning "A schematic binder occurs inside a term")
+
+-- The head is retained in the elaborated application, even when
+-- evaluation of the result forgets the shape.
+applied :: Distinct n => Core n -> Value n -> Check n ()
+applied f arg = shapeChecks (go 1 f)
+  where
+    go i (App g _) = go (i + 1) g
+    go i (Var x) = do
+      e <- asksContext (lookupEntry x)
+      forM_ (entryShapeInputs e) $ \inputs ->
+        when (ArgumentAt i `elem` inputs) (closed "argument used in a shape" arg)
+    go _ _ = pure ()
 
 -- An argument may itself bind schematic parameters. Strict saturation
 -- additionally requires a named receiver and a position in its prefix.
@@ -309,7 +358,16 @@ support what v = do
         if isCube s c (entryType e) && not (isJust (entryValue e))
           then report RSTTShapeDependencyWarning
                  ("Context-dependent " <> what <> maybe "" ((" at " <>) . show) (entryName e))
-          else visit (entryType e)
+          else do
+            -- Substitution may introduce an ambient point even when the
+            -- parameter's own type is closed. Propagate this demand to
+            -- actual arguments, including through forwarding definitions.
+            case lookup x (shapeParameters (ctxSafeMode c)) of
+              Just slot -> requireIndependent slot
+              Nothing | entryKind e == EntryLocal ->
+                failWith (TypeErrorOther "Untracked local parameter in a shape")
+              Nothing -> pure ()
+            visit (entryType e)
     VAnn term _ -> visit term
     VLambda env (Just (Param md a shape)) body -> do
       visit a
