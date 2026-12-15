@@ -1,5 +1,7 @@
 # Options
 
+`rzk typecheck` and `rzk lsp` use normalisation by evaluation (NbE) by default. Both commands accept `--checker=nbe` and `--checker=classic`. This choice applies to the whole project.
+
 The `#set-option` and `#unset-option` commands control typechecker options.
 
 ## Syntax
@@ -45,7 +47,7 @@ Checks declarations against the RSTT fragment used in the conservativity result.
 - `"error"` — reject declarations with violations or incomplete checks.
 - `"off"` — use the standalone warning settings (default).
 
-The mode is off by default, since its checks multiply the checking time of a large development several times over. Turn it on for a run with `--rstt-safe=warn` or `--rstt-safe=error`, or for a scope with `#set-option`.
+RSTT-safe mode is off by default. Enable it for a run with `--rstt-safe=warn` or `--rstt-safe=error`, or for a scope with `#set-option`.
 
 Active RSTT-safe mode enforces these settings:
 
@@ -62,7 +64,7 @@ The mode also reports unfinished obligations and unsupported constructs, includi
 
 Use `rzk typecheck --rstt-safe=warn`, `--rstt-safe=error`, or `--rstt-safe=off` to fix the mode for the whole run, including all input modules. Source options cannot override that selection. Error mode gives an unsuccessful exit status on violations, including with `--json` or `--allow-holes`. A source `#set-option` affects only its scope; enabling safe mode does not audit all earlier declarations.
 
-Both checkers support RSTT-safe mode. With `--checker=nbe`, the CLI and the language server run the checks during NbE elaboration. The default checker remains classic.
+Both checkers support RSTT-safe mode. The selected checker handles all RSTT checks, including those enabled by source options. NbE runs them during elaboration.
 
 The NbE checks are experimental. In particular, NbE checks schematic arguments in written annotations and follows applications and projections through covered case splits. It reports a split between different schematic kinds in a signature even when each branch checks against `U`. NbE drops a restriction face whose guard computes to `BOT`. Other checks of the written face still apply.
 
