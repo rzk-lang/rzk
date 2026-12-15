@@ -8,9 +8,9 @@
 -- the latter pointwise, without generalising a successful instance.
 module Rzk.Check.Safe
   ( report, inspect, locally, argument, object, onSafe, Sort (..), classify
-  , source, use, validation, fresh, branches, signature ) where
+  , source, use, validation, fresh, branches, signature, uniform ) where
 
-import Control.Monad (forM_, unless, when)
+import Control.Monad (foldM, forM_, unless, when)
 import Control.Monad.Foil (DExt, Distinct)
 import qualified Control.Monad.Foil as Foil
 import Control.Monad.Free.Foil (AST (..), ScopedAST (..))
@@ -130,7 +130,7 @@ classify v = do
     VCubeUnit -> pure Shape
     VCubeProduct{} -> pure Shape
     VRecBottom | entailsBottom (ctxTopes ctx) -> pure ObjectType
-    _ -> spine v $ \origin result ty -> case origin of
+    _ -> spine Kind v $ \origin result ty -> case origin of
       Reduced -> classify result
       Parameter -> case force (stripRestrictions ty) of
         VUniverse -> pure ObjectType
@@ -142,13 +142,33 @@ classify v = do
 -- concrete branch must be inspected after the entire elimination spine.
 data Origin = Parameter | Reduced
 
-type Continuation n = Origin -> Value n -> Value n -> Check n Sort
+-- A schematic prefix affects both obligations and permissions. When
+-- branches disagree, neither answer is safe to use as a permission.
+data Question a where
+  Kind :: Question Sort
+  Uniform :: Eq a => a -> Question a
+
+uniform :: (Distinct n, Eq a) => a -> Value n -> (Value n -> Check n a) -> Check n a
+uniform ordinary ty visit = spine (Uniform ordinary) ty $ \origin result _ ->
+  case origin of
+    Parameter -> pure ordinary
+    Reduced -> visit result
+
+agree :: Distinct n => Question a -> String -> a -> a -> Check n a
+agree Kind msg a b
+  | a == b = pure a
+  | otherwise = report RSTTSchematicWarning msg >> pure ParameterKind
+agree (Uniform _) _ a b
+  | a == b = pure a
+  | otherwise = incomplete "The schematic prefix varies across live cases"
+
+type Continuation n a = Origin -> Value n -> Value n -> Check n a
 
 -- Reconstruct each elimination type from its principal term. Only the
 -- checked case itself needs its annotation. The continuation runs in the
 -- branch context, so later domains see the refined result of earlier steps.
-spine :: Distinct n => Value n -> Continuation n -> Check n Sort
-spine v k = do
+spine :: Distinct n => Question a -> Value n -> Continuation n a -> Check n a
+spine question v k = do
   inspectionStep
   ctx <- askContext
   scope <- askScope
@@ -158,24 +178,26 @@ spine v k = do
           topes = ctxTopes ctx
       unless (entailsUnion topes (map fst guards)) $
         incomplete "Missing cover for a schematic case"
-      sorts <- sequence
+      answers <- sequence
         [ underTope g $ do
             guarded <- askContext
-            resume b (NbE.refine scope guarded ty) k
+            resume question b (NbE.refine scope guarded ty) k
         | (g,b) <- guards, not (disjoint topes g) ]
-      case sorts of
-        [] | entailsBottom topes -> pure ObjectType
+      case answers of
+        [] | entailsBottom topes -> case question of
+          Kind -> pure ObjectType
+          Uniform ordinary -> pure ordinary
         [] -> incomplete "No live branch in a schematic case"
-        s : rest | all (== s) rest -> pure s
-        _ -> do
-          report RSTTSchematicWarning "Case split between different schematic kinds"
-          pure ParameterKind
-    VAnn term _ -> spine term k
+        s : rest -> foldM (agree question "Case split between different schematic kinds") s rest
+    VAnn term _ -> spine question term k
     NbE.VVar x -> case lookupEntry x ctx of
       entry | Nothing <- entryDataRole entry, Nothing <- entryValue entry ->
-        contract v (entryType entry) k
+        contract question v (entryType entry) k
+      -- Inductives are outside safe mode. In the standalone prefix
+      -- check an opaque data head introduces no schematic parameter.
+      entry | Just _ <- entryDataRole entry, Uniform ordinary <- question -> pure ordinary
       _ -> incomplete "No schematic contract for this declaration"
-    VApp f a -> spine f $ \origin fun ty -> do
+    VApp f a -> spine question f $ \origin fun ty -> do
       c <- askContext
       let arg = NbE.refine scope c a
       case piOf ty of
@@ -184,56 +206,56 @@ spine v k = do
           when enabled (argument dom arg)
           forM_ shape $ \p -> unless (entailsValue scope c (appValue scope c p arg)) $
             incomplete "Cannot establish the shape of a schematic argument"
-          advance origin (appValue scope c fun arg) (codomainAt scope c env ret arg) k
+          advance question origin (appValue scope c fun arg) (codomainAt scope c env ret arg) k
         Nothing | Just Family{} <- familyOf ty ->
-          advance origin (appValue scope c fun arg) topeUniverse k
+          advance question origin (appValue scope c fun arg) topeUniverse k
         _ -> incomplete "Cannot recover a schematic function domain"
-    VFirst p -> spine p $ \origin pair ty -> do
+    VFirst p -> spine question p $ \origin pair ty -> do
       c <- askContext
       case sigmaOf ty of
-        Just (Sigma _ _ a _) -> advance origin (firstValueIn scope c pair) a k
+        Just (Sigma _ _ a _) -> advance question origin (firstValueIn scope c pair) a k
         _ -> incomplete "Cannot recover the first projection type"
-    VSecond p -> spine p $ \origin pair ty -> do
+    VSecond p -> spine question p $ \origin pair ty -> do
       c <- askContext
       case sigmaOf ty of
         Just (Sigma env _ _ b) ->
-          advance origin (secondValueIn scope c pair)
+          advance question origin (secondValueIn scope c pair)
             (codomainAt scope c env b (firstValueIn scope c pair)) k
         _ -> incomplete "Cannot recover the second projection type"
-    VIdJ a x motive d y p -> spine p $ \origin proof _ -> do
+    VIdJ a x motive d y p -> spine question p $ \origin proof _ -> do
       c <- askContext
       let ty = appValue scope c (appValue scope c motive y) proof
       case origin of
         Parameter -> incomplete "A neutral identity elimination has no type-family contract"
-        Reduced -> resume (idJValueIn scope c a x motive d y proof) ty k
+        Reduced -> resume question (idJValueIn scope c a x motive d y proof) ty k
     _ -> incomplete "Cannot establish schematic formation"
 
-advance :: Distinct n => Origin -> Value n -> Value n -> Continuation n -> Check n Sort
-advance Parameter = contract
-advance Reduced = resume
+advance :: Distinct n => Question a -> Origin -> Value n -> Value n -> Continuation n a -> Check n a
+advance question Parameter = contract question
+advance question Reduced = resume question
 
-resume :: Distinct n => Value n -> Value n -> Continuation n -> Check n Sort
-resume v ty k = do
+resume :: Distinct n => Question a -> Value n -> Value n -> Continuation n a -> Check n a
+resume question v ty k = do
   s <- askScope
   c <- askContext
   let value = NbE.refine s c v
   case asNeutral (NbE.fromWhnf (force value)) of
-    Just _ -> spine value k
+    Just _ -> spine question value k
     Nothing -> k Reduced value ty
 
 -- A partial boundary does not cover the parameter. Check every possible
 -- refinement as well as the contract away from the listed faces.
-contract :: Distinct n => Value n -> Value n -> Continuation n -> Check n Sort
-contract v ty k = do
+contract :: Distinct n => Question a -> Value n -> Value n -> Continuation n a -> Check n a
+contract question v ty k = do
   s <- askScope
   c <- askContext
   result <- k Parameter v ty
   forM_ (restrictionsOf ty) $ \(g, b) -> do
     let guard = topeOf s c g
     unless (disjoint (ctxTopes c) guard) $ underTope guard $ do
-      branch <- resume b (stripRestrictions ty) k
-      when (branch /= result) $
-        report RSTTSchematicWarning "A boundary changes the schematic kind"
+      branch <- resume question b (stripRestrictions ty) k
+      _ <- agree question "A boundary changes the schematic kind" result branch
+      pure ()
   pure result
 
 -- | An unchecked entry retains a lazy replay of its own elaboration, with
@@ -339,7 +361,7 @@ source term = onSafe $ do
 -- declaration or binder checks the abstract contract separately.
 branches :: Distinct n => Value n -> (Value n -> Check n ()) -> Check n ()
 branches ty visit = do
-  _ <- spine ty $ \origin result _ -> do
+  _ <- spine Kind ty $ \origin result _ -> do
     case origin of
       Parameter -> pure ()
       Reduced -> visit result

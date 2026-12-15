@@ -234,3 +234,35 @@ spec = describe "NbE fragment judgements" $ do
       run [strict, "#postulate z " <> index <>
            " : recOR (i === 0_2 ↦ Unit → Unit, i === 1_2 ↦ Unit)"] `shouldBe` accepted
       run [strict, choose "U" "U" "Unit"] `shouldBe` accepted
+
+  describe "computed schematic prefixes" $ do
+    let kinds = choose "U" "U" "(Unit → U)"
+        objects = choose "U" "Unit" "(Unit → Unit)"
+        decl = "#def f " <> index <> " (x : choose i) : Unit := unit"
+        store = "#def stored " <> index <> " : Σ (g : choose i → Unit), Unit := (f i, unit)"
+        nested = "#def nested " <> index <>
+          " : Σ (g : choose i → Unit), Unit := ((\\ (x : choose i) → unit), unit)"
+        prefix = (["TypeErrorRSTT"], ["MetaPrefixWarning"])
+    it "counts through a case-valued parameter at open and closed indices" $ do
+      run [strict, kinds, decl, store] `shouldBe` prefix
+      run [strict, kinds, decl, "#def stored : Σ (g : U → Unit), Unit := (f 0_2, unit)"]
+        `shouldBe` prefix
+      run [strict, objects, decl, store] `shouldBe` accepted
+      run [kinds, decl, store] `shouldBe` ([], ["MetaPrefixWarning"])
+    it "also checks explicit lambda binders" $ do
+      run [strict, kinds, nested] `shouldBe` (["TypeErrorRSTT"], ["MetaBinderWarning"])
+      run [strict, objects, nested] `shouldBe` accepted
+    it "follows eliminations before inspecting a domain" $ do
+      let f = "#def f " <> index <> " (x : choose i unit) : Unit := unit"
+          schema = choose "Unit → U" "(\\ _ → U)" "(\\ _ → Unit → U)"
+      run [strict, schema, f, "#def stored : Σ (g : U → Unit), Unit := (f 0_2, unit)"]
+        `shouldBe` prefix
+    it "follows a computed tail of a telescope" $ do
+      let family = choose "U" "(U → Unit)" "((Unit → U) → Unit)"
+      run [strict, family, "#postulate f " <> index <> " : choose i",
+           "#def stored : Σ (g : U → Unit), Unit := (f 0_2, unit)"] `shouldBe` prefix
+    it "does not grant a prefix permission on conflicting branch arities" $ do
+      let family = choose "U" "(U → Unit)" "(Unit → U → Unit)"
+      run [strict, family, "#postulate f " <> index <> " : choose i",
+           "#def stored : Σ (g : U → Unit), Unit := (f 0_2, unit)"]
+        `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])

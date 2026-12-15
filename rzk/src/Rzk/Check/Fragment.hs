@@ -8,7 +8,7 @@ module Rzk.Check.Fragment
   ( at, outside, function, actual, variable, binder, meta, arity
   , exportType, checkLambda, elaborated, binderType, codomain, shapeArgument, base, checkType ) where
 
-import Control.Monad (forM_, unless, when)
+import Control.Monad (forM_, when)
 import Data.Bifoldable (bifoldMap)
 import Data.Maybe (isJust)
 import Data.Monoid (All (..))
@@ -19,7 +19,7 @@ import qualified FreeFoil.NbE as NbE
 import Rzk.Check.Context
 import Rzk.Check.Error
 import Rzk.Check.Monad
-import Rzk.Check.Safe (locally, report, inspect, fresh, branches, signature)
+import Rzk.Check.Safe (locally, report, inspect, fresh, branches, signature, uniform)
 import Rzk.Check.Topes (emptyTopeContext)
 import Rzk.Check.Syntax
 import Rzk.Check.Value
@@ -53,6 +53,7 @@ meta ty = do
     VUniverseCube -> pure True
     VUniverseTope -> pure True
     VTypeShape{} -> pure True
+    VAnn{} -> uniform False (stripRestrictions ty) meta
     VTypeFun env md a shape b -> do
       schematic <- meta a
       if schematic then pure True else do
@@ -67,7 +68,8 @@ arity :: Distinct n => Value n -> Check n Int
 arity ty = do
   inspectionStep
   case piOf ty of
-    Nothing -> pure 0
+    Nothing | VAnn{} <- force (stripRestrictions ty) -> uniform 0 (stripRestrictions ty) arity
+            | otherwise -> pure 0
     Just (Pi env md a shape b) -> do
       s <- askScope
       c <- askContext
@@ -118,6 +120,7 @@ actual f ty action = do
   if sensitivity opts == MetaPrefixOff && not (optWarnMetaBinder opts)
     then outside action
     else attempt permission >>= \case
+      Left err@(ErrorInContext _ TypeErrorRSTT{}) -> rethrow err
       Left _ -> report RSTTIncompleteWarning "Cannot determine the schematic prefix" >> outside action
       Right p -> at TypeData p action
 
@@ -250,8 +253,12 @@ lambdaShape ty = do
     VTypeShape _ cube _ -> closed "cube domain" cube
     VTypeFun _ _ cube (Just condition) _ -> do
       closed "cube domain" cube
-      schematic <- meta ty
-      unless schematic (closed "shape domain" condition)
+      -- Only a known schematic family is exempt. An ambiguous tail
+      -- still permits the stronger check on the domain itself.
+      attempt (meta ty) >>= \case
+        Right True -> pure ()
+        Left err@(ErrorInContext _ TypeErrorRSTT{}) -> rethrow err
+        _ -> closed "shape domain" condition
     _ -> pure ()
 
 -- A shape parameter may be forwarded or consumed inside a proof even
