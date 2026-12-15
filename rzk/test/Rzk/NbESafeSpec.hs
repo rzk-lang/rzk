@@ -323,3 +323,18 @@ spec = describe "NbE fragment judgements" $ do
     it "does not assign a parameter number to a binder inside type-valued data" $
       run [strict, "#def F (B : U) (q : B → 2 → TOPE) : U := (x : B) → (t : q x) → Unit"]
         `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])
+    -- The telescope follows WeakExtExt in sHoTT, simplicial-hott/03-extension-types.
+    it "uses the independence already required of every cube and tope-family actual" $
+      run [strict, "#def F : U := (I : CUBE) → (ψ : I → TOPE) → (φ : ψ → TOPE) → " <>
+           "((t : ψ) → Unit [φ t ↦ unit]) → Unit"] `shouldBe` accepted
+    it "does not reuse a suppressed incomplete check in strict mode" $ do
+      let f = "#def f (B : U) (q : B → 2 → TOPE) : Unit := " <>
+            "let A : U := (x : B) → (t : q x) → Unit in unit"
+      run ["#set-option \"warn-shape-dependency\" = \"yes\"", f,
+           "#def alias (B : U) (q : B → 2 → TOPE) : Unit := f B q",
+           strict, "#def use (B : U) (q : B → 2 → TOPE) : Unit := alias B q"]
+        `shouldBe` (["TypeErrorRSTT"], replicate 2 "RSTTIncompleteWarning")
+    it "allows passing a function whose shape requirements follow from its domain" $
+      run [strict, "#def family (φ : 2 → TOPE) : U := (t : φ) → Unit",
+           "#def use (F : (2 → TOPE) → U) : U := F (\\ _ → TOP)",
+           "#def test : U := use family"] `shouldBe` accepted

@@ -4,6 +4,13 @@
 -- | Positions and schematic prefixes in NbE elaboration. The two
 -- saturation rules follow "Rzk.TypeCheck.MetaPrefix". Compute arities
 -- from the current telescope, including any section parameters.
+--
+-- A shape must remain independent of ambient points after substitution.
+-- When support reaches an ordinary parameter, record its position. An
+-- application checks that actual with no ambient points allowed. This
+-- can impose the same requirement on a parameter of the caller. A
+-- leading alias renumbers outstanding positions, and closing a section
+-- turns each captured assumption into an explicit argument.
 module Rzk.Check.Fragment
   ( at, declaration, parameter, outside, function, actual, variable, binder, meta, arity
   , applied, typeValue
@@ -220,7 +227,7 @@ elaborated term ty = structural $ do
         let value = evalCore scope ctx term
         case force value of
           VTypeSigma{} | plainProducts ctx term -> pure ()
-          _ -> formation value
+          _ -> typeValue (formation value)
       _ -> pure ()
 
 -- Products, U, Unit, λ and application cannot introduce a restriction
@@ -333,9 +340,7 @@ familyArgument :: Distinct n => Value n -> Value n -> Check n ()
 familyArgument ty arg = do
   inspectionStep
   case force (stripRestrictions ty) of
-    VTypeShape{} -> independent "tope family argument" arg
-    VUniverseTope -> independent "tope argument" arg
-    VUniverseCube -> independent "cube argument" arg
+    domain | Just what <- independentDomain domain -> independent what arg
     VUniverse -> outside (formation arg)
     VTypeFun env md a shape b -> fresh md a shape $ \s c x ->
       case force x of
@@ -353,6 +358,16 @@ independent what value = do
   phase <- asksContext (inspection . ctxSafeMode)
   when (phase == Current && (safeEnabled opts || optWarnShapeDependency opts)) $
     localContext (\c -> c { ctxTopes = emptyTopeContext }) (support what value)
+
+-- These three domains require independent actuals at every application
+-- (see familyArgument), including applications of a local function.
+-- Ordinary parameters need an explicit requirement on their declaration.
+independentDomain :: Whnf n -> Maybe String
+independentDomain = \case
+  VTypeShape{} -> Just "tope family argument"
+  VUniverseTope -> Just "tope argument"
+  VUniverseCube -> Just "cube argument"
+  _ -> Nothing
 
 -- Inspect the support of a value, including the types of its free names.
 -- Open closures with the evaluator. The coordinates bound here do not
@@ -374,11 +389,13 @@ support what v = do
             -- Substitution may introduce an ambient point even when the
             -- parameter's own type is closed. Propagate this demand to
             -- actual arguments, including through forwarding definitions.
-            case lookup x (shapeParameters (ctxSafeMode c)) of
-              Just slot -> requireIndependent slot
-              Nothing | entryKind e == EntryLocal ->
-                failWith (TypeErrorOther "Untracked local parameter in a shape")
-              Nothing -> pure ()
+            case independentDomain (force (stripRestrictions (entryType e))) of
+              Just _ -> pure ()
+              Nothing -> case lookup x (shapeParameters (ctxSafeMode c)) of
+                Just slot -> requireIndependent slot
+                Nothing | entryKind e == EntryLocal ->
+                  failWith (TypeErrorOther "Cannot establish shape independence for a local parameter")
+                Nothing -> pure ()
             visit (entryType e)
     VAnn term _ -> visit term
     VLambda env (Just (Param md a shape)) body -> do
