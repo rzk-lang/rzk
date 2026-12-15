@@ -9,7 +9,7 @@ import qualified Data.Map.Strict            as Map
 import qualified Data.Text                  as T
 import           Language.LSP.Server
 import           Language.Rzk.Syntax        (Module)
-import           Language.Rzk.VSCode.Checker (EditorChecker (..), RzkCachedModule)
+import           Language.Rzk.VSCode.Checker (EditorChecker, RzkCachedModule, defaultEditorChecker)
 import qualified Language.Rzk.VSCode.Config as RzkConfig
 import           Language.Rzk.VSCode.Logging
 import qualified Language.Rzk.VSCode.ReferenceIndex as RefInd
@@ -56,7 +56,7 @@ data RzkEnv = RzkEnv
   }
 
 defaultRzkEnv :: IO RzkEnv
-defaultRzkEnv = rzkEnvWithChecker ClassicChecker
+defaultRzkEnv = rzkEnvWithChecker defaultEditorChecker
 
 rzkEnvWithChecker :: EditorChecker -> IO RzkEnv
 rzkEnvWithChecker checker = do

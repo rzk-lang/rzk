@@ -12,6 +12,7 @@ import qualified Rzk.Check.Value as Value
 import Test.Hspec
 #ifdef LSP_ENABLED
 import qualified Language.Rzk.VSCode.Checker as Editor
+import qualified Language.Rzk.VSCode.Env as Env
 import Rzk.Diagnostic (diagnosticCode)
 #endif
 
@@ -162,12 +163,13 @@ spec = describe "NbE fragment judgements" $ do
     run (tree "A" <> [strict, use]) `shouldBe` accepted
 
 #ifdef LSP_ENABLED
-  it "rechecks the same editor suffix after changing a dependency or policy" $ do
+  it "uses NbE by default when rechecking an editor suffix" $ do
+    env <- Env.defaultRzkEnv
     let parse = either (error . T.unpack) id . Syntax.parseModule . T.unlines . ("#lang rzk-1" :)
         load state path ds = case Editor.checkEditorModule state (path, parse ds) of
           Left err -> error (diagnosticCode err)
           Right result -> result
-        imported body = load (Editor.emptyCheckerState Editor.NbeChecker) "a.rzk"
+        imported body = load (Editor.emptyCheckerState (Env.rzkEnvChecker env)) "a.rzk"
           [ident, "#def old : U := " <> body]
         checkSuffix checkpoint option =
           let result = load (Editor.cachedModuleChecked checkpoint) "b.rzk"

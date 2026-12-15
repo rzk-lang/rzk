@@ -5,6 +5,7 @@
 -- The NbE path follows the classic server's module-by-module restart model.
 module Language.Rzk.VSCode.Checker
   ( EditorChecker (..)
+  , defaultEditorChecker
   , CheckerState
   , RzkCachedModule (..)
   , emptyCheckerState
@@ -28,6 +29,9 @@ import           Rzk.TypeCheck.BinderTypes (BinderTypeView)
 
 data EditorChecker = ClassicChecker | NbeChecker
   deriving (Eq)
+
+defaultEditorChecker :: EditorChecker
+defaultEditorChecker = NbeChecker
 
 data CheckerState
   = ClassicState Classic.Checked
