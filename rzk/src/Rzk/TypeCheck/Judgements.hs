@@ -19,7 +19,7 @@ import           Control.Applicative      ((<|>))
 import           Control.Monad            (forM, forM_, unless, when)
 import           Control.Monad.Except     (catchError)
 import           Control.Monad.Reader     (ask, asks, local)
-import           Data.List                (intercalate, sortOn, tails)
+import           Data.List                (intercalate, tails)
 import qualified Data.IntMap              as IntMap
 import qualified Data.IntSet              as IntSet
 import           Data.Bifunctor           (bimap)
@@ -47,6 +47,8 @@ import           Language.Rzk.Foil.Names (Binder (..), TModality (..),
                                            ppVarIdentWithLocation,
                                            unmarkUnresolved)
 import qualified Language.Rzk.Syntax      as Rzk
+import           Rzk.Data.Match
+import           Rzk.Data.Role
 import           Rzk.TypeCheck.Context
 import           Rzk.TypeCheck.Display
 import           Rzk.TypeCheck.Error
@@ -120,11 +122,10 @@ mkNamedHole mname t =
 dataConstructorsOf :: Foil.Name n -> TypeCheck n [Foil.Name n]
 dataConstructorsOf d = do
   ctx <- ask
-  pure $ map snd $ sortOn fst
-    [ (idx, v)
+  pure $ map fst $ constructorRolesOf d
+    [ (v, role)
     | v <- ctxBound ctx
-    , Just (DataRole d' _ (DataConKind _ idx _ _)) <- [varDataRole (lookupVarInfo v ctx)]
-    , Foil.nameId d' == Foil.nameId d
+    , Just role <- [varDataRole (lookupVarInfo v ctx)]
     ]
 
 -- | The generated eliminators of a @#data@ type former (@ind-D@ before
@@ -132,16 +133,10 @@ dataConstructorsOf d = do
 dataEliminatorsOf :: Foil.Name n -> TypeCheck n [(Foil.Name n, DataRole n)]
 dataEliminatorsOf d = do
   ctx <- ask
-  pure $ map snd $ sortOn fst
-    [ (order, (v, role))
+  pure $ eliminatorRolesOf d
+    [ (v, role)
     | v <- ctxBound ctx
-    , Just role@(DataRole d' _ (DataElimKind md _ _ elimKind)) <-
-        [varDataRole (lookupVarInfo v ctx)]
-    , Foil.nameId d' == Foil.nameId d
-    , let modalOrder = case md of
-            Id -> 0 :: Int; Op -> 1; Flat -> 2; Sharp -> 3
-          elimOrder = case elimKind of ElimInd -> 0 :: Int; ElimRec -> 1
-          order = modalOrder * 2 + elimOrder
+    , Just role <- [varDataRole (lookupVarInfo v ctx)]
     ]
 
 -- | A term of the given type built as λ-binders over a single typed hole
@@ -601,7 +596,7 @@ saturateWithHoles term = do
 endpointsAgree :: Distinct n => TermT n -> TermT n -> TypeCheck n Bool
 endpointsAgree a b =
   suppressing
-    ((unify Nothing a b >> pure True) `catchError` \_ -> pure False)
+    ((unifyTerms a b >> pure True) `catchError` \_ -> pure False)
 
 -- | Ex falso: in a contradictory tope context @recBOT@ inhabits any type, so it is a
 -- candidate for every goal there (and only there — elsewhere it would not
@@ -1024,7 +1019,7 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
                     mapM_ checkNameShadowing (binderLeaves orig)
                     pure (Just cube)
                   _kind -> pure Nothing
-                unifyTerms param' (fromMaybe paramType mcube)
+                enterModality md $ unifyTerms param' (fromMaybe paramType mcube)
                 mapM_ checkNameShadowing (binderLeaves orig)
                 case mcube of
                   Nothing -> return ()
@@ -1041,7 +1036,7 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
                   issueTypeError (TypeErrorModalityMismatch
                     (MismatchLambdaParameter orig) md' md (Just term))
                 param'' <- enterModality md $ typecheck param =<< typeOf param'
-                unifyTerms param' param''
+                enterModality md $ unifyTerms param' param''
                 mapM_ checkNameShadowing (binderLeaves orig)
                 checkUnder orig md param' tope $ \binder topeTerm -> do
                   tope'' <- typecheck topeTerm topeT
@@ -1138,16 +1133,16 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
       Refl mx ->
         case ty' of
           TypeIdT _ty y _tA z -> do
-            tA <- typeOf y
+            tA <- typeOfUncomputed y
             forM_ mx $ \(x, mxty) -> do
               forM_ mxty $ \xty -> do
                 xty' <- typecheck xty universeT
                 unifyTerms tA xty'
               x' <- typecheck x tA
-              unifyTerms x' y >> unifyTerms y x'
-              unifyTerms x' z >> unifyTerms z x'
+              unifyTerms x' y
+              unifyTerms x' z
             when (isNothing mx) $
-              unifyTerms y z >> unifyTerms z y
+              unifyTerms y z
             return (reflT ty' (Just (y, Just tA)))
           _ -> issueTypeError $ TypeErrorUnexpectedRefl term ty
 
@@ -1195,18 +1190,6 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
           else unifyTypes term' ty' inferredType
         return term'
 
--- | How a match elaborates: which eliminator it targets, and — for @ind-D@ —
--- which variable scrutinee (if any) to abstract out of the goal when building
--- the motive. Computed once from the @into@ motive, the goal, and the
--- scrutinee, so that the eliminator choice and the later motive construction
--- read from the same decision instead of re-deriving it in two places.
-data MatchPlan n
-  = MatchRec
-    -- ^ @rec-D@: a non-dependent family, so the motive has no scrutinee binder.
-  | MatchInd (Maybe (Foil.Name n))
-    -- ^ @ind-D@; the name, when present, is the variable scrutinee to abstract
-    -- out of the goal.
-
 -- | Elaborate a match into an application of its datatype's induction
 -- eliminator: @ind-D params motive method₁ … methodₖ indices scrutinee@. The
 -- spine is the result — a match node never survives elaboration (see the
@@ -1238,6 +1221,10 @@ checkMatch term matchMd scrut mmotive branches mgoal = do
       isPathConstructor c = case varDataRole (lookupVarInfo c ctx) of
         Just (DataRole _ _ (DataConKind PathCon _ _ _)) -> True
         _                                                -> False
+      hasRecursiveField = any isRecursiveConstructor cons
+      isRecursiveConstructor c = case varDataRole (lookupVarInfo c ctx) of
+        Just (DataRole _ _ (DataConKind _ _ _ recIdxs)) -> not (null recIdxs)
+        _                                                -> False
   -- The eliminator to elaborate into: @ind-D@ when the motive genuinely
   -- depends on the scrutinee (an @into@ motive, or a variable scrutinee
   -- occurring in the goal); @rec-D@ otherwise. The choice matters for path
@@ -1250,21 +1237,22 @@ checkMatch term matchMd scrut mmotive branches mgoal = do
         (_, Just goal) -> case scrut' of
           Var v | v `elemName` freeVarsOfTermT goal -> MatchInd (Just v)
           _                                         -> MatchRec
-      wantedKind = case plan of
-        MatchRec   -> ElimRec
-        MatchInd{} -> ElimInd
+      wantedKind = matchElimKind plan
   (e, numParams) <- case
       [ er
       | er@(_, DataRole _ _ (DataElimKind md _ _ ek)) <- elims
       , md == matchMd
       , ek == wantedKind ] of
     (e, DataRole _ numParams _) : _ -> pure (e, numParams)
-    [] | matchMd == Sharp ->
-      issueTypeError $ TypeErrorOther
-        "modal match is not supported for ♯: ♯ does not preserve coproducts or recursion"
     [] | matchMd /= Id && hasPathConstructor ->
       issueTypeError $ TypeErrorOther
         "modal match is not supported for higher inductive types"
+    [] | matchMd /= Id && hasRecursiveField ->
+      issueTypeError $ TypeErrorOther
+        "modal match is not supported for recursive inductive types"
+    [] | matchMd == Sharp && length cons /= 1 ->
+      issueTypeError $ TypeErrorOther
+        "sharp (♯) match is only supported for inductive types with one constructor"
     [] -> issueTypeError (TypeErrorMatchScrutineeNotData scrut' scrutTy)
   let dargs = case collectAppSpine scrutTy of
         (_, args) -> map snd args
@@ -1279,23 +1267,21 @@ checkMatch term matchMd scrut mmotive branches mgoal = do
           numFields + length recIdxs
         _ -> panicImpossible "a constructor entry with no constructor role"
       conNames = map conIdent cons
-      branchNames = map fst branches
-  case firstDuplicate branchNames of
-    Just c  -> issueTypeError (TypeErrorMatchDuplicateBranch c)
+      constructorSpecs = zip conNames (map conArity cons)
+      branchSpecs = [(c, armCount chain) | (c, chain) <- branches]
+  case validateBranches constructorSpecs branchSpecs of
+    Just (DuplicateBranch c) ->
+      issueTypeError (TypeErrorMatchDuplicateBranch c)
+    Just (UnknownBranch c names) ->
+      issueTypeError (TypeErrorMatchUnknownBranch c names)
+    Just (MissingBranch c) ->
+      issueTypeError (TypeErrorMatchMissingBranch c)
+    Just (BranchArity c expected actual) ->
+      issueTypeError (TypeErrorMatchBranchArity c expected actual)
     Nothing -> pure ()
-  case filter (`notElem` conNames) branchNames of
-    c : _ -> issueTypeError (TypeErrorMatchUnknownBranch c conNames)
-    []    -> pure ()
-  case filter (`notElem` branchNames) conNames of
-    c : _ -> issueTypeError (TypeErrorMatchMissingBranch c)
-    []    -> pure ()
   let branchFor c = case lookup (conIdent c) branches of
         Just chain -> chain
         Nothing    -> panicImpossible "a constructor without a branch after the bijection check"
-  forM_ cons $ \c ->
-    when (armCount (branchFor c) /= conArity c) $
-      issueTypeError
-        (TypeErrorMatchBranchArity (conIdent c) (conArity c) (armCount (branchFor c)))
 
   -- The spine: parameters, motive, methods (each branch checked against its
   -- method's Π-type), indices, scrutinee.
@@ -1381,13 +1367,6 @@ betaMotiveApps t = case t of
 armCount :: Term x -> Int
 armCount (MatchArm _ (ScopedAST _ body)) = 1 + armCount body
 armCount _                               = 0
-
--- | The first name occurring twice, if any.
-firstDuplicate :: [VarIdent] -> Maybe VarIdent
-firstDuplicate []       = Nothing
-firstDuplicate (x : xs)
-  | x `elem` xs = Just x
-  | otherwise   = firstDuplicate xs
 
 modalizeTope :: TModality -> TermT n -> TermT n
 modalizeTope Id tope = tope
@@ -1731,7 +1710,9 @@ infer tt = performing (ActionInfer tt) $ case tt of
 
   TypeId x Nothing y -> do
     x' <- inferAs universeT x
-    tA <- typeOf x'
+    -- Keep the inferred carrier folded so it does not expose section variables
+    -- from the bodies of aliases.
+    tA <- typeOfUncomputed x'
     ensureTypeAtU "the carrier of an identity type" tA
     y' <- typecheck y tA
     return (typeIdT x' (Just tA) y')
@@ -1873,7 +1854,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
   Refl Nothing -> issueTypeError $ TypeErrorCannotInferBareRefl tt
   Refl (Just (x, Nothing)) -> do
     x' <- inferAs universeT x
-    ty <- typeOf x'
+    ty <- typeOfUncomputed x'
     return (reflT (typeIdT x' (Just ty) x') (Just (x', Just ty)))
   Refl (Just (x, Just ty)) -> do
     ty' <- typecheck ty universeT

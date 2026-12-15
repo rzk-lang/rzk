@@ -24,7 +24,7 @@ compute with <name> : <type>
 
 ## Description
 
-The declaration introduces the type former, one ordinary top-level name per constructor, and the generated eliminators: the induction principle `ind-<name>` and its non-dependent version `rec-<name>`, and, for a declaration without path constructors, their [modal variants](../match.rzk.md#modal-matching) `ind-op-<name>`, `rec-op-<name>`, `ind-b-<name>` and `rec-b-<name>`. All of them live in the same namespace as every other top-level name, so a clash with an existing name is an error. The second form (no `:=`) declares the empty family.
+The declaration introduces the type former, one ordinary top-level name per constructor, and the generated eliminators: the induction principle `ind-<name>` and its non-dependent version `rec-<name>`, and, for eligible non-recursive declarations with neither path constructors nor directed faces, their [modal variants](../match.rzk.md#modal-matching) `ind-op-<name>`, `rec-op-<name>`, `ind-b-<name>` and `rec-b-<name>`. All of them live in the same namespace as every other top-level name, so a clash with an existing name is an error. The second form (no `:=`) declares the empty family.
 
 For example:
 
@@ -89,6 +89,41 @@ Indexed families spell their index telescope in the sort. A constructor of an in
 ```
 
 The parameters (before the sort) are uniform: every constructor returns the declared type applied to exactly the parameter variables, followed by its index terms.
+
+## Experimental directed HITs
+
+Both checkers support finite directed cell attachments. A constructor result can use an [extension-type restriction](../tope-layer.rzk.md) to give definitional face equations.
+
+```rzk
+#data Arrow
+  :=
+    src
+  | dst
+  | arrow-edge (t : 2)
+    : Arrow [ t ≡ 0₂ ↦ src
+            , t ≡ 1₂ ↦ dst ]
+```
+
+Consequently `#!rzk arrow-edge 0₂` is definitionally `#!rzk src`, and `#!rzk arrow-edge 1₂` is definitionally `#!rzk dst`. For a generic `t`, the eliminator computes by applying the method for `arrow-edge` to `t`.
+
+The ordinary eliminators have correspondingly restricted methods:
+
+```rzk
+#check rec-Arrow
+  : ( C : U)
+  → ( m-src : C)
+  → ( m-dst : C)
+  → ( m-arrow-edge : (t : 2 | ⊤) → C [t ≡ 0₂ ↦ m-src , t ≡ 1₂ ↦ m-dst])
+  → Arrow → C
+```
+
+A declaration with directed faces has sort `U` and is closed, with no parameters. A vertex has no fields. A cell takes one point of a fixed shape in a finite product of copies of `2`. For example, a triangle can bind `((t, s) : 2 × 2 | s ≤ t)`. Shape predicates and face guards use equality, order, and the tope connectives on the coordinates and endpoints. Earlier definitions of shapes can be used if they unfold to this form.
+
+Each face is a fully applied earlier constructor, with point arguments built from the cell's coordinates and endpoints. The faces must agree definitionally where they overlap. A triangle can use earlier edge constructors for its three faces.
+
+The ordinary `rec` and `ind` methods must have the corresponding face equations. A `match` branch is checked as such a method, binding the cell's point argument. The resulting eliminator computes definitionally on vertices and cells. Any Segal structure, such as a composition operation obtained from `is-segal`, must be supplied separately.
+
+The restricted constructor syntax is due to [Islam Talipov](https://github.com/rzk-lang/rzk/pull/396).
 
 ## Path constructors
 
@@ -216,6 +251,6 @@ which is the total space of a family over the shape, and has no other spelling.
 
 The construction and its metatheory are due to Kudasov, [*Booleans, coproducts and shape types in type theory for synthetic ∞-categories*](https://fizruk.github.io/files/%5Bnotes%5D%20N.Kudasov.%20Booleans%2C%20coproducts%20and%20shape%20types%20in%20type%20theory%20for%20synthetic%20%E2%88%9E-categories.pdf), §4 "Shapes as types".
 
-One thing this deliberately does **not** provide: there is no way to give a field *face equations*, which is what would declare a directed cell such as the directed circle. The eliminator for those needs a Segal or covariant target, and the metatheory is open.
+A plain shape field has no face equations. Directed cells instead use the restricted constructor results described above.
 
 Note also that an inductive type comes with exactly its induction principle; how the type interacts with the simplicial structure is a separate matter. See the discreteness caveat in [Dependent types](../../getting-started/dependent-types.rzk.md#booleans).

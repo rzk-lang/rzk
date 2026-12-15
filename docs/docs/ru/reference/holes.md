@@ -21,6 +21,7 @@ Agda в режиме термов.
 когда в терме их несколько:
 
 ```rzk
+#lang rzk-1
 #define swap
   : (A : U) -> (B : U) -> (Σ (_ : A) , B) -> Σ (_ : B) , A
   := \ A B p -> (?b , ?a)
@@ -57,9 +58,9 @@ Rzk не вводит метапеременные и поэтому никог�
 ```sh
 $ rzk typecheck swap.rzk
 ...
-found an unsolved hole
+found an unsolved hole ?b
 expected type (goal):
-  Σ (x₁ : B), A
+  B
 ```
 
 ## Просмотр дырки
@@ -70,30 +71,21 @@ expected type (goal):
 
 ```sh
 $ rzk typecheck --allow-holes swap.rzk
-Hole ?b at swap.rzk:2
-  goal:
-    B
-  context:
-    p : Σ (x₁ : A), B
-    B : U
-    A : U
-Hole ?a at swap.rzk:2
-  goal:
-    A
-  context:
-    p : Σ (x₁ : A), B
-    B : U
-    A : U
-Everything is ok! (2 hole(s))
+Hole ?b at swap.rzk:4:18
+  Goal: B
+  A : U
+  B : U
+  p : Σ (_ : A), B
+Hole ?a at swap.rzk:4:23
+  Goal: A
+  A : U
+  B : U
+  p : Σ (_ : A), B
+Everything is ok!
 ```
 
-Для дырки в слое кубов или топов контекст разбивается на три части, следуя слоям
-теории типов:
-
-- **context** перечисляет локальные переменные-термы и их типы;
-- **cube variables** перечисляет локальные переменные, пробегающие по кубам
-  (например, `#!rzk t : 2`);
-- **tope context** перечисляет топовые предположения, действующие в месте дырки.
+NbE перечисляет сначала переменные слоя кубов, затем переменные слоя термов.
+Каждое топовое предположение начинается с `tope:`.
 
 Под [модальностью](modalities.rzk.md) запись, которую нельзя использовать в
 месте дырки, всё равно показывается, с пометкой `×`, объявленной модальностью и
@@ -105,14 +97,11 @@ Everything is ok! (2 hole(s))
 предыдущие определения, намеренно исключается, чтобы цель оставалась читаемой
 даже внутри большой разработки.
 
-Цель сохраняется в символьном виде. Составные определения показываются как
-написаны, без раскрытия. Для типа расширения цель несёт свою границу, так что
-видны условия, которым должен удовлетворять терм.
+NbE может оставить определение в цели нераскрытым. Например, после
+`#!rzk #def X : U := Unit` для дырки типа `#!rzk X` можно увидеть `Goal: X`.
 
-Когда в связывании используется образец-пара, например `#!rzk \ (t , s) -> ...`,
-гипотеза показывается своим образцом, как `#!rzk (t, s) : ...`, а не через
-проекции. Тем самым написанные нами имена компонент сохраняются в цели и
-контексте.
+Для образца-пары, например `#!rzk \ (x , y) -> ...`, NbE показывает `x` и `y`
+по отдельности, указывая тип каждой переменной.
 
 !!! note "Любопытный факт"
 
@@ -138,13 +127,16 @@ stderr. Команда завершается с ненулевым кодом �
 {
   "code": "hole",
   "severity": "warning",
-  "location": { "file": "swap.rzk", "line": 2 },
-  "message": "Hole ?b at swap.rzk:2\n  goal:\n    B\n  ...",
+  "location": { "file": "swap.rzk", "line": 4, "column": 18 },
+  "message": "Hole ?b at swap.rzk:4:18\n  Goal: B\n  A : U\n  B : U\n  p : Σ (_ : A), B\n",
   "hole": {
     "name": "b",
     "goal": "B",
-    "termVars": [ { "name": "p", "type": "Σ (x₁ : A), B",
-                    "modality": "_id", "locks": "_id", "accessible": true }, ... ],
+    "termVars": [
+      { "name": "A", "type": "U", "modality": "_id", "locks": "_id", "accessible": true },
+      { "name": "B", "type": "U", "modality": "_id", "locks": "_id", "accessible": true },
+      { "name": "p", "type": "Σ (_ : A), B", "modality": "_id", "locks": "_id", "accessible": true }
+    ],
     "cubeVars": [],
     "topes": [],
     "topeInfo": [],

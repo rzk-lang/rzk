@@ -1,0 +1,14 @@
+#lang rzk-1
+
+#section identity-carrier
+
+#variable A : U
+#variable a : A
+
+#define D : U := Σ (x : A) , x = a
+#postulate x uses (A a) : D
+
+#define explicit uses (A a) : x = x := refl
+#define implicit : x = x := refl
+
+#end identity-carrier

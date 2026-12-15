@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorImplicitAssumption
+message_contains:
+  - "a : A"
+  - "used in definition of"
+  - "implicit"

@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to the
 [Haskell Package Versioning Policy](https://pvp.haskell.org/).
 
+## v0.11.5 — 2026-12-16
+
+Rzk now uses normalisation by evaluation (NbE) by default. This release also adds experimental directed higher inductive types and fixes a soundness issue in the comparison of terms.
+
+Changed:
+
+- **Default checker** (see [#376](https://github.com/rzk-lang/rzk/pull/376), [#398](https://github.com/rzk-lang/rzk/pull/398), [#400](https://github.com/rzk-lang/rzk/pull/400), and [#406](https://github.com/rzk-lang/rzk/pull/406)). `rzk typecheck` and `rzk lsp` now use the value-based checker built on [free-foil-nbe](https://hackage.haskell.org/package/free-foil-nbe-0.1.0.0) by Renata Shakirova and Nikolai Kudasov. It supports `#!rzk #data`, `#!rzk match`, and modalities. Pass `--checker=classic` to either command to use the previous checker. The playground still uses classic.
+
+- **Section dependencies** (see [#404](https://github.com/rzk-lang/rzk/pull/404)). Both checkers can now report a missing `#!rzk uses` clause in proofs involving identity types. If a declaration depends on a section assumption through another definition, include that assumption in `#!rzk uses (…)` even when it does not occur in the declaration itself.
+
+Added:
+
+- **Experimental directed higher inductive types**, by [Islam Talipov](https://github.com/LIshy2) (see [#396](https://github.com/rzk-lang/rzk/pull/396)). A closed `#!rzk #data` declaration can attach cells along faces that refer to earlier constructors. The faces must agree on overlaps. The generated eliminators compute definitionally on vertices and cells.
+
+- **Diagnostics and RSTT-safe mode in NbE** (see [#384](https://github.com/rzk-lang/rzk/pull/384), [#403](https://github.com/rzk-lang/rzk/pull/403), and [#405](https://github.com/rzk-lang/rzk/pull/405)). The CLI and language server report errors, warnings, hints, and hole goals. `rzk typecheck --json` uses the same diagnostic schema for both checkers. NbE handles the four standalone warnings and experimental RSTT-safe checks during elaboration. RSTT-safe mode remains off by default.
+
+Fixed:
+
+- **Term comparison** (see [#377](https://github.com/rzk-lang/rzk/pull/377)). The classic checker accepted some identity endpoints and overlapping `#!rzk recOR` branches that agreed only by subtyping. This could be used to prove any two elements of a type equal. Term comparison now requires conversion.
+
+- **Modal matching and conversion**, by [Islam Talipov](https://github.com/LIshy2) (see [#378](https://github.com/rzk-lang/rzk/pull/378) and [#396](https://github.com/rzk-lang/rzk/pull/396)). Rzk rejects modal matches on recursive data and restricts sharp matching to data with a single constructor. The tope solver no longer distributes sharp over disjunction. The classic checker also respects modal locks when comparing applications, pairs, and binder annotations.
+
+- **Language server cache** (see [#401](https://github.com/rzk-lang/rzk/pull/401)). Changing the body of a declaration now rechecks dependent modules even when its signature stays the same.
+
 ## v0.11.4 — 2026-11-04
 
 This release closes a soundness gap in tope families, adds an RSTT-safe mode that reports what lies outside Riehl–Shulman type theory, and adds a modal `#!rzk match`. One rule now decides which kinds may appear where. Some programs that were accepted before are now rejected, and each such change is marked **Breaking** below. sHoTT still typechecks.

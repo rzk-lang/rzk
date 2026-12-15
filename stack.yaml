@@ -8,3 +8,4 @@ packages:
 extra-deps:
   - free-foil-0.6.1
   - kind-generics-th-0.2.3.3
+  - free-foil-nbe-0.1.0.0

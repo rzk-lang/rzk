@@ -132,14 +132,26 @@ jobs:
         run: ./bin/rzk typecheck
         shell: bash
 
+      - name: Check that typechecking defaults to NbE
+        run: |
+          file=rzk/test/typecheck/cases/happy-shadowing-across-groups.rzk
+          ./bin/rzk typecheck --json "$file" > "$RUNNER_TEMP/default.json"
+          ./bin/rzk typecheck --checker=nbe --json "$file" > "$RUNNER_TEMP/nbe.json"
+          grep -q '"code":"ShadowingWarning"' "$RUNNER_TEMP/default.json"
+          cmp "$RUNNER_TEMP/default.json" "$RUNNER_TEMP/nbe.json"
+        shell: bash
+
       - name: Check the documented Hurkens limitation
         run: |
-          ./bin/rzk typecheck --rstt-safe=off --json docs/docs/en/reference/limitations/hurkens.rzk.md
-          if ./bin/rzk typecheck --rstt-safe=error --json docs/docs/en/reference/limitations/hurkens.rzk.md > "$RUNNER_TEMP/hurkens-rejection.json"; then
-            echo "Expected RSTT-safe mode to reject Hurkens's proof"
-            exit 1
-          fi
-          grep -q '"code":"RSTTSchematicWarning"' "$RUNNER_TEMP/hurkens-rejection.json"
+          file=docs/docs/en/reference/limitations/hurkens.rzk.md
+          for checker in nbe classic; do
+            ./bin/rzk typecheck --checker="$checker" --rstt-safe=off --json "$file"
+            if ./bin/rzk typecheck --checker="$checker" --rstt-safe=error --json "$file" > "$RUNNER_TEMP/hurkens-rejection.json"; then
+              echo "Expected $checker to reject Hurkens's proof in RSTT-safe mode"
+              exit 1
+            fi
+            grep -q '"code":"RSTTSchematicWarning"' "$RUNNER_TEMP/hurkens-rejection.json"
+          done
         shell: bash
 
       # The playground bundles this file as its initial snippet (via a raw
@@ -147,7 +159,7 @@ jobs:
       # changes. It cannot join rzk.yaml: its definitions clash with
       # recId.rzk.md in the shared scope of a single run.
       - name: Check the playground's initial snippet
-        run: ./bin/rzk typecheck rzk-playground/src/editor/example.rzk
+        run: ./bin/rzk typecheck --checker=classic rzk-playground/src/editor/example.rzk
         shell: bash
 
   mkdocs:
@@ -168,7 +180,7 @@ jobs:
       - name: 🧰 Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.9"
+          python-version: "3.12"
           cache: "pip"
 
       # Reuse the rzk binary built by the `build` job, so the docs are

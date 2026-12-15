@@ -20,6 +20,7 @@ A hole may be named by appending an identifier to the question mark. This is
 convenient when a term has several of them:
 
 ```rzk
+#lang rzk-1
 #define swap
   : (A : U) -> (B : U) -> (Σ (_ : A) , B) -> Σ (_ : B) , A
   := \ A B p -> (?b , ?a)
@@ -57,9 +58,9 @@ hole must not check.
 ```sh
 $ rzk typecheck swap.rzk
 ...
-found an unsolved hole
+found an unsolved hole ?b
 expected type (goal):
-  Σ (x₁ : B), A
+  B
 ```
 
 ## Inspecting a hole
@@ -70,30 +71,21 @@ local context:
 
 ```sh
 $ rzk typecheck --allow-holes swap.rzk
-Hole ?b at swap.rzk:2
-  goal:
-    B
-  context:
-    p : Σ (x₁ : A), B
-    B : U
-    A : U
-Hole ?a at swap.rzk:2
-  goal:
-    A
-  context:
-    p : Σ (x₁ : A), B
-    B : U
-    A : U
-Everything is ok! (2 hole(s))
+Hole ?b at swap.rzk:4:18
+  Goal: B
+  A : U
+  B : U
+  p : Σ (_ : A), B
+Hole ?a at swap.rzk:4:23
+  Goal: A
+  A : U
+  B : U
+  p : Σ (_ : A), B
+Everything is ok!
 ```
 
-For a hole in the cube or tope layer the context is split into three sections,
-following the layers of the type theory:
-
-- **context** lists the local term variables and their types;
-- **cube variables** lists the local variables ranging over cubes (such as
-  `#!rzk t : 2`);
-- **tope context** lists the tope assumptions in force at the hole.
+NbE lists the cube variables, then the term variables. Each tope assumption
+starts with `tope:`.
 
 Under a [modality](modalities.rzk.md), an entry that cannot be used at the hole
 is still listed, marked with `×` and followed by its declared modality and the
@@ -105,13 +97,11 @@ Only _local_ hypotheses are shown. The global environment, that is every
 previous definition, is deliberately excluded, so that the goal stays readable
 even inside a large development.
 
-Rzk displays the goal in weak head normal form, so definitions at its head may
-unfold. Extension-type boundaries are shown after simplification in the local
-tope context.
+NbE may keep a definition folded in the goal. For example, if
+`#!rzk #def X : U := Unit`, a hole of type `#!rzk X` can have `Goal: X`.
 
-When a binder uses a pair pattern, for example `#!rzk \ (t , s) -> ...`, the
-hypothesis is shown by its pattern, as `#!rzk (t, s) : ...`, rather than through
-projections. The component names we wrote are thus kept in the goal and context.
+For a pair pattern such as `#!rzk \ (x , y) -> ...`, NbE lists `x` and `y`
+separately, each with its own type.
 
 !!! note "Fun fact"
 
@@ -137,13 +127,16 @@ carries its structured goal and context under `#!json "hole"`:
 {
   "code": "hole",
   "severity": "warning",
-  "location": { "file": "swap.rzk", "line": 2 },
-  "message": "Hole ?b at swap.rzk:2\n  goal:\n    B\n  ...",
+  "location": { "file": "swap.rzk", "line": 4, "column": 18 },
+  "message": "Hole ?b at swap.rzk:4:18\n  Goal: B\n  A : U\n  B : U\n  p : Σ (_ : A), B\n",
   "hole": {
     "name": "b",
     "goal": "B",
-    "termVars": [ { "name": "p", "type": "Σ (x₁ : A), B",
-                    "modality": "_id", "locks": "_id", "accessible": true }, ... ],
+    "termVars": [
+      { "name": "A", "type": "U", "modality": "_id", "locks": "_id", "accessible": true },
+      { "name": "B", "type": "U", "modality": "_id", "locks": "_id", "accessible": true },
+      { "name": "p", "type": "Σ (_ : A), B", "modality": "_id", "locks": "_id", "accessible": true }
+    ],
     "cubeVars": [],
     "topes": [],
     "topeInfo": [],

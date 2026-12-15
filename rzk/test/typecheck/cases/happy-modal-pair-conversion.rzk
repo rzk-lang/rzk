@@ -1,0 +1,13 @@
+#lang rzk-1
+
+-- Just as when checking a pair, conversion compares its first component under
+-- the modality of the Sigma-type.
+#define pair-first-conversion
+  (A :_op U)
+  (a :_op A)
+  (f :_op ((s : 2) -> A [s === 0_2 |-> a]))
+  (t :_op 2 | _op (t === 0_2))
+  : ((f t, unit) as Sigma (x :_op A), Unit)
+    =_{Sigma (x :_op A), Unit}
+    ((a, unit) as Sigma (x :_op A), Unit)
+  := refl

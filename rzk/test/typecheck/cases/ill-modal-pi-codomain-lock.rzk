@@ -1,0 +1,11 @@
+#lang rzk-1
+
+-- The Pi codomain is checked outside the domain modality. Entering Sharp here
+-- would incorrectly expose the Op face and accept this definition.
+#define no-sharp-lock-in-pi-codomain
+  (t :_b 2)
+  (C :_b (2 -> U))
+  (g : (x :_# Unit) -> C t)
+  : (u : 1 | _op (t === 0_2)) ->
+    (x :_# Unit) -> C 0_2
+  := \ _ -> g

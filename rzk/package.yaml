@@ -1,5 +1,5 @@
 name: rzk
-version: 0.11.4
+version: 0.11.5
 github: "rzk-lang/rzk"
 license: BSD3
 author: "Nikolai Kudasov"
@@ -66,6 +66,7 @@ dependencies:
   containers: ">= 0.6 && < 1"
   directory: ">= 1.2.7.0 && < 2"
   free-foil: ">= 0.6 && < 0.7"
+  free-foil-nbe: ">= 0.1 && < 0.2"
   # Reads the commit at compile time for `rzk version --full`. Degrades to
   # "UNKNOWN" when there is no git or no repository (a Hackage tarball, the
   # wasm cross-build), so it never breaks a build that cannot run git.
@@ -102,6 +103,7 @@ library:
   when:
     - condition: flag(lsp) && !impl(ghcjs)
       exposed-modules:
+        - Language.Rzk.VSCode.Checker
         - Language.Rzk.VSCode.Config
         - Language.Rzk.VSCode.Env
         - Language.Rzk.VSCode.Handlers

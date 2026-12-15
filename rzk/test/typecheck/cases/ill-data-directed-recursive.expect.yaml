@@ -1,0 +1,4 @@
+status: error
+error_tag: TypeErrorOther
+regression_for:
+  - directed-data-no-recursion

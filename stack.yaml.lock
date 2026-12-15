@@ -18,6 +18,13 @@ packages:
       size: 328
   original:
     hackage: kind-generics-th-0.2.3.3
+- completed:
+    hackage: free-foil-nbe-0.1.0.0@sha256:bcff5a5c2eff04f8240e914e2294980a560fec83f446779e7ff412f2c858043b,1458
+    pantry-tree:
+      sha256: 6e8d6807a7f02bd9c028dec4e565b9e66f2159fc6da6bd6bdfc9bad32d2a5a4c
+      size: 627
+  original:
+    hackage: free-foil-nbe-0.1.0.0
 snapshots:
 - completed:
     sha256: 45b164eaf5c16bd220d2c5d7ab9a66ca0cfbcde7753703a5cb3549172adde813
