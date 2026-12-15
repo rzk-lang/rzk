@@ -14,7 +14,7 @@ import           Language.LSP.Server
 import           Data.Aeson                    (Result (Error, Success),
                                                 fromJSON)
 import qualified Language.Rzk.VSCode.Config    as RzkConfig
-import           Language.Rzk.VSCode.Checker   (EditorChecker (..))
+import           Language.Rzk.VSCode.Checker   (EditorChecker, defaultEditorChecker)
 import           Language.Rzk.VSCode.Env
 import           Language.Rzk.VSCode.Handlers
 
@@ -64,7 +64,7 @@ syncOptions = TextDocumentSyncOptions
   }
 
 runLsp :: IO Int
-runLsp = runLspWithChecker ClassicChecker
+runLsp = runLspWithChecker defaultEditorChecker
 
 runLspWithChecker :: EditorChecker -> IO Int
 runLspWithChecker checker = do

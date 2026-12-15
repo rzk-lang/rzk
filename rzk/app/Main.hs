@@ -17,7 +17,7 @@ import           Control.Monad           (forM, forM_, unless, when, (>=>))
 #ifdef LSP_ENABLED
 import           Data.Functor            (void)
 import           Language.Rzk.VSCode.Checker (EditorChecker (..))
-import           Language.Rzk.VSCode.Lsp (runLspWithChecker)
+import           Language.Rzk.VSCode.Lsp (runLsp, runLspWithChecker)
 #endif
 
 import           Options.Generic
@@ -64,7 +64,7 @@ instance ParseFields TypecheckOptions where
     <$> parseFields (Just "Allow unsolved holes: report each hole's goal and local context instead of failing") (Just "allow-holes") (Just 'H') Nothing
     <*> parseFields (Just "Output diagnostics (type errors and holes) as JSON on stdout") (Just "json") (Just 'j') Nothing
     <*> parseFields (Just "Enforce RSTT fragment checks throughout the run: warn, error, or off") (Just "rstt-safe") Nothing Nothing
-    <*> parseFields (Just "The checker to run: classic (the default) or nbe") (Just "checker") Nothing Nothing
+    <*> parseFields (Just "The checker to run: nbe (the default) or classic") (Just "checker") Nothing Nothing
 
 data VersionOptions = VersionOptions
   { versionFull :: Bool
@@ -81,7 +81,7 @@ newtype LspOptions = LspOptions (Maybe String)
 
 instance ParseFields LspOptions where
   parseFields _ _ _ _ = LspOptions
-    <$> parseFields (Just "The checker to run: classic (the default) or nbe") (Just "checker") Nothing Nothing
+    <$> parseFields (Just "The checker to run: nbe (the default) or classic") (Just "checker") Nothing Nothing
 
 data Command
   = Typecheck TypecheckOptions [FilePath]
@@ -100,7 +100,7 @@ main = do
       nbeRequested <- case typecheckChecker options of
         Just "nbe"     -> pure True
         Just "classic" -> pure False
-        Nothing        -> pure False
+        Nothing        -> pure True
         _              -> putStrLn "Unknown --checker (use classic or nbe)" >> exitFailure
       safeOverride <- forM (typecheckRSTTSafe options) $
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
@@ -113,7 +113,7 @@ main = do
 #ifdef LSP_ENABLED
     Lsp (LspOptions checker) ->
       case checker of
-        Nothing        -> void (runLspWithChecker ClassicChecker)
+        Nothing        -> void runLsp
         Just "classic" -> void (runLspWithChecker ClassicChecker)
         Just "nbe"     -> void (runLspWithChecker NbeChecker)
         _              -> putStrLn "Unknown --checker (use classic or nbe)" >> exitFailure
