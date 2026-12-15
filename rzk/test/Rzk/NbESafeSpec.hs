@@ -216,3 +216,21 @@ spec = describe "NbE fragment judgements" $ do
     mapM_ (\opts -> compareTypes opts `shouldBe` ([], [], Just True, Just False))
       [ N.defaultOptions, N.defaultOptions { N.optWarnShapeDependency = True }
       , N.defaultOptions { N.optRSTTSafe = N.RSTTSafeError } ]
+
+  describe "a case checked against U in a signature" $ do
+    let mixed = "recOR (i === 0_2 ↦ U, i === 1_2 ↦ Unit)"
+        decl ty = "#def z " <> index <> " : " <> ty <>
+          " := recOR (i === 0_2 ↦ Unit, i === 1_2 ↦ unit)"
+        direct = decl mixed
+    it "checks the combined result both directly and through an alias" $ do
+      run [strict, direct] `shouldBe` rejected
+      run [strict, choose "U" "U" "Unit", decl "choose i"] `shouldBe` rejected
+      run ["#set-option \"rstt-safe\" = \"warn\"", direct] `shouldBe` ([], ["RSTTSchematicWarning"])
+    it "checks nested assumed components and dependencies originally checked with the mode off" $ do
+      run [strict, "#postulate z " <> index <> " (p : Σ (x : " <> mixed <> "), Unit) : Unit"]
+        `shouldBe` rejected
+      run [direct, strict, "#def use : Unit := z 1_2"] `shouldBe` rejected
+    it "allows a uniform object signature and a type-valued definition" $ do
+      run [strict, "#postulate z " <> index <>
+           " : recOR (i === 0_2 ↦ Unit → Unit, i === 1_2 ↦ Unit)"] `shouldBe` accepted
+      run [strict, choose "U" "U" "Unit"] `shouldBe` accepted

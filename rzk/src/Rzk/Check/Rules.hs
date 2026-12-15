@@ -740,7 +740,11 @@ checkRecOrAgainst ty rs = do
   sequence_ [ checkCoherence l r | l : rest <- tails (map snd branches), r <- rest ]
   contextEntailsUnion (map (fst . snd) branches)
   tyC <- quoteM ty
-  pure (Ann (RecOr (map fst branches)) tyC)
+  -- Each branch can check against U even when their schematic kinds
+  -- differ. Inspect the combined case just as we do after inference.
+  let term = Ann (RecOr (map fst branches)) tyC
+  Fragment.elaborated term (stripRestrictions ty)
+  pure term
 
 -- * Match elaboration
 
