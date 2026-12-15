@@ -16,8 +16,16 @@ module Rzk.Check.Monad
   , inContext
   , localContext
   , failWith
+  , rethrow
   , attempt
   , performing
+  , beginCommand
+  , inspectionStep
+  , commandIssues
+  , requireIndependent
+  , unknownShapeInputs
+  , shapeInputs
+  , recordIssue
   , recordWarning
   , recordHint
   , recordHole
@@ -69,14 +77,17 @@ instance Monad (Check n) where
 
 -- | What a run records: the holes, warnings, and hints it found, newest first.
 data CheckLog = CheckLog
-  { logHoles    :: [HoleInfo]
+  { logSteps :: !Int
+  , logShapeInputs :: Maybe [ShapeInput]
+  , logIssues :: [(FragmentIssue, String)]
+  , logHoles    :: [HoleInfo]
   , logWarnings :: [Warning]
   , logHints    :: [Hint]
   , logBinderTypes :: Maybe [(VarIdent, BinderTypeView)]
   }
 
 emptyCheckLog :: CheckLog
-emptyCheckLog = CheckLog [] [] [] Nothing
+emptyCheckLog = CheckLog 0 (Just []) [] [] [] [] Nothing
 
 runCheck :: ContextWithScope n -> Check n a -> (Either ErrorInContext a, CheckLog)
 runCheck ctx (Check m) = m ctx emptyCheckLog
@@ -113,6 +124,9 @@ failWith :: Distinct n => TypeError n -> Check n a
 failWith err = Check $ \ctx l -> (Left (ErrorInContext ctx err), l)
 {-# INLINE failWith #-}
 
+rethrow :: ErrorInContext -> Check n a
+rethrow err = Check $ \_ l -> (Left err, l)
+
 -- | Run a judgement for its outcome, keeping what it recorded.
 attempt :: Check n a -> Check n (Either ErrorInContext a)
 attempt (Check m) = Check $ \ctx l -> case m ctx l of
@@ -137,6 +151,44 @@ performing action (Check m) = Check $ \ctxWithScope@(ContextWithScope scope ctx)
               (m (ContextWithScope scope ctx') l)
          else m (ContextWithScope scope ctx') l
 {-# INLINE performing #-}
+
+-- | Share one work limit across all inspections and branches of a command.
+beginCommand :: Check n ()
+beginCommand = Check $ \_ l -> (Right (), l { logSteps = 0, logIssues = [], logShapeInputs = Just [] })
+
+inspectionStep :: Distinct n => Check n ()
+inspectionStep = Check $ \ctx l ->
+  if logSteps l >= 16384
+    then (Left (ErrorInContext ctx (TypeErrorOther "fragment inspection limit reached")), l)
+    else (Right (), l { logSteps = logSteps l + 1 })
+
+-- Repeated uses of the same parameter impose a single requirement.
+requireIndependent :: ShapeInput -> Check n ()
+requireIndependent slot = Check $ \_ l ->
+  let add inputs = if slot `elem` inputs then inputs else slot : inputs
+  in (Right (), l { logShapeInputs = add <$> logShapeInputs l })
+
+unknownShapeInputs :: Check n ()
+unknownShapeInputs = Check $ \_ l -> (Right (), l { logShapeInputs = Nothing })
+
+shapeInputs :: Check n (Maybe [ShapeInput])
+shapeInputs = Check $ \_ l -> (Right (logShapeInputs l), l)
+
+commandIssues :: Check n [FragmentIssue]
+commandIssues = Check $ \_ l -> (Right (map fst (logIssues l)), l)
+
+recordIssue :: FragmentIssue -> String -> Check n ()
+recordIssue issue msg = Check $ \(ContextWithScope _ ctx) l ->
+  let warning = FragmentWarning issue msg (ctxLocation ctx)
+      issues = logIssues l
+      repeated = case issue of
+        FreeStandingRestrictionWarning -> (issue, msg) `elem` issues
+        _ -> issue `elem` map fst issues && issue `elem`
+          [RSTTShapeDependencyWarning, RSTTInductiveWarning, RSTTIncompleteWarning]
+      warnings = logWarnings l
+  in (Right (), if repeated then l else l
+        { logIssues = (issue, msg) : issues
+        , logWarnings = if warning `elem` warnings then warnings else warning : warnings })
 
 -- | Record a warning, rendered from the context, once.
 recordWarning :: (Context n -> Warning) -> Check n ()

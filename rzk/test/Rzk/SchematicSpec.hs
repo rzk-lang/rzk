@@ -1,14 +1,26 @@
+{-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 module Rzk.SchematicSpec (spec) where
 
 import qualified Data.Text as T
 import qualified Language.Rzk.Syntax as Syntax
+import qualified Rzk.Check as N
 import Rzk.Diagnostic (checkWarningTag, typeErrorTagInScopedContext)
 import Rzk.TypeCheck
 import Test.Hspec
 
-check :: Maybe RSTTSafeMode -> [T.Text] -> ([String], [String])
-check mode sources = case traverse Syntax.parseModule sources of
+type Run = Maybe RSTTSafeMode -> [T.Text] -> ([String], [String])
+
+nbe :: Run
+nbe mode sources = case traverse Syntax.parseModule sources of
+  Left err -> error (T.unpack err)
+  Right modules -> case N.checkModules
+    N.defaultOptions { N.optVerbosity = N.Silent, N.optRSTTSafeOverride = mode }
+    (zip (map show [1 :: Int ..]) modules) of
+      N.Checked _ _ errors warnings _ _ -> (map N.errorTag errors, map N.warningTag warnings)
+
+classic :: Run
+classic mode sources = case traverse Syntax.parseModule sources of
   Left err -> error (T.unpack err)
   Right modules -> case checkedModules (zip (map show [1 :: Int ..]) modules)
     (emptyContext { ctxRSTTSafeOverride = mode, ctxVerbosity = Silent }) of
@@ -23,17 +35,19 @@ source declarations = T.unlines ("#lang rzk-1" : declarations)
 identity :: T.Text
 identity = "#def id (A : U) (a : A) : A := a"
 
-accepts :: [T.Text] -> Expectation
-accepts ds = check (Just RSTTSafeError) [source ds] `shouldBe` ([], [])
-
-rejects :: [T.Text] -> Expectation
-rejects ds = do
-  let (errors, warnings) = check (Just RSTTSafeError) [source ds]
-  errors `shouldBe` ["TypeErrorRSTT"]
-  warnings `shouldSatisfy` elem "RSTTSchematicWarning"
-
 spec :: Spec
 spec = describe "Schematic declarations" $ do
+  describe "classic" (examples classic)
+  describe "NbE" (examples nbe)
+
+examples :: Run -> Spec
+examples check = do
+  let accepts ds = check (Just RSTTSafeError) [source ds] `shouldBe` ([], [])
+      rejects ds = do
+        let (errors, warnings) = check (Just RSTTSafeError) [source ds]
+        errors `shouldBe` ["TypeErrorRSTT"]
+        warnings `shouldSatisfy` elem "RSTTSchematicWarning"
+
   it "accepts ordinary type and family arguments" $ accepts
     [ identity
     , "#def apply (A : U) (B : A → U) (f : (a : A) → B a) (a : A) : B a := f a"

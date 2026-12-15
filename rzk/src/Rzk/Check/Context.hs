@@ -23,6 +23,17 @@ module Rzk.Check.Context
   , atPosition
   , HoleMode (..)
   , Options (..)
+  , RSTTSafeMode (..)
+  , MetaPrefixSensitivity (..)
+  , safeMode
+  , safeEnabled
+  , Position (..)
+  , Validation (..)
+  , Inspection (..)
+  , Prefix (..)
+  , Demand (..)
+  , ShapeInput (..)
+  , SafeModeContext (..)
   , defaultOptions
   , Approximation (..)
   , Unfolding (..)
@@ -70,6 +81,7 @@ import           Rzk.Check.Modality         (comp)
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes             (Tope, TopeContext,
                                               applyModality, emptyTopeContext)
+import           Rzk.TypeCheck.Context    (MetaPrefixSensitivity (..), RSTTSafeMode (..))
 import           Rzk.Data.Role
 
 -- * Values
@@ -131,14 +143,20 @@ data Options = Options
     -- ^ whether to warn when a face or guard overhangs the local context
   , optWarnTopeFamilyDomain :: Bool
     -- ^ whether to warn when a tope family needs its domain conjoined
+  , optRSTTSafe            :: RSTTSafeMode
+  , optRSTTSafeOverride    :: Maybe RSTTSafeMode
+  , optMetaPrefix          :: MetaPrefixSensitivity
+  , optWarnMetaBinder      :: Bool
+  , optWarnFreeStandingRestriction :: Bool
+  , optWarnShapeDependency :: Bool
   , optRender              :: Maybe String
     -- ^ the render backend, which the new checker accepts but does not run
   } deriving (Eq, Show)
 
 -- | The default options.
 --
--- >>> defaultOptions
--- Options {optVerbosity = Normal, optHoles = HolesAreErrors, optHintLemmas = [], optWarnOverhang = False, optWarnTopeFamilyDomain = True, optRender = Nothing}
+-- >>> safeMode defaultOptions
+-- RSTTSafeOff
 defaultOptions :: Options
 defaultOptions = Options
   { optVerbosity = Normal
@@ -146,8 +164,48 @@ defaultOptions = Options
   , optHintLemmas = []
   , optWarnOverhang = False
   , optWarnTopeFamilyDomain = True
+  , optRSTTSafe = RSTTSafeOff
+  , optRSTTSafeOverride = Nothing
+  , optMetaPrefix = MetaPrefixStrict
+  , optWarnMetaBinder = False
+  , optWarnFreeStandingRestriction = False
+  , optWarnShapeDependency = False
   , optRender = Nothing
   }
+
+safeMode :: Options -> RSTTSafeMode
+safeMode opts = maybe (optRSTTSafe opts) id (optRSTTSafeOverride opts)
+
+safeEnabled :: Options -> Bool
+safeEnabled = (/= RSTTSafeOff) . safeMode
+
+-- | The exception for an immediate boundary is consumed by one restriction.
+data Position = Concluded | Assumed | ShapeCodomain | TypeData deriving (Eq)
+data Prefix = Allowed | StructuralOnly | Outside deriving (Eq)
+data Demand = Signature | Argument | Object deriving (Eq)
+
+data Inspection = Current | Dependency deriving (Eq)
+data Validation = Validated | Rejected | Unfinished | Inductive deriving (Eq)
+
+-- Positions in the declaration telescope and the enclosing sections,
+-- numbered from the outside. Only scoped names identify occurrences.
+data ShapeInput = ArgumentAt Int | SectionAt Int deriving (Eq)
+
+data SafeModeContext n = SafeModeContext
+  { safePosition :: Position
+  , safePrefix :: Prefix
+  , supplied :: Int
+  , inspection :: Inspection
+  , demand :: Demand
+  , shapePoints :: [Foil.Name n]
+  , shapeParameters :: [(Foil.Name n, ShapeInput)]
+  , nextParameter :: Maybe Int
+  }
+
+instance Foil.Sinkable SafeModeContext where
+  sinkabilityProof rename c = c
+    { shapePoints = map rename (shapePoints c)
+    , shapeParameters = [(rename x, slot) | (x, slot) <- shapeParameters c] }
 
 -- | How conversion treats defined names. It starts in 'ApproxRigid',
 -- which tries congruence for a shared head before unfolding it.
@@ -195,6 +253,11 @@ data Entry n = Entry
     -- reads its dependencies off and abstracts
   , entryValueCore :: Maybe (Core n)
     -- ^ a definition's body as elaborated
+  , entryValidation :: Validation
+  , entryShapeInputs :: Maybe [ShapeInput]
+    -- ^ Actuals required to be independent of ambient points. Nothing
+    -- means that the declaration's requirements could not be determined.
+  , entryOptions :: Options
   , entryDataRole :: Maybe (DataRole n)
     -- ^ the entry's role in a @#data@ declaration, if any
   }
@@ -222,6 +285,9 @@ localEntry md mname loc ty = Entry
   , entryUses = []
   , entryTypeCore = Nothing
   , entryValueCore = Nothing
+  , entryValidation = Validated
+  , entryShapeInputs = Just []
+  , entryOptions = defaultOptions
   , entryDataRole = Nothing
   }
 
@@ -304,6 +370,7 @@ data Context n = Context
     -- ^ the current glued-comparison strategy
   , ctxOptions       :: Options
     -- ^ options inherited from the run and source commands
+  , ctxSafeMode      :: SafeModeContext n
   , ctxLocation      :: Maybe LocationInfo
     -- ^ the location narrowed to the current command and judgement
   , ctxSections      :: [Section n]
@@ -337,6 +404,7 @@ emptyContext = Context
   , ctxUnfolding = Unfolded
   , ctxApproximation = ApproxRigid
   , ctxOptions = defaultOptions
+  , ctxSafeMode = SafeModeContext TypeData Outside 0 Current Signature [] [] Nothing
   , ctxLocation = Nothing
   , ctxSections = []
   , ctxDiag = emptyDiag
@@ -367,6 +435,7 @@ sinkContextWithEntries entries ctx = Context
   , ctxUnfolding = ctxUnfolding ctx
   , ctxApproximation = ctxApproximation ctx
   , ctxOptions = ctxOptions ctx
+  , ctxSafeMode = Foil.sink (ctxSafeMode ctx)
   , ctxLocation = ctxLocation ctx
   , ctxSections = Foil.sink1 (ctxSections ctx)
   , ctxDiag = Foil.sink (ctxDiag ctx)

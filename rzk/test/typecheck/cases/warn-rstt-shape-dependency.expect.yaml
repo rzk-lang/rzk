@@ -7,5 +7,13 @@ warnings:
   - RSTTShapeDependencyWarning
   - RSTTShapeDependencyWarning
   - RSTTShapeDependencyWarning
+# NbE reports the local alias and its unfolded boundary once together.
+nbe_warnings:
+  - RSTTShapeDependencyWarning
+  - RSTTShapeDependencyWarning
+  - RSTTShapeDependencyWarning
+  - RSTTShapeDependencyWarning
+  - RSTTShapeDependencyWarning
+  - RSTTShapeDependencyWarning
 regression_for:
   - rstt-safe-mode

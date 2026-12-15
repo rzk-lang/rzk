@@ -25,7 +25,6 @@ import           Rzk.TypeCheck           (DeclKind (..), DeclView (..),
                                           OutputDirection (TopDown), Rendered (..))
 import qualified Rzk.TypeCheck           as Classic
 import           Rzk.TypeCheck.BinderTypes (BinderTypeView)
-import           Rzk.TypeCheck.Fragment.RSTT (requestsRSTTChecks)
 
 data EditorChecker = ClassicChecker | NbeChecker
   deriving (Eq)
@@ -40,7 +39,6 @@ data RzkCachedModule = RzkCachedModule
   , cachedModuleDecls       :: [DeclView]
   , cachedModuleBinderTypes :: [(VarIdent, BinderTypeView)]
   , cachedModuleDiagnostics :: [Diagnostic]
-  , cachedModuleRequestsRSTT :: Bool
   }
 
 emptyCheckerState :: EditorChecker -> CheckerState
@@ -68,7 +66,6 @@ checkEditorModule (ClassicState prefix) file@(path, _) =
       , cachedModuleDiagnostics = map (diagnoseTypeError TopDown) (Classic.checkedErrors checked)
           <> map diagnoseCheckWarning (Classic.checkedWarnings checked)
           <> map diagnoseHole holes
-      , cachedModuleRequestsRSTT = requestsRSTTChecks (snd file)
       }
 checkEditorModule (NbeState prefix) file =
   case NbE.recheckModule prefix file of
@@ -94,5 +91,4 @@ checkEditorModule (NbeState prefix) file =
         , cachedModuleDecls = map view decls
         , cachedModuleBinderTypes = binders
         , cachedModuleDiagnostics = diagnoseNbE checked
-        , cachedModuleRequestsRSTT = requestsRSTTChecks (snd file)
         }

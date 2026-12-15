@@ -62,7 +62,9 @@ The mode also reports unfinished obligations and unsupported constructs, includi
 
 Use `rzk typecheck --rstt-safe=warn`, `--rstt-safe=error`, or `--rstt-safe=off` to fix the mode for the whole run, including all input modules. Source options cannot override that selection. Error mode gives an unsuccessful exit status on violations, including with `--json` or `--allow-holes`. A source `#set-option` affects only its scope; enabling safe mode does not audit all earlier declarations.
 
-An explicit `--rstt-safe` mode selects the classic checker. When a source directive enables RSTT checks, both the CLI and the language server use classic for the whole run, even with `--checker=nbe`.
+Both checkers support RSTT-safe mode. With `--checker=nbe`, the CLI and the language server run the checks during NbE elaboration. The default checker remains classic.
+
+The NbE checks are experimental. In particular, NbE checks schematic arguments in written annotations and follows applications and projections through covered case splits. It reports a split between different schematic kinds in a signature even when each branch checks against `U`. NbE drops a restriction face whose guard computes to `BOT`. Other checks of the written face still apply.
 
 Schematic parameters are checked separately from ordinary types. An `(A : U)` parameter requires an ordinary type; passing `U`, a family kind such as `X → U`, or a schematic rule produces `RSTTSchematicWarning`. The check follows aliases, computations and proof dependencies, including used definitions checked with safe mode off. Such a dependency must pass independently of the caller’s tope assumptions.
 
@@ -102,7 +104,9 @@ Warns about outer cube points in cube domains, shape conditions, and assumed ext
 - `"yes"` — report dependencies as `RSTTShapeDependencyWarning`.
 - `"no"` — suppress the warning when RSTT-safe mode is off (standalone default).
 
-Active RSTT-safe mode enables the check; `#unset-option` restores `"no"`. A warning does not rule out an equivalent reformulation within RSTT.
+In NbE, if a declaration uses an ordinary parameter `x : B` in a shape `q x`, its callers must supply an argument independent of ambient cube points. For example, with `b : 2 → B` and an outer point `s : 2`, `b 0_2` is allowed and `b s` is rejected in error mode. This requirement follows aliases and forwarding calls. Passing a function with an outstanding requirement to a higher-order parameter can produce `RSTTIncompleteWarning`.
+
+NbE conservatively checks cube and tope arguments for ambient points even when the receiving declaration uses them only to compute a tope. Active RSTT-safe mode enables the check. `#unset-option` restores `"no"`. A warning does not rule out an equivalent reformulation within RSTT.
 
 ### `warn-meta-binder`
 

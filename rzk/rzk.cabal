@@ -771,9 +771,11 @@ library
       Rzk.Check.Display
       Rzk.Check.Error
       Rzk.Check.Foil.Extras
+      Rzk.Check.Fragment
       Rzk.Check.Modality
       Rzk.Check.Monad
       Rzk.Check.Rules
+      Rzk.Check.Safe
       Rzk.Check.Syntax
       Rzk.Check.Topes
       Rzk.Check.Value
@@ -937,6 +939,7 @@ test-suite rzk-test
       Rzk.FoilCoreSpec
       Rzk.FormatSpec
       Rzk.HolesSpec
+      Rzk.NbESafeSpec
       Rzk.ParserSpec
       Rzk.PositionEncodingSpec
       Rzk.RefIndexSpec

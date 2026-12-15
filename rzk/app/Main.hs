@@ -13,7 +13,6 @@ import           Main.Utf8               (withUtf8)
 #endif
 
 import           Control.Monad           (forM, forM_, unless, when, (>=>))
-import           Data.Maybe              (isJust)
 
 #ifdef LSP_ENABLED
 import           Data.Functor            (void)
@@ -23,7 +22,6 @@ import           Language.Rzk.VSCode.Lsp (runLspWithChecker)
 
 import           Options.Generic
 import           System.Exit             (exitFailure, exitSuccess)
-import           System.IO               (hPutStrLn, stderr)
 
 import           Data.Aeson              (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
@@ -40,7 +38,7 @@ import           Rzk.Format              (formatFile, formatFileWrite,
 import qualified Rzk.Check               as Check
 import           Rzk.Main
 import           Rzk.TypeCheck
-import           Rzk.TypeCheck.Fragment.RSTT (parseRSTTSafeMode, requestsRSTTChecks)
+import           Rzk.TypeCheck.Fragment.RSTT (parseRSTTSafeMode)
 import           Rzk.Version             (ppVersionInfo, versionInfo,
                                           versionString)
 
@@ -108,13 +106,9 @@ main = do
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
           . parseRSTTSafeMode
       modules <- parseRzkFilesOrStdin paths
-      let needsClassic = isJust safeOverride || any (requestsRSTTChecks . snd) modules
-      if nbeRequested && not needsClassic
-        then typecheckNbE options modules
-        else do
-          when nbeRequested $
-            hPutStrLn stderr "Using the classic checker for the requested RSTT mode."
-          typecheckClassic options safeOverride modules
+      if nbeRequested
+        then typecheckNbE options safeOverride modules
+        else typecheckClassic options safeOverride modules
 
 #ifdef LSP_ENABLED
     Lsp (LspOptions checker) ->
@@ -152,10 +146,11 @@ main = do
       | versionFull -> putStr (ppVersionInfo versionInfo)
       | otherwise   -> putStrLn versionString
 
-typecheckNbE :: TypecheckOptions -> [(FilePath, Syntax.Module)] -> IO ()
-typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} modules = do
+typecheckNbE :: TypecheckOptions -> Maybe RSTTSafeMode -> [(FilePath, Syntax.Module)] -> IO ()
+typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride modules = do
   let options = Check.defaultOptions
-        { Check.optHoles = if typecheckAllowHoles || typecheckJson then Check.HolesDeferred else Check.HolesAreErrors }
+        { Check.optRSTTSafeOverride = safeOverride
+        , Check.optHoles = if typecheckAllowHoles || typecheckJson then Check.HolesDeferred else Check.HolesAreErrors }
       checked = Check.checkModules options modules
   if typecheckJson
     then emitDiagnostics (diagnoseNbE checked)
