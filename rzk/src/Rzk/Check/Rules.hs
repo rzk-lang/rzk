@@ -958,7 +958,9 @@ inferDirectedPoint term = performing (ActionInfer term) $ do
 
 infer :: forall n. Distinct n => Raw n -> Check n (Core n, Value n)
 infer tt = performing (ActionInfer tt) $ do
-  result@(term, ty) <- inferTerm tt
+  result@(term, ty) <- case tt of
+    RTypeFun{} -> Fragment.typeValue (inferTerm tt)
+    _ -> inferTerm tt
   Fragment.elaborated term ty
   pure result
 

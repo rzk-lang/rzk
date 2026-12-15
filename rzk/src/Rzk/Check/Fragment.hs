@@ -6,7 +6,7 @@
 -- from the current telescope, including any section parameters.
 module Rzk.Check.Fragment
   ( at, declaration, parameter, outside, function, actual, variable, binder, meta, arity
-  , applied
+  , applied, typeValue
   , exportType, checkLambda, elaborated, binderType, codomain, shapeArgument, base, checkType ) where
 
 import Control.Monad (forM_, when)
@@ -35,11 +35,21 @@ declaration :: Position -> Check n a -> Check n a
 declaration pos = at pos Allowed . locally (\c -> c { nextParameter = Just 1 })
 
 parameter :: (Distinct n, Distinct l) => Pattern n l -> Check l a -> Check l a
-parameter pat = locally $ \c -> case nextParameter c of
+parameter pat = bindParameters (map snd (patternNames pat))
+
+-- A Π returned as type-valued data introduces no argument of the
+-- declaration. We cannot defer a demand on its binder to a later call.
+typeValue :: Check n a -> Check n a
+typeValue = locally $ \c -> case safePosition c of
+  TypeData -> c { nextParameter = Nothing }
+  _ -> c
+
+bindParameters :: [Foil.Name n] -> Check n a -> Check n a
+bindParameters names = locally $ \c -> case nextParameter c of
   Nothing -> c
   Just i -> c
     { nextParameter = Just (i + 1)
-    , shapeParameters = [(x, ArgumentAt i) | (_, x) <- patternNames pat] <> shapeParameters c
+    , shapeParameters = [(x, ArgumentAt i) | x <- names] <> shapeParameters c
     }
 
 outside :: Check n a -> Check n a
@@ -248,7 +258,7 @@ exportType entry = do
   let pos = if isJust (entryValueCore entry) then Concluded else Assumed
       ty = entryType entry
   when (sensitivity opts /= MetaPrefixOff) (inspect (arity ty >> pure ()))
-  structural (at pos Allowed (formation ty))
+  structural (declaration pos (formation ty))
 
 checkType :: Distinct n => Value n -> Check n ()
 checkType = structural . binderType . formation
@@ -273,11 +283,13 @@ formation ty = do
       binderType (formation a)
       fresh md a shape $ \s c x -> do
         let result = codomainAt s c (Foil.sink env) b x
-        case (pos, shape, force x) of
-          (Concluded, _, _) -> formation result
-          (_, Just _, NbE.VVar point) ->
-            locally (\p -> p { safePosition = ShapeCodomain, shapePoints = [point] }) (formation result)
-          _ -> binderType (formation result)
+        case force x of
+          NbE.VVar point -> bindParameters [point] $ case (pos, shape) of
+            (Concluded, _) -> formation result
+            (_, Just _) ->
+              locally (\p -> p { safePosition = ShapeCodomain, shapePoints = [point] }) (formation result)
+            _ -> base (formation result)
+          _ -> failWith (TypeErrorOther "Expected a fresh parameter")
     VTypeShape{} -> lambdaShape ty
     VTypeSigma env md a b -> binderType $ do
       formation a

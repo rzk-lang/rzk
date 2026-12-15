@@ -1040,11 +1040,14 @@ endSection errs = do
             beginCommand
             result <- inContext (ContextWithScope scope here) (attempt (Fragment.exportType e))
             issues <- commandIssues
+            inputs <- shapeInputs
             let failed = insertEntry name (e { entryValidation = Rejected }) current
+                combined = (\xs ys -> nub (xs <> ys)) <$> entryShapeInputs e <*> inputs
+                checked = insertEntry name (e { entryShapeInputs = combined }) current
             pure $ case result of
               Left err -> (failed, err : failures)
               Right () | not (null issues) -> (failed, failures)
-                       | otherwise -> (current, failures)
+                       | otherwise -> (checked, failures)
   (exported, failures) <- foldM validate (ctx', []) kept
   pure (decls, errs <> unusedAssumptions <> unusedUses <> reverse failures, exported)
   where

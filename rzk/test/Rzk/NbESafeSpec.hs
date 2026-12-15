@@ -315,3 +315,11 @@ spec = describe "NbE fragment judgements" $ do
             "(x : B) (q : B → 2 → TOPE) (take : U → Unit) : Unit := g x q take"
       run [strict, inside, consume, caller "consume B (inside B) (b s) q take"]
         `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])
+    it "binds the newly abstracted parameters when inspecting an exported shape" $ do
+      let ds = [strict, "#section S", "#assume B : U", "#assume x : B",
+                "#postulate z (q : B → 2 → TOPE) : (t : q x) → Unit", "#end S"]
+      run (ds <> [caller "let a := z B (b s) q in unit"]) `shouldBe` captured
+      run (ds <> [caller "let a := z B (b 0_2) q in unit"]) `shouldBe` accepted
+    it "does not assign a parameter number to a binder inside type-valued data" $
+      run [strict, "#def F (B : U) (q : B → 2 → TOPE) : U := (x : B) → (t : q x) → Unit"]
+        `shouldBe` (["TypeErrorRSTT"], ["RSTTIncompleteWarning"])
