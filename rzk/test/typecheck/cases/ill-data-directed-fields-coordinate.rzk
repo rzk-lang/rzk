@@ -1,8 +1,7 @@
 #lang rzk-1
 #set-option "rstt-safe" = "off"
 
-#postulate i : 2
 #data Bad
   := point (x : Unit)
    | edge (x : Unit) (t : 2) : Bad [t === 0_2 |-> point x]
-   | face (x : Unit) (t : 2) : Bad [t === 0_2 |-> edge x i]
+   | face (x : Unit) (t : 2) : Bad [t === 0_2 |-> edge x (let i := t in i)]
