@@ -13,6 +13,9 @@ let
           sha256 = "sha256-rBnjR3a+iAYRbXr2l3anabFnM/kV8sIOd/zT/zRU1vs=";
         }
         { };
+      free-foil-nbe = pkgs.haskell.lib.dontCheck (
+        final.callCabal2nix "free-foil-nbe" inputs.free-foil-nbe { }
+      );
       ${rzk} = final.callCabal2nix rzk rzk-src { };
     };
   };

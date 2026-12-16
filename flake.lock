@@ -34,6 +34,23 @@
         "type": "github"
       }
     },
+    "free-foil-nbe": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797331564,
+        "narHash": "sha256-c09VBF2dD7ewbucOJQgkGfMGE8MrqbHcye7EFS6W02c=",
+        "owner": "p50000",
+        "repo": "free-foil-NBE",
+        "rev": "3ad354cd88c668aec0c5bb2fbb1fabaf7e260ef5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "p50000",
+        "repo": "free-foil-NBE",
+        "rev": "3ad354cd88c668aec0c5bb2fbb1fabaf7e260ef5",
+        "type": "github"
+      }
+    },
     "jsaddle": {
       "flake": false,
       "locked": {
@@ -118,6 +135,7 @@
       "inputs": {
         "flake-compat": "flake-compat",
         "flake-utils": "flake-utils",
+        "free-foil-nbe": "free-foil-nbe",
         "jsaddle": "jsaddle",
         "miso": "miso",
         "nix-filter": "nix-filter",
