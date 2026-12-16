@@ -413,6 +413,14 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
     bindCons dName usedHere index earlier (con : rest) acc kk = do
       probe <- stripPositions <$> resolveNames (dataConProbe con)
       let dOccursIn t = dName `elem` freeNamesOf t
+      -- An earlier constructor can hide a recursive occurrence, as in
+      -- a field of type @point = point@ with the carrier inferred.
+      when (declKind == DataWithDirectedFaces) $ do
+        let refs = freeNamesOf probe
+        when (any ((`elem` refs) . declNameOf) (drop 1 acc)) $
+          issueTypeError $ TypeErrorOther $
+            "a field of directed constructor " <> Rzk.printTree (dataConName con)
+              <> " cannot depend on an earlier constructor"
       when (dOccursIn probe) $ do
         offending <- forM (dataConNonRec con) $ \ty -> do
           t <- stripPositions <$> resolveNames ty

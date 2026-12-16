@@ -857,6 +857,14 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
       -- probe; any other occurrence of the type in a field is an error.
       let dOccursIn t = any ((== Foil.nameId dName) . Foil.nameId) (freeVarsOfTerm t)
       probeT <- elaborate (dataConProbe con)
+      -- An earlier constructor can hide a recursive occurrence, as in
+      -- a field of type @point = point@ with the carrier inferred.
+      when (declKind == DataWithDirectedFaces) $ do
+        let refs = map Foil.nameId (freeVarsOfTerm probeT)
+        when (any ((`elem` refs) . (Foil.nameId . declNameOf)) (drop 1 acc)) $
+          issueTypeError $ TypeErrorOther $
+            "a field of directed constructor " <> Rzk.printTree (dataConName con)
+              <> " cannot depend on an earlier constructor"
       when (dOccursIn probeT) $ do
         -- Locate the offending field for a precise message: a positive but
         -- function-typed recursive field is meaningful and merely
