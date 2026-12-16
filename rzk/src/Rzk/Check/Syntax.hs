@@ -298,11 +298,10 @@ data Sig scope term
   | TypeAscF term term
     -- ^ a user ascription; evaluation erases it
   | AnnF term term
-    -- ^ a neutral value with its type, which evaluation builds so that the
-    -- type of a neutral is read off it rather than computed from its head.
-    -- Evaluating it drops it, the readbacks of "Rzk.Check.Value" strip it
-    -- ('stripAnnotations'), and the type takes no part in conversion or in
-    -- the free names of a term.
+    -- ^ a neutral value with its type. Evaluation keeps the annotations
+    -- of holes and stuck @recOR@ terms so that refinement can use their
+    -- restrictions. Readback strips annotations ('stripAnnotations').
+    -- Conversion compares only the terms, and 'freeNamesOf' skips the type.
   | TypeRestrictedF term [(term, term)]
     -- ^ an extension type: its underlying type and tope/boundary faces
   | TypeModalF TModality term
