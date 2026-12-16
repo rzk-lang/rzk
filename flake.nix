@@ -16,6 +16,10 @@
       url = "github:edolstra/flake-compat";
       flake = false;
     };
+    free-foil-nbe = {
+      url = "github:p50000/free-foil-NBE/3ad354cd88c668aec0c5bb2fbb1fabaf7e260ef5";
+      flake = false;
+    };
     nix-filter.url = "github:numtide/nix-filter";
     jsaddle = {
       url = "github:ghcjs/jsaddle";
