@@ -120,19 +120,26 @@ The ordinary eliminators have correspondingly restricted methods:
 
 A declaration with directed faces has sort `U` and may have uniform parameters. It cannot depend on section assumptions. Both vertices and cells may take ordinary fields. Each field may depend on the parameters and earlier fields, but not on the type being defined or its constructors. A cell takes one further argument, a point of a fixed shape in a finite product of copies of `2`. For example, a triangle can bind `((t, s) : 2 × 2 | s ≤ t)`. Shape predicates and face guards use equality, order, and the tope connectives on the coordinates and endpoints. Earlier definitions of shapes can be used if they unfold to this form.
 
-Each face is a fully applied earlier constructor. Its first arguments must be the parameter variables in declaration order. For ordinary fields, the arguments may be field variables, parameters, named constants, `Unit`, `unit`, or `refl`. The point argument of a cell is built from the coordinates and endpoints. The eliminator already takes the parameters, so the face `#!rzk src A` gives the method `m-src`. The faces must agree definitionally where they overlap. A triangle can use earlier edge constructors for its three faces.
+Each face is a fully applied earlier constructor. Its first arguments must be the parameter variables in declaration order. The arguments for ordinary fields may be expressions. Rzk checks syntactically that these expressions do not mention the type being defined or its constructors. The point argument of a cell is built from the coordinates and endpoints. The eliminator already takes the parameters, so the face `#!rzk src A` gives the method `m-src`. The faces must agree definitionally where they overlap. A triangle can use earlier edge constructors for its three faces.
 
-For example, the edge `#!rzk step x t` goes from `#!rzk at x` to `#!rzk at end`.
+For example, the edge `#!rzk step x t` goes from `#!rzk at x` to `#!rzk at (next x)`.
 
 ```rzk
 #data State := start | end
+
+#define next
+  ( x : State)
+  : State
+  := match x
+      ( start ⇒ end
+      | end ⇒ start)
 
 #data Run
   :=
     at (x : State)
   | step (x : State) (t : 2)
     : Run [ t ≡ 0₂ ↦ at x
-          , t ≡ 1₂ ↦ at end ]
+          , t ≡ 1₂ ↦ at (next x) ]
 
 #define copy-run
   ( r : Run)
@@ -142,7 +149,7 @@ For example, the edge `#!rzk step x t` goes from `#!rzk at x` to `#!rzk at end`.
       | step x t ⇒ step x t)
 ```
 
-The `rec` and `ind` methods and the corresponding `match` branches must satisfy the face equations. In `copy-run`, the branch for `step` binds both the state `x` and the coordinate `t`. Thus `#!rzk copy-run (step start 1₂)` reduces to `#!rzk at end`. Any Segal structure, such as a composition operation obtained from `is-segal`, must be supplied separately.
+The `rec` and `ind` methods and the corresponding `match` branches must satisfy the face equations. In `copy-run`, the branch for `step` binds both the state `x` and the coordinate `t`. At `#!rzk t ≡ 1₂`, its result must agree with the branch for `at` applied to `#!rzk next x`. Thus `#!rzk copy-run (step start 1₂)` reduces to `#!rzk at end`. Any Segal structure, such as a composition operation obtained from `is-segal`, must be supplied separately.
 
 The restricted constructor syntax is due to [Islam Talipov](https://github.com/rzk-lang/rzk/pull/396).
 

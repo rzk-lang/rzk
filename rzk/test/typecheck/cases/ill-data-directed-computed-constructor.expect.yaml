@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorOther
+message_contains:
+  - "declared type or its constructors"
+regression_for:
+  - directed-data-computed-constructor

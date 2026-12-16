@@ -1,0 +1,7 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#define ignore (A : U) : Unit := unit
+#data Bad
+  := point (x : Unit)
+   | edge (t : 2) : Bad [t === 0_2 |-> point (ignore Bad)]

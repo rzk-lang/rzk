@@ -106,9 +106,7 @@ surfaceLambda vs = Rzk.Lambda Nothing
 underscoreIdent :: Rzk.VarIdent
 underscoreIdent = Rzk.VarIdent Nothing (Rzk.VarIdentToken "_")
 
--- | Every variable-occurrence token in a surface term, collected
--- generically. Used for the endpoint well-formedness check of path
--- constructors, which is deliberately syntactic.
+-- | Every variable-occurrence token in a surface term, including under binders.
 surfaceVarTokens :: Data a => a -> [Rzk.VarIdentToken]
 surfaceVarTokens = foldData (maybe [] varTok . cast)
   where
@@ -116,6 +114,12 @@ surfaceVarTokens = foldData (maybe [] varTok . cast)
     varTok = \case
       Rzk.Var _ v -> [identTokenOf v]
       _           -> []
+
+-- | The eliminator copies ordinary arguments of endpoints and faces
+-- unchanged. Check syntactically that they do not refer to the datatype
+-- or its constructors, even in a subterm that reduces away.
+avoidsNames :: [Rzk.VarIdentToken] -> Rzk.Term -> Bool
+avoidsNames names = all (`notElem` names) . surfaceVarTokens
 
 surfaceApps :: Rzk.Term -> [Rzk.Term] -> Rzk.Term
 surfaceApps f []       = f
@@ -295,20 +299,15 @@ validateDirectedFields name earlier con layers = do
   forM_ (dataConFaces con) $ \(_, rhs) -> do
     (fields, args) <- directedFaceApplication length earlier con rhs
     forM_ (zip fields args) $ \case
-      (TypeField, t) -> unless (ordinaryArgument t) $ Left $
-        "an ordinary argument in a face right-hand side must be a field, parameter or constant: "
+      (TypeField, t) -> unless (avoidsNames forbidden t) $ Left $
+        "an ordinary argument in a face cannot mention the declared type or its constructors: "
           <> Rzk.printTree rhs
       (ShapeField, t) -> unless (isFacePoint coordinates t) $ Left $
         "a shape argument in a face right-hand side must use only coordinates and endpoints: "
           <> Rzk.printTree rhs
   where
     coordinates = drop 1 (dataConLocalNames con)
-    ordinaryArgument = \case
-      Rzk.Var _ x    -> identTokenOf x `notElem` (identTokenOf name : map fst earlier)
-      Rzk.TypeUnit{} -> True
-      Rzk.Unit{}     -> True
-      Rzk.Refl{}     -> True
-      _              -> False
+    forbidden = identTokenOf name : map fst earlier
     isFacePoint coords = go
       where
         go = \case
@@ -535,8 +534,7 @@ pathEndpointImages name paramVars consData ihNames methodVars = forM consData $ 
         <> Rzk.printTree t <> " is not"
     ensureDFree c t =
       let bad = dataTok : conToks <> map fst (ihByFieldTok c)
-       in unless (null [ () | tk <- surfaceVarTokens t, tk `elem` bad ])
-            (endpointErr c t)
+       in unless (avoidsNames bad t) (endpointErr c t)
     imageOf c t = case surfaceAppSpine t of
       (Rzk.Var _ v, args)
         | Just (m, target) <- lookup (identTokenOf v) conMethods -> do
