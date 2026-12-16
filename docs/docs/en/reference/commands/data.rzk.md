@@ -95,31 +95,32 @@ The parameters (before the sort) are uniform: every constructor returns the decl
 Both checkers support finite directed cell attachments. A constructor result can use an [extension-type restriction](../tope-layer.rzk.md) to give definitional face equations.
 
 ```rzk
-#data Arrow
+#data Arrow (A : U)
   :=
     src
   | dst
   | arrow-edge (t : 2)
-    : Arrow [ t ≡ 0₂ ↦ src
-            , t ≡ 1₂ ↦ dst ]
+    : Arrow A [ t ≡ 0₂ ↦ src A
+              , t ≡ 1₂ ↦ dst A ]
 ```
 
-Consequently `#!rzk arrow-edge 0₂` is definitionally `#!rzk src`, and `#!rzk arrow-edge 1₂` is definitionally `#!rzk dst`. For a generic `t`, the eliminator computes by applying the method for `arrow-edge` to `t`.
+Consequently `#!rzk arrow-edge A 0₂` is definitionally `#!rzk src A`, and `#!rzk arrow-edge A 1₂` is definitionally `#!rzk dst A`. For a generic `t`, the eliminator computes by applying the method for `arrow-edge` to `t`.
 
 The ordinary eliminators have correspondingly restricted methods:
 
 ```rzk
 #check rec-Arrow
-  : ( C : U)
+  : ( A : U)
+  → ( C : U)
   → ( m-src : C)
   → ( m-dst : C)
   → ( m-arrow-edge : (t : 2 | ⊤) → C [t ≡ 0₂ ↦ m-src , t ≡ 1₂ ↦ m-dst])
-  → Arrow → C
+  → Arrow A → C
 ```
 
-A declaration with directed faces has sort `U` and is closed, with no parameters. A vertex has no fields. A cell takes one point of a fixed shape in a finite product of copies of `2`. For example, a triangle can bind `((t, s) : 2 × 2 | s ≤ t)`. Shape predicates and face guards use equality, order, and the tope connectives on the coordinates and endpoints. Earlier definitions of shapes can be used if they unfold to this form.
+A declaration with directed faces has sort `U` and may have uniform parameters. It cannot depend on section assumptions. A vertex has no fields. A cell takes one point of a fixed shape in a finite product of copies of `2`. For example, a triangle can bind `((t, s) : 2 × 2 | s ≤ t)`. Shape predicates and face guards use equality, order, and the tope connectives on the coordinates and endpoints. Earlier definitions of shapes can be used if they unfold to this form.
 
-Each face is a fully applied earlier constructor, with point arguments built from the cell's coordinates and endpoints. The faces must agree definitionally where they overlap. A triangle can use earlier edge constructors for its three faces.
+Each face is a fully applied earlier constructor. Its first arguments must be the parameter variables in declaration order. The remaining arguments are built from the cell's coordinates and endpoints. The eliminator already takes the parameters, so the face `#!rzk src A` gives the method `m-src`. The faces must agree definitionally where they overlap. A triangle can use earlier edge constructors for its three faces.
 
 The ordinary `rec` and `ind` methods must have the corresponding face equations. A `match` branch is checked as such a method, binding the cell's point argument. The resulting eliminator computes definitionally on vertices and cells. Any Segal structure, such as a composition operation obtained from `is-segal`, must be supplied separately.
 
