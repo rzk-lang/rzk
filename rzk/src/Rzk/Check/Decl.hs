@@ -272,8 +272,8 @@ checkDataSortLayers paramDecls sortIndices = go positions
 
 checkDataConFieldLayers
   :: Distinct n
-  => Bool -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n ()
-checkDataConFieldLayers directed cname numParams fieldDecls =
+  => DataDeclKind -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n ()
+checkDataConFieldLayers declKind cname numParams fieldDecls =
   go (replicate numParams Nothing <> map fieldInfo fieldDecls)
   where
     fieldInfo d = Just (isModalTypeSpelling d, spelledField d)
@@ -286,7 +286,7 @@ checkDataConFieldLayers directed cname numParams fieldDecls =
     go :: Distinct m => [Maybe (Bool, String)] -> Value m -> Check m ()
     go [] _ = pure ()
     -- A directed cell has just one field after the uniform parameters.
-    go (Just _ : _) ty | directed = checkDirectedShape cname ty
+    go (Just _ : _) ty | declKind == DataWithDirectedFaces = checkDirectedShape cname ty
     go (checkInfo : rest) ty = do
       ctx <- askContext
       scope <- askScope
@@ -393,7 +393,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   where
     numParams  = length paramDecls
     numMethods = length consData
-    hasDirected = hasDirectedConstructors consData
+    declKind = dataDeclKind consData
     indexArity = length sortIndices
 
     bindCons
@@ -427,7 +427,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           (varIdentAt path (dataConName con))
           (ctxLocation ctx)
       (conTyC, conTyV) <- checkGeneratedType (dataConType con)
-      checkDataConFieldLayers hasDirected (dataConName con) numParams (dataConFields con) conTyV
+      checkDataConFieldLayers declKind (dataConName con) numParams (dataConFields con) conTyV
       conDeps <- assumptionDepsOf conTyC
       let conSort = case dataConSort con of
             DataConPoint  -> PointCon
@@ -469,10 +469,9 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
       let maxRec = maximum (0 : map (length . dataConRecursive) consData)
           ihNames = freshIdentsWith isBound maxRec
             (identTokenOf motiveV : identTokenOf scrutV : avoid') "ih"
-      let hasPaths = or [ True | DataConPath{} <- map dataConSort consData ]
-          avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
+      let avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
           methodVars =
-            if not (hasPaths || hasDirected) then Nothing else Just $
+            if declKind == OrdinaryData then Nothing else Just $
               let go _ [] = []
                   go av (con : rest) =
                     let Rzk.VarIdentToken t = identTokenOf (dataConName con)
