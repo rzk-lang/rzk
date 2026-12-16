@@ -292,24 +292,23 @@ validateDirectedFields
 validateDirectedFields name earlier con layers = do
   unless (null (dataConFaces con) || ShapeField `elem` layers) $
     Left (directedShapeError (dataConName con))
-  forM_ (dataConFaces con) $ \(_, rhs) -> case surfaceAppSpine rhs of
-    (Rzk.Var _ v, args)
-      | Just fields <- lookup (identTokenOf v) earlier
-      , length args == length fields ->
-          forM_ (zip fields args) $ \case
-            (TypeField, Rzk.Var _ x)
-              | identTokenOf x `notElem` (identTokenOf name : map fst earlier) -> pure ()
-            (TypeField, _) -> Left $
-              "an ordinary argument in a face right-hand side must be a field, parameter or constant: "
-                <> Rzk.printTree rhs
-            (ShapeField, t) -> unless (isFacePoint coordinates t) $ Left $
-              "a shape argument in a face right-hand side must use only coordinates and endpoints: "
-                <> Rzk.printTree rhs
-    _ -> Left $
-      "a face right-hand side in directed constructor " <> Rzk.printTree (dataConName con)
-        <> " must be a fully applied earlier constructor, got " <> Rzk.printTree rhs
+  forM_ (dataConFaces con) $ \(_, rhs) -> do
+    (fields, args) <- directedFaceApplication length earlier con rhs
+    forM_ (zip fields args) $ \case
+      (TypeField, t) -> unless (ordinaryArgument t) $ Left $
+        "an ordinary argument in a face right-hand side must be a field, parameter or constant: "
+          <> Rzk.printTree rhs
+      (ShapeField, t) -> unless (isFacePoint coordinates t) $ Left $
+        "a shape argument in a face right-hand side must use only coordinates and endpoints: "
+          <> Rzk.printTree rhs
   where
     coordinates = drop 1 (dataConLocalNames con)
+    ordinaryArgument = \case
+      Rzk.Var _ x    -> identTokenOf x `notElem` (identTokenOf name : map fst earlier)
+      Rzk.TypeUnit{} -> True
+      Rzk.Unit{}     -> True
+      Rzk.Refl{}     -> True
+      _              -> False
     isFacePoint coords = go
       where
         go = \case
@@ -560,6 +559,19 @@ pathEndpointImages name paramVars consData ihNames methodVars = forM consData $ 
             pure (surfaceVar ih)
       _ -> endpointErr c t
 
+-- | Look up an earlier constructor by name and check its field arity.
+-- Uniform parameters have already been removed by 'dataConSurface'.
+directedFaceApplication
+  :: (a -> Int) -> [(Rzk.VarIdentToken, a)] -> DataConSurface -> Rzk.Term
+  -> Either String (a, [Rzk.Term])
+directedFaceApplication arity earlier con rhs = case surfaceAppSpine rhs of
+  (Rzk.Var _ v, args)
+    | Just target <- lookup (identTokenOf v) earlier
+    , length args == arity target -> pure (target, args)
+  _ -> Left $
+    "a face right-hand side in directed constructor " <> Rzk.printTree (dataConName con)
+      <> " must be a fully applied earlier constructor, got " <> Rzk.printTree rhs
+
 -- | Apply each earlier method to the same fields as its constructor.
 directedFaceImages
   :: [DataConSurface] -> Maybe [Rzk.VarIdent] -> Either String [[(Rzk.Term, Rzk.Term)]]
@@ -569,14 +581,9 @@ directedFaceImages consData = \case
   where
     go _ [] = pure []
     go earlier ((method, con) : rest) = do
-      faces <- forM (dataConFaces con) $ \(tope, rhs) ->
-        case surfaceAppSpine rhs of
-          (Rzk.Var _ v, args)
-            | Just (m, arity) <- lookup (identTokenOf v) earlier
-            , length args == arity -> pure (tope, surfaceApps (surfaceVar m) args)
-          _ -> Left $
-            "a face right-hand side in directed constructor " <> Rzk.printTree (dataConName con)
-              <> " must be a fully applied earlier constructor, got " <> Rzk.printTree rhs
+      faces <- forM (dataConFaces con) $ \(tope, rhs) -> do
+        ((m, _), args) <- directedFaceApplication snd earlier con rhs
+        pure (tope, surfaceApps (surfaceVar m) args)
       let entry = (identTokenOf (dataConName con), (method, length (dataConFields con)))
       (faces :) <$> go (entry : earlier) rest
 
