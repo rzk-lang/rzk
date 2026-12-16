@@ -1,0 +1,6 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data Bad
+  := point (x : Unit)
+   | edge (x : Unit) : Bad [TOP |-> point x]

@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorOther
+message_contains:
+  - "shape"
+regression_for:
+  - directed-data-fields-missing-shape
