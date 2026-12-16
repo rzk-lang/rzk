@@ -165,6 +165,7 @@ extra-source-files:
     test/typecheck/cases/ill-data-directed-overlap.rzk
     test/typecheck/cases/ill-data-directed-parameter-guard.rzk
     test/typecheck/cases/ill-data-directed-parameter-match.rzk
+    test/typecheck/cases/ill-data-directed-parameter-section.rzk
     test/typecheck/cases/ill-data-directed-parameter.rzk
     test/typecheck/cases/ill-data-directed-recursive.rzk
     test/typecheck/cases/ill-data-directed-schema.rzk
@@ -528,6 +529,7 @@ extra-source-files:
     test/typecheck/cases/ill-data-directed-overlap.expect.yaml
     test/typecheck/cases/ill-data-directed-parameter-guard.expect.yaml
     test/typecheck/cases/ill-data-directed-parameter-match.expect.yaml
+    test/typecheck/cases/ill-data-directed-parameter-section.expect.yaml
     test/typecheck/cases/ill-data-directed-parameter.expect.yaml
     test/typecheck/cases/ill-data-directed-recursive.expect.yaml
     test/typecheck/cases/ill-data-directed-schema.expect.yaml
