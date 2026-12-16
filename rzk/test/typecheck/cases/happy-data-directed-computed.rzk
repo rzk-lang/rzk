@@ -51,3 +51,8 @@
 
 #define self (A : U) (B : A -> U) (next : (x : A) -> B x -> A) (r : Run A B next) : r = r
   := ind-Run A B next (\ z -> z = z) (\ x -> refl) (\ x b t -> refl) r
+
+#define self-step (A : U) (B : A -> U) (next : (x : A) -> B x -> A)
+  (x : A) (b : B x) (t : 2)
+  : self A B next (step A B next x b t)
+    =_{step A B next x b t =_{Run A B next} step A B next x b t} refl := refl
