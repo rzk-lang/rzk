@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorOther
+message_contains:
+  - "fixed face guards"
+regression_for:
+  - directed-data-parameter-independent-guards
