@@ -447,7 +447,9 @@ checkHole mname goal mshape = do
           , holeLocation = ctxLocation ctx
           }
       Safe.onSafe (Safe.report RSTTHoleWarning "Unfinished RSTT obligation")
-      pure (Hole mname)
+      -- A later substitution can make a face of the goal hold, even
+      -- when the hole stands for the whole function.
+      Ann (Hole mname) <$> quoteM goal
 
 -- | Display a shape goal with the same fresh name in its binder and face.
 renderHoleShape :: Distinct n => Foil.Scope n -> Context n -> Value n -> Value n -> (String, String)

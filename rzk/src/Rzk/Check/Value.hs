@@ -272,6 +272,7 @@ instance Eval Context Pattern Sig where
     SecondF p -> secondValueIn scope ctx (ev p)
     AnnF term ty -> NbE.eliminate (ev term) $ \case
       VRecOr rs -> NbE.vnode (AnnF (NbE.vnode (RecOrF rs)) (ev ty))
+      VHole name -> NbE.vnode (AnnF (vhole name) (ev ty))
       other -> NbE.fromWhnf other
     LetF _mty val body -> evalScope scope ctx env body (ev val)
     LambdaF param body ->
@@ -1474,6 +1475,7 @@ topeOf scope ctx v = case NbE.force v of
   VTypeModal md t -> TModal md (topeOf scope ctx t)
   VModApp md t -> TModApp md (topeOf scope ctx t)
   VModExtract app inn t -> TExtract app inn (topeOf scope ctx t)
+  VAnn term _ -> topeOf scope ctx term
   VHole m -> THole m
   _ -> TNeutral (pointOf scope ctx v)
 
