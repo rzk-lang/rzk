@@ -43,3 +43,9 @@
   := ind-Run (\ x -> x = x) (\ x -> refl) (\ x t -> refl) r
 #define self-step (x : State) (t : 2)
   : self (step x t) =_{step x t =_{Run} step x t} refl := refl
+
+#data Singleton
+  := vertex (x : Unit) (p : x = x)
+   | segment (t : 2) : Singleton [t === 0_2 |-> vertex unit refl]
+
+#define segment-start : segment 0_2 =_{Singleton} vertex unit refl := refl

@@ -157,7 +157,9 @@ extra-source-files:
     test/typecheck/cases/ill-data-cube-param.rzk
     test/typecheck/cases/ill-data-cube-universe-field.rzk
     test/typecheck/cases/ill-data-cube-universe-index.rzk
+    test/typecheck/cases/ill-data-directed-fields-assumption.rzk
     test/typecheck/cases/ill-data-directed-fields-coordinate.rzk
+    test/typecheck/cases/ill-data-directed-fields-indirect.rzk
     test/typecheck/cases/ill-data-directed-fields-match.rzk
     test/typecheck/cases/ill-data-directed-fields-missing-shape.rzk
     test/typecheck/cases/ill-data-directed-fields-order.rzk
@@ -527,7 +529,9 @@ extra-source-files:
     test/typecheck/cases/ill-data-cube-param.expect.yaml
     test/typecheck/cases/ill-data-cube-universe-field.expect.yaml
     test/typecheck/cases/ill-data-cube-universe-index.expect.yaml
+    test/typecheck/cases/ill-data-directed-fields-assumption.expect.yaml
     test/typecheck/cases/ill-data-directed-fields-coordinate.expect.yaml
+    test/typecheck/cases/ill-data-directed-fields-indirect.expect.yaml
     test/typecheck/cases/ill-data-directed-fields-match.expect.yaml
     test/typecheck/cases/ill-data-directed-fields-missing-shape.expect.yaml
     test/typecheck/cases/ill-data-directed-fields-order.expect.yaml
