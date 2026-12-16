@@ -26,7 +26,7 @@
   := ind-Arrow A (\ y -> y = y) refl refl (\ t -> refl) x
 
 #define self-step (A : U) (t : 2)
-  : self A (step A t) =_{step A t = step A t} refl := refl
+  : self A (step A t) =_{step A t =_{Arrow A} step A t} refl := refl
 
 -- Only the coordinate of the earlier cell is passed to its method.
 #data Strip (A : U) (a : A)
