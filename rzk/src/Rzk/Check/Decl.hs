@@ -273,10 +273,10 @@ checkDataSortLayers paramDecls sortIndices = go positions
               go rest (codomainAt scope' ctx' (Foil.sink env) ret (NbE.vvar x))
         Nothing -> panicImpossible "#data sort has fewer Π binders than parameters and indices"
 
-checkDataConFieldLayers
+dataConFieldLayers
   :: Distinct n
-  => DataDeclKind -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n ()
-checkDataConFieldLayers declKind cname numParams fieldDecls =
+  => DataDeclKind -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n [DataFieldLayer]
+dataConFieldLayers declKind cname numParams fieldDecls =
   go (replicate numParams Nothing <> map fieldInfo fieldDecls)
   where
     fieldInfo d = Just (isModalTypeSpelling d, spelledField d)
@@ -286,31 +286,34 @@ checkDataConFieldLayers declKind cname numParams fieldDecls =
     spelledField = \case
       Rzk.ParamTermType _ _ ty -> Rzk.printTree ty
       d                        -> Rzk.printTree d
-    go :: Distinct m => [Maybe (Bool, String)] -> Value m -> Check m ()
-    go [] _ = pure ()
-    -- A directed cell has just one field after the uniform parameters.
-    go (Just _ : _) ty | declKind == DataWithDirectedFaces = checkDirectedShape cname ty
+    go :: Distinct m => [Maybe (Bool, String)] -> Value m -> Check m [DataFieldLayer]
+    go [] _ = pure []
     go (checkInfo : rest) ty = do
       ctx <- askContext
       scope <- askScope
       case piOf ty of
         Just (Pi env md dom mshape ret) -> do
-          forM_ checkInfo $ \(modalSpelled, spelled) -> case mshape of
-            Just _ -> pure ()
+          layer <- forM checkInfo $ \(modalSpelled, spelled) -> case mshape of
+            Just _ -> pure ShapeField
             Nothing
-              | isCube scope ctx dom -> pure ()
+              | isCube scope ctx dom -> pure ShapeField
               | otherwise -> case classifyType scope ctx dom of
                   DomainType
                     | modalSpelled -> issueTypeError $ TypeErrorOther $
                         "modal type fields are not supported yet in constructor " <> Rzk.printTree cname
-                    | otherwise -> pure ()
+                    | otherwise -> pure TypeField
                   kind -> issueTypeError $ TypeErrorOther $
                     "a field of constructor " <> Rzk.printTree cname
                       <> " must be a type, a cube point, or a shape, got "
                       <> dataDomainKindName kind <> ": " <> spelled
-          underFreshVar scope ctx md dom mshape $ \scope' ctx' x ->
+          when (declKind == DataWithDirectedFaces && layer == Just ShapeField) $ do
+            unless (null rest) $ issueTypeError $ TypeErrorOther $
+              "a shape must be the final field of directed constructor " <> Rzk.printTree cname
+            checkDirectedShape cname ty
+          more <- underFreshVar scope ctx md dom mshape $ \scope' ctx' x ->
             inContext (ContextWithScope scope' ctx') $
               go rest (codomainAt scope' ctx' (Foil.sink env) ret (NbE.vvar x))
+          pure (maybe more (: more) layer)
         Nothing -> panicImpossible "constructor type has fewer Π binders than parameters and fields"
 
 -- | Validate the cell and its face guards without assuming its shape tope.
@@ -391,7 +394,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
     validateDirectedData (not (null used && null dDeps)) paramDecls consData
   withTopLevel (varIdentAt path name) dTyC dTyV Nothing EntryTopLevel
     (nub (used <> dDeps)) Nothing $ \dDecl ->
-      bindCons (declNameOf dDecl) (Foil.sink1 used) 0 consData [Foil.sink dDecl] $
+      bindCons (declNameOf dDecl) (Foil.sink1 used) 0 [] consData [Foil.sink dDecl] $
         \dName usedL declsAcc -> bindElims dName usedL declsAcc
   where
     numParams  = length paramDecls
@@ -401,12 +404,13 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
 
     bindCons
       :: forall m. DExt n m
-      => Foil.Name m -> [Foil.Name m] -> Int -> [DataConSurface] -> [Decl m]
+      => Foil.Name m -> [Foil.Name m] -> Int
+      -> [(Rzk.VarIdentToken, [DataFieldLayer])] -> [DataConSurface] -> [Decl m]
       -> (forall l. (DExt n l, Distinct l)
             => Foil.Name l -> [Foil.Name l] -> [Decl l] -> Check l r)
       -> Check m r
-    bindCons dName usedHere _index [] acc kk = kk dName usedHere acc
-    bindCons dName usedHere index (con : rest) acc kk = do
+    bindCons dName usedHere _index _earlier [] acc kk = kk dName usedHere acc
+    bindCons dName usedHere index earlier (con : rest) acc kk = do
       probe <- stripPositions <$> resolveNames (dataConProbe con)
       let dOccursIn t = dName `elem` freeNamesOf t
       when (dOccursIn probe) $ do
@@ -430,9 +434,14 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           (varIdentAt path (dataConName con))
           (ctxLocation ctx)
       (conTyC, conTyV) <- checkGeneratedType (dataConType con)
-      checkDataConFieldLayers declKind (dataConName con) numParams (dataConFields con) conTyV
+      layers <- dataConFieldLayers declKind (dataConName con) numParams (dataConFields con) conTyV
       conDeps <- assumptionDepsOf conTyC
-      let conSort = case dataConSort con of
+      when (declKind == DataWithDirectedFaces) $ do
+        unless (null conDeps) $ issueTypeError $ TypeErrorOther $
+          "experimental directed HITs cannot use section assumptions"
+        liftDeclResult $ validateDirectedFields name earlier con layers
+      let earlier' = (identTokenOf (dataConName con), layers) : earlier
+          conSort = case dataConSort con of
             DataConPoint  -> PointCon
             DataConPath{} -> PathCon
           role = DataRole dName numParams
@@ -440,7 +449,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
               (map fst (dataConRecursive con)))
       withTopLevel (varIdentAt path (dataConName con)) conTyC conTyV Nothing EntryTopLevel
         (nub (usedHere <> conDeps)) (Just role) $ \conDecl ->
-          bindCons (Foil.sink dName) (Foil.sink1 usedHere) (index + 1) rest
+          bindCons (Foil.sink dName) (Foil.sink1 usedHere) (index + 1) earlier' rest
             (sinkDecls acc <> [conDecl]) kk
 
     bindElims

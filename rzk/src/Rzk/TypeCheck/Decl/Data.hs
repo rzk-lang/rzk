@@ -259,8 +259,8 @@ dataElimModalities cons
   | [_] <- cons = [Id, Op, Flat, Sharp]
   | otherwise   = [Id, Op, Flat]
 
--- | The finite-cell fragment of Talipov's directed constructor schema.
--- Actual cube and tope types are checked after elaboration.
+-- | Check the surface syntax of a directed HIT declaration.
+-- Cube and tope types are checked after elaboration.
 validateDirectedData :: Bool -> [Rzk.ParamDecl] -> [DataConSurface] -> Either String ()
 validateDirectedData usesAssumptions params cons = when (hasDirectedConstructors cons) $ do
   when usesAssumptions $
@@ -270,22 +270,46 @@ validateDirectedData usesAssumptions params cons = when (hasDirectedConstructors
     case dataConSort con of
       DataConPath{} -> Left "experimental directed HITs cannot include path constructors"
       DataConPoint  -> pure ()
-    case (dataConFaces con, dataConFields con) of
-      ([], [])                       -> pure ()
-      (_, [Rzk.ParamTermType{}])      -> pure ()
-      (_, [Rzk.ParamTermShape{}])     -> pure ()
-      _ -> Left $
-        "experimental directed HIT constructor " <> Rzk.printTree (dataConName con)
-          <> " must be a vertex or a cell with one unmodalised shape argument"
-    let coordinates = drop 1 (dataConLocalNames con)
-    when (any (`elem` names) coordinates) $
-      Left "a directed cell coordinate cannot shadow a parameter"
-    forM_ (dataConFaces con) $ \(_, rhs) -> do
-      let (_, args) = surfaceAppSpine rhs
-      unless (all (isFacePoint coordinates) args) $ Left $
-        "a face right-hand side in an experimental directed HIT must use only coordinates and endpoints as arguments: "
-          <> Rzk.printTree rhs
+    unless (null (dataConRecursive con)) $
+      Left "experimental directed HITs cannot have recursive fields"
+    forM_ (dataConFields con) $ \case
+      Rzk.ParamTermType{}  -> pure ()
+      Rzk.ParamTermShape{} -> pure ()
+      _ -> Left "experimental directed HITs cannot have modal fields"
+    when (any (`elem` names) (drop 1 (dataConLocalNames con))) $
+      Left "a directed constructor field cannot shadow a parameter"
+
+-- | A bare cube, a named shape and an ordinary type can have the same
+-- binder syntax. Only the elaborated domain tells us which layer to use.
+data DataFieldLayer = TypeField | ShapeField
+  deriving (Eq, Show)
+
+-- | Check each face argument against the corresponding field of the
+-- earlier constructor. Only shape fields take coordinates and endpoints.
+validateDirectedFields
+  :: Rzk.VarIdent -> [(Rzk.VarIdentToken, [DataFieldLayer])]
+  -> DataConSurface -> [DataFieldLayer] -> Either String ()
+validateDirectedFields name earlier con layers = do
+  unless (null (dataConFaces con) || ShapeField `elem` layers) $
+    Left (directedShapeError (dataConName con))
+  forM_ (dataConFaces con) $ \(_, rhs) -> case surfaceAppSpine rhs of
+    (Rzk.Var _ v, args)
+      | Just fields <- lookup (identTokenOf v) earlier
+      , length args == length fields ->
+          forM_ (zip fields args) $ \case
+            (TypeField, Rzk.Var _ x)
+              | identTokenOf x `notElem` (identTokenOf name : map fst earlier) -> pure ()
+            (TypeField, _) -> Left $
+              "an ordinary argument in a face right-hand side must be a field, parameter or constant: "
+                <> Rzk.printTree rhs
+            (ShapeField, t) -> unless (isFacePoint coordinates t) $ Left $
+              "a shape argument in a face right-hand side must use only coordinates and endpoints: "
+                <> Rzk.printTree rhs
+    _ -> Left $
+      "a face right-hand side in directed constructor " <> Rzk.printTree (dataConName con)
+        <> " must be a fully applied earlier constructor, got " <> Rzk.printTree rhs
   where
+    coordinates = drop 1 (dataConLocalNames con)
     isFacePoint coords = go
       where
         go = \case
@@ -447,8 +471,8 @@ dataConSurface dataName paramVars paramDecls indexArity (Rzk.Constructor _loc cn
     , dataConSort = sort
     }
   where
-    -- Following Islam Talipov (PR #396), the method already has the
-    -- parameters in scope. Keep the full application in the constructor type.
+    -- The method already has the parameters in scope. Keep the full
+    -- application in the constructor type.
     methodFace face@(tope, rhs)
       | null paramVars = pure face
       | (h, args) <- surfaceAppSpine rhs
@@ -536,7 +560,7 @@ pathEndpointImages name paramVars consData ihNames methodVars = forM consData $ 
             pure (surfaceVar ih)
       _ -> endpointErr c t
 
--- | Apply each earlier method to the same point arguments as its constructor.
+-- | Apply each earlier method to the same fields as its constructor.
 directedFaceImages
   :: [DataConSurface] -> Maybe [Rzk.VarIdent] -> Either String [[(Rzk.Term, Rzk.Term)]]
 directedFaceImages consData = \case

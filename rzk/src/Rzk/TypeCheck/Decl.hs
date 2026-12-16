@@ -701,7 +701,13 @@ checkDataConFieldLayers = checkDataConFields OrdinaryData
 checkDataConFields
   :: Distinct n
   => DataDeclKind -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> TermT n -> TypeCheck n ()
-checkDataConFields declKind cname numParams fieldDecls =
+checkDataConFields declKind cname numParams fields ty =
+  () <$ dataConFieldLayers declKind cname numParams fields ty
+
+dataConFieldLayers
+  :: Distinct n
+  => DataDeclKind -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> TermT n -> TypeCheck n [DataFieldLayer]
+dataConFieldLayers declKind cname numParams fieldDecls =
   go (replicate numParams Nothing <> map fieldInfo fieldDecls)
   where
     fieldInfo d = Just (isModalTypeSpelling d, spelledField d)
@@ -711,24 +717,27 @@ checkDataConFields declKind cname numParams fieldDecls =
     spelledField = \case
       Rzk.ParamTermType _ _ ty -> Rzk.printTree ty
       d                        -> Rzk.printTree d
-    go :: Distinct m => [Maybe (Bool, String)] -> TermT m -> TypeCheck m ()
-    go [] _ = pure ()
-    -- A directed cell has just one field after the uniform parameters.
-    go (Just _ : _) ty | declKind == DataWithDirectedFaces = checkDirectedShape cname ty
+    go :: Distinct m => [Maybe (Bool, String)] -> TermT m -> TypeCheck m [DataFieldLayer]
+    go [] _ = pure []
     go (checkInfo : rest) ty = whnfT ty >>= \case
       TypeFunT _ty orig md param mtope ret -> do
-        forM_ checkInfo $ \(modalSpelled, spelled) -> case mtope of
-          Just _  -> pure ()   -- a shape field, in any spelling and modality
+        layer <- forM checkInfo $ \(modalSpelled, spelled) -> case mtope of
+          Just _  -> pure ShapeField
           Nothing -> classifyDomain param >>= \case
-            DomainCubePoint -> pure ()
+            DomainCubePoint -> pure ShapeField
             DomainType
               | modalSpelled -> modalFieldError cname
-              | otherwise    -> pure ()
+              | otherwise    -> pure TypeField
             kind -> issueTypeError $ TypeErrorOther $
               "a field of constructor " <> Rzk.printTree cname
                 <> " must be a type, a cube point, or a shape, got "
                 <> domainKindName kind <> ": " <> spelled
-        inScope orig md param ret (go rest)
+        when (declKind == DataWithDirectedFaces && layer == Just ShapeField) $ do
+          unless (null rest) $ issueTypeError $ TypeErrorOther $
+            "a shape must be the final field of directed constructor " <> Rzk.printTree cname
+          checkDirectedShape cname ty
+        more <- inScope orig md param ret (go rest)
+        pure (maybe more (: more) layer)
       _ -> panicImpossible "constructor type has fewer Π binders than parameters and fields"
 
 -- | Validate the cell and its face guards without assuming its shape tope.
@@ -826,7 +835,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
     validateDirectedData (not (null used && null dDeps)) paramDecls consData
   withTopLevel (varIdentAt path name) dTy Nothing False
     (nubNames (used <> dDeps)) Nothing $ \dBinder dDecl ->
-      bindCons (Foil.nameOf dBinder) (Foil.sink1 used) 0 consData [sinkDecl dDecl] $
+      bindCons (Foil.nameOf dBinder) (Foil.sink1 used) 0 [] consData [sinkDecl dDecl] $
         \dName usedL declsAcc -> bindElims dName usedL declsAcc
   where
     numParams  = length paramDecls
@@ -836,12 +845,13 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
 
     bindCons
       :: forall m. DExt n m
-      => Foil.Name m -> [Foil.Name m] -> Int -> [DataConSurface] -> [Decl m]
+      => Foil.Name m -> [Foil.Name m] -> Int
+      -> [(Rzk.VarIdentToken, [DataFieldLayer])] -> [DataConSurface] -> [Decl m]
       -> (forall l. (DExt n l, Distinct l)
             => Foil.Name l -> [Foil.Name l] -> [Decl l] -> TypeCheck l r)
       -> TypeCheck m r
-    bindCons dName usedHere _index [] acc kk = kk dName usedHere acc
-    bindCons dName usedHere index (con : rest) acc kk = do
+    bindCons dName usedHere _index _earlier [] acc kk = kk dName usedHere acc
+    bindCons dName usedHere index earlier (con : rest) acc kk = do
       -- Directly recursive fields (type = the declared type applied to its
       -- parameters) are recognised syntactically and excluded from the
       -- probe; any other occurrence of the type in a field is an error.
@@ -873,9 +883,14 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           loc
       conTyTerm <- elaborate (dataConType con)
       conTy <- memoizeWHNF =<< typecheck conTyTerm universeT
-      checkDataConFields declKind (dataConName con) numParams (dataConFields con) conTy
+      layers <- dataConFieldLayers declKind (dataConName con) numParams (dataConFields con) conTy
       conDeps <- assumptionDepsOf conTy
-      let conSort = case dataConSort con of
+      when (declKind == DataWithDirectedFaces) $ do
+        unless (null conDeps) $ issueTypeError $ TypeErrorOther $
+          "experimental directed HITs cannot use section assumptions"
+        liftDeclResult $ validateDirectedFields name earlier con layers
+      let earlier' = (identTokenOf (dataConName con), layers) : earlier
+          conSort = case dataConSort con of
             DataConPoint  -> PointCon
             DataConPath{} -> PathCon
           role = DataRole dName numParams
@@ -883,7 +898,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
               (map fst (dataConRecursive con)))
       withTopLevel (varIdentAt path (dataConName con)) conTy Nothing False
         (nubNames (usedHere <> conDeps)) (Just role) $ \_conBinder conDecl ->
-          bindCons (Foil.sink dName) (Foil.sink1 usedHere) (index + 1) rest
+          bindCons (Foil.sink dName) (Foil.sink1 usedHere) (index + 1) earlier' rest
             (sinkDecls acc <> [conDecl]) kk
 
     bindElims
