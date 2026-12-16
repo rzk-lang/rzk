@@ -1,0 +1,53 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+-- Adapted from the VeHa example of moving a reference during a scan.
+#data Slot := in-old | in-new
+#data Mark := missed | found
+#data State := state (slot : Slot) (mark : Mark)
+#define initial : State := state in-old missed
+
+#define scan-old (s : State) : State
+  := match s (state slot mark =>
+       match slot (in-old => state in-old found | in-new => state in-new mark))
+
+#define move-ref (s : State) : State := state in-new found
+
+#data Process
+  := at (s : State)
+   | move (s : State) (t : 2)
+       : Process [t === 0_2 |-> at s, t === 1_2 |-> at (move-ref s)]
+   | scan (s : State) (u : 2)
+       : Process [u === 0_2 |-> at s, u === 1_2 |-> at (scan-old s)]
+   | square ((t, u) : 2 * 2)
+       : Process [u === 0_2 |-> move initial t,
+                  t === 1_2 |-> scan (move-ref initial) u,
+                  t === 0_2 |-> scan initial u,
+                  u === 1_2 |-> move (scan-old initial) t]
+
+#define bottom (t : 2) : square (t, 0_2) =_{Process} move initial t := refl
+#define right (u : 2) : square (1_2, u) =_{Process} scan (move-ref initial) u := refl
+#define left (u : 2) : square (0_2, u) =_{Process} scan initial u := refl
+#define top (t : 2) : square (t, 1_2) =_{Process} move (scan-old initial) t := refl
+#define corner : square (1_2, 1_2) =_{Process} at (state in-new found) := refl
+
+#define copy (p : Process) : Process
+  := match p (at s => at s | move s t => move s t | scan s u => scan s u | square q => square q)
+#define copy-square (t u : 2) : copy (square (t, u)) = square (t, u) := refl
+#define copy-corner : copy (square (1_2, 1_2)) = at (state in-new found) := refl
+
+-- Like execute-step in VeHa task 12, the action depends on the state.
+#data Run (A : U) (B : A -> U) (next : (x : A) -> B x -> A)
+  := node (x : A)
+   | step (x : A) (b : B x) (t : 2)
+       : Run A B next [t === 0_2 |-> node A B next x,
+                       t === 1_2 |-> node A B next (next x b)]
+
+#check rec-Run
+  : (A : U) -> (B : A -> U) -> (next : (x : A) -> B x -> A)
+  -> (C : U) -> (p : A -> C)
+  -> ((x : A) -> (b : B x) -> (t : 2) -> C [t === 0_2 |-> p x, t === 1_2 |-> p (next x b)])
+  -> Run A B next -> C
+
+#define self (A : U) (B : A -> U) (next : (x : A) -> B x -> A) (r : Run A B next) : r = r
+  := ind-Run A B next (\ z -> z = z) (\ x -> refl) (\ x b t -> refl) r
