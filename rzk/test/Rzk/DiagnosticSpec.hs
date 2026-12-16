@@ -37,6 +37,40 @@ diagnoseWithNbE src =
 
 spec :: Spec
 spec = do
+  -- Adapted from work-diagonal in Nikolai Kudasov's VeHa tutorial.
+  describe "the diagonal of an unfinished square" $ do
+    let cell = T.unlines
+          [ "#lang rzk-1"
+          , "#data Cell := lo | hi"
+          , "  | edge (t : 2) : Cell [t === 0_2 |-> lo, t === 1_2 |-> hi]"
+          ]
+        faces = T.unlines
+          [ "  Cell [s === 0_2 |-> edge t, s === 1_2 |-> hi,"
+          , "        t === 0_2 |-> edge s, t === 1_2 |-> hi]"
+          , "  := ?square"
+          ]
+        square = cell <> "#define square ((t, s) : 2 * 2) :\n" <> faces
+        diagonal = T.unlines
+          [ "#define diagonal : (t : 2) -> Cell [t === 0_2 |-> lo, t === 1_2 |-> hi]"
+          , "  := \\ t -> square (t, t)"
+          ]
+        checkBoth src codes = do
+          map diagnosticCode (diagnose src) `shouldBe` codes
+          map diagnosticCode (diagnoseWithNbE src) `shouldBe` codes
+
+    it "reports only the hole when the endpoints agree" $
+      checkBoth (square <> diagonal) ["hole"]
+
+    it "uses the declared faces even when the whole function is a hole" $
+      checkBoth (cell <> "#define square : ((t, s) : 2 * 2) ->\n" <> faces <> diagonal) ["hole"]
+
+    it "rejects an unrelated application at the first endpoint" $
+      checkBoth (square <> T.unlines
+        [ "#postulate f : 2 -> Cell"
+        , "#define bad : (t : 2) -> Cell [t === 0_2 |-> f t]"
+        , "  := \\ t -> square (t, t)"
+        ]) ["TypeErrorUnifyTerms", "hole"]
+
   describe "diagnoseNbE" $ do
     it "uses the shared severity, code, and location fields" $ do
       case diagnoseWithNbE "#lang rzk-1\n#define bad : Unit := missing\n" of
