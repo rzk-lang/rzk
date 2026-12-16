@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorOther
+message_contains:
+  - "section assumptions"
+regression_for:
+  - directed-data-parameter-section

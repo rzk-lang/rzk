@@ -1,0 +1,9 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data Arrow (A : U)
+  := source | target
+   | step (t : 2) : Arrow A [t === 0_2 |-> source A, t === 1_2 |-> target A]
+
+#define bad (x : Arrow Unit) : Arrow Unit
+  := match x (source => source Unit | target => target Unit | step t => source Unit)

@@ -196,6 +196,9 @@ checkTopLevelDuplicate name = do
 
 -- * Commands
 
+liftDeclResult :: Distinct n => Either String a -> Check n a
+liftDeclResult = either (issueTypeError . TypeErrorOther) pure
+
 addParams :: [Rzk.Param] -> Rzk.Term -> Rzk.Term
 addParams []     = id
 addParams params = Rzk.Lambda Nothing params
@@ -208,7 +211,7 @@ checkDeclType
   -> Check n ([Foil.Name n], Core n, Value n)
 checkDeclType pos path vars params ty = Fragment.declaration pos $ do
   used <- usedNames path vars
-  paramDecls <- either (issueTypeError . TypeErrorOther) (pure . concat) (mapM paramDeclsOf params)
+  paramDecls <- concat <$> liftDeclResult (mapM paramDeclsOf params)
   tyTerm <- resolveNames (addParamDecls paramDecls ty)
   ty' <- atSurface ty $ check tyTerm universe
   (used, ty',) <$> evalM ty'
@@ -272,8 +275,8 @@ checkDataSortLayers paramDecls sortIndices = go positions
 
 checkDataConFieldLayers
   :: Distinct n
-  => Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n ()
-checkDataConFieldLayers cname numParams fieldDecls =
+  => DataDeclKind -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n ()
+checkDataConFieldLayers declKind cname numParams fieldDecls =
   go (replicate numParams Nothing <> map fieldInfo fieldDecls)
   where
     fieldInfo d = Just (isModalTypeSpelling d, spelledField d)
@@ -285,6 +288,8 @@ checkDataConFieldLayers cname numParams fieldDecls =
       d                        -> Rzk.printTree d
     go :: Distinct m => [Maybe (Bool, String)] -> Value m -> Check m ()
     go [] _ = pure ()
+    -- A directed cell has just one field after the uniform parameters.
+    go (Just _ : _) ty | declKind == DataWithDirectedFaces = checkDirectedShape cname ty
     go (checkInfo : rest) ty = do
       ctx <- askContext
       scope <- askScope
@@ -375,8 +380,6 @@ withDataDecls
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> Check l r)
   -> Check n r
 withDataDecls path used name paramVars paramDecls sortIndices consData elims k = do
-  either (issueTypeError . TypeErrorOther) pure $
-    validateDirectedData (not (null used)) paramDecls consData
   let sortTerm = foldr wrapIndex (Rzk.Universe Nothing) sortIndices
       wrapIndex (SortIndex mv ty) body = case mv of
         Just v  -> surfacePi v ty body
@@ -384,6 +387,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   (dTyC, dTyV) <- checkGeneratedType (addParamDecls paramDecls sortTerm)
   checkDataSortLayers paramDecls sortIndices dTyV
   dDeps <- assumptionDepsOf dTyC
+  liftDeclResult $
+    validateDirectedData (not (null used && null dDeps)) paramDecls consData
   withTopLevel (varIdentAt path name) dTyC dTyV Nothing EntryTopLevel
     (nub (used <> dDeps)) Nothing $ \dDecl ->
       bindCons (declNameOf dDecl) (Foil.sink1 used) 0 consData [Foil.sink dDecl] $
@@ -391,7 +396,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   where
     numParams  = length paramDecls
     numMethods = length consData
-    hasDirected = hasDirectedConstructors consData
+    declKind = dataDeclKind consData
     indexArity = length sortIndices
 
     bindCons
@@ -425,9 +430,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           (varIdentAt path (dataConName con))
           (ctxLocation ctx)
       (conTyC, conTyV) <- checkGeneratedType (dataConType con)
-      when (hasDirected && not (null (dataConFields con))) $
-        checkDirectedShape (dataConName con) conTyV
-      checkDataConFieldLayers (dataConName con) numParams (dataConFields con) conTyV
+      checkDataConFieldLayers declKind (dataConName con) numParams (dataConFields con) conTyV
       conDeps <- assumptionDepsOf conTyC
       let conSort = case dataConSort con of
             DataConPoint  -> PointCon
@@ -469,10 +472,9 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
       let maxRec = maximum (0 : map (length . dataConRecursive) consData)
           ihNames = freshIdentsWith isBound maxRec
             (identTokenOf motiveV : identTokenOf scrutV : avoid') "ih"
-      let hasPaths = or [ True | DataConPath{} <- map dataConSort consData ]
-          avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
+      let avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
           methodVars =
-            if not (hasPaths || hasDirected) then Nothing else Just $
+            if declKind == OrdinaryData then Nothing else Just $
               let go _ [] = []
                   go av (con : rest) =
                     let Rzk.VarIdentToken t = identTokenOf (dataConName con)
@@ -484,9 +486,9 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           pathV = freshIdentWith isBound (identTokenOf endpointV : avoidM') "q"
           transportV = freshIdentWith isBound
             (identTokenOf endpointV : identTokenOf pathV : avoidM') "y"
-      pathData <- either (issueTypeError . TypeErrorOther) pure $
+      pathData <- liftDeclResult $
         pathEndpointImages name paramVars consData ihNames methodVars
-      faceData <- either (issueTypeError . TypeErrorOther) pure $
+      faceData <- liftDeclResult $
         directedFaceImages consData methodVars
       let spec md = ElimSpec
             { esName = name, esModality = md
@@ -503,7 +505,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
               , (md, ElimRec, elimIdent "rec" md name, recTypeTerm terms) ]
             | (md, terms) <- modalTerms ]
           computes = concatMap (computeRules . snd) modalTerms
-      (elimReasc, computeReasc) <- either (issueTypeError . TypeErrorOther) pure $
+      (elimReasc, computeReasc) <- liftDeclResult $
         splitDataClauses name
         [ n | (_, _, n, _) <- generated ] (map fst computes) elims
       bindEliminators dName usedHere elimReasc computeReasc computes generated declsAcc
@@ -786,12 +788,11 @@ checkCommands path i total commands k = beginCommand >> case commands of
       result <- attempt $ do
         Safe.onSafe (Safe.report RSTTInductiveWarning "Inductive declaration outside RSTT")
         used <- usedNames path vars
-        sortIndices <- either (issueTypeError . TypeErrorOther) pure (dataSortIndices sort)
+        sortIndices <- liftDeclResult (dataSortIndices sort)
         let (cons, elims) = dataBodyParts body
-        paramVars <- either (issueTypeError . TypeErrorOther) pure (dataParamVars params)
-        paramDecls <- either (issueTypeError . TypeErrorOther) (pure . concat)
-          (mapM paramDeclsOf params)
-        consData <- either (issueTypeError . TypeErrorOther) pure $
+        paramVars <- liftDeclResult (dataParamVars params)
+        paramDecls <- concat <$> liftDeclResult (mapM paramDeclsOf params)
+        consData <- liftDeclResult $
           mapM (dataConSurface name paramVars paramDecls (length sortIndices)) cons
         opts <- asksContext ctxOptions
         -- Generated eliminators are covered by the declaration diagnostic.

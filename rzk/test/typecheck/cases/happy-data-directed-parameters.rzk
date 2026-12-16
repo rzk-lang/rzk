@@ -1,0 +1,45 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+-- The directed interval of Islam Talipov (PR #396), with uniform parameters.
+#data Arrow (A : U)
+  := source | target
+   | step (t : 2) : Arrow A [t === 0_2 |-> source A, t === 1_2 |-> target A]
+
+#check rec-Arrow
+  : (A : U) -> (C : U) -> (l r : C)
+  -> ((t : 2) -> C [t === 0_2 |-> l, t === 1_2 |-> r])
+  -> Arrow A -> C
+
+#check ind-Arrow
+  : (A : U) -> (C : Arrow A -> U) -> (l : C (source A)) -> (r : C (target A))
+  -> ((t : 2) -> C (step A t) [t === 0_2 |-> l, t === 1_2 |-> r])
+  -> (x : Arrow A) -> C x
+
+#define copy (A B : U) (x : Arrow A) : Arrow B
+  := rec-Arrow A (Arrow B) (source B) (target B) (step B) x
+
+#define copy-step (A B : U) (t : 2) : copy A B (step A t) = step B t := refl
+#define copy-target (A B : U) : copy A B (step A 1_2) = target B := refl
+
+#define self (A : U) (x : Arrow A) : x = x
+  := ind-Arrow A (\ y -> y = y) refl refl (\ t -> refl) x
+
+#define self-step (A : U) (t : 2)
+  : self A (step A t) =_{step A t =_{Arrow A} step A t} refl := refl
+
+-- Only the coordinate of the earlier cell is passed to its method.
+#data Strip (A : U) (a : A)
+  := base
+   | side (t : 2) : Strip A a [t === 0_2 |-> base A a]
+   | panel ((t, s) : 2 * 2) : Strip A a [s === 0_2 |-> side A a t]
+
+#define rebuild (A : U) (a : A) (x : Strip A a) : Strip A a
+  := match x (base => base A a | side t => side A a t | panel p => panel A a p)
+
+#define rebuild-panel (t s : 2)
+  : rebuild Unit unit (panel Unit unit (t, s)) = panel Unit unit (t, s) := refl
+#define rebuild-side (t : 2)
+  : rebuild Unit unit (panel Unit unit (t, 0_2)) = side Unit unit t := refl
+#define rebuild-base
+  : rebuild Unit unit (panel Unit unit (0_2, 0_2)) = base Unit unit := refl

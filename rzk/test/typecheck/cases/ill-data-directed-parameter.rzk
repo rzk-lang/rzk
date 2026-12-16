@@ -1,6 +1,9 @@
 #lang rzk-1
 #set-option "rstt-safe" = "off"
 
+-- A convertible expression still fails the syntactic uniformity check.
+#define same (A : U) : U := A
+
 #data Bad (A : U)
   := point
-  | edge (t : 2) : Bad A [t === 0_2 |-> point A]
+  | edge (t : 2) : Bad A [t === 0_2 |-> point (same A)]

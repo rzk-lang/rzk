@@ -1,4 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+message_contains:
+  - "parameters"
 regression_for:
-  - directed-data-no-parameters
+  - directed-data-nonuniform-face

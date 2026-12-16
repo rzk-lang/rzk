@@ -508,8 +508,11 @@ unsetOption "warn-meta-binder" =
 unsetOption optionName = const $
   issueTypeError $ TypeErrorOther ("unknown option " <> show optionName)
 
+liftDeclResult :: Distinct n => Either String a -> TypeCheck n a
+liftDeclResult = either (issueTypeError . TypeErrorOther) pure
+
 paramToParamDecl :: Distinct n => Rzk.Param -> TypeCheck n [Rzk.ParamDecl]
-paramToParamDecl = either (issueTypeError . TypeErrorOther) pure . paramDeclsOf
+paramToParamDecl = liftDeclResult . paramDeclsOf
 
 addParams :: [Rzk.Param] -> Rzk.Term -> Rzk.Term
 addParams []     = id
@@ -532,7 +535,7 @@ addParams params = Rzk.Lambda Nothing params
 -- | The index telescope of the sort. The sort must be @U@ (no indices) or a
 -- Π-telescope of plain types ending in @U@.
 dataSortIndicesM :: Distinct n => Rzk.DataSort -> TypeCheck n [SortIndex]
-dataSortIndicesM = either (issueTypeError . TypeErrorOther) pure . dataSortIndices
+dataSortIndicesM = liftDeclResult . dataSortIndices
 
 -- | The layer rule for the sort, on the elaborated form: every parameter and
 -- index of a @#data@ must be a type. A cube point @(t : I)@ and a shape
@@ -603,7 +606,7 @@ checkDataSortLayers paramDecls sortIndices = go positions
       _ -> panicImpossible "#data sort has fewer Π binders than parameters and indices"
 
 dataParamVarsM :: Distinct n => [Rzk.Param] -> TypeCheck n [Rzk.VarIdent]
-dataParamVarsM = either (issueTypeError . TypeErrorOther) pure . dataParamVars
+dataParamVarsM = liftDeclResult . dataParamVars
 
 -- | A constructor field.
 --
@@ -693,7 +696,12 @@ modalFieldError cname = issueTypeError $ TypeErrorOther $
 checkDataConFieldLayers
   :: Distinct n
   => Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> TermT n -> TypeCheck n ()
-checkDataConFieldLayers cname numParams fieldDecls =
+checkDataConFieldLayers = checkDataConFields OrdinaryData
+
+checkDataConFields
+  :: Distinct n
+  => DataDeclKind -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> TermT n -> TypeCheck n ()
+checkDataConFields declKind cname numParams fieldDecls =
   go (replicate numParams Nothing <> map fieldInfo fieldDecls)
   where
     fieldInfo d = Just (isModalTypeSpelling d, spelledField d)
@@ -705,6 +713,8 @@ checkDataConFieldLayers cname numParams fieldDecls =
       d                        -> Rzk.printTree d
     go :: Distinct m => [Maybe (Bool, String)] -> TermT m -> TypeCheck m ()
     go [] _ = pure ()
+    -- A directed cell has just one field after the uniform parameters.
+    go (Just _ : _) ty | declKind == DataWithDirectedFaces = checkDirectedShape cname ty
     go (checkInfo : rest) ty = whnfT ty >>= \case
       TypeFunT _ty orig md param mtope ret -> do
         forM_ checkInfo $ \(modalSpelled, spelled) -> case mtope of
@@ -771,7 +781,7 @@ dataConSurfaceM
   => Rzk.VarIdent -> [Rzk.VarIdent] -> [Rzk.ParamDecl] -> Int -> Rzk.Constructor
   -> TypeCheck n DataConSurface
 dataConSurfaceM name params decls arity =
-  either (issueTypeError . TypeErrorOther) pure . dataConSurface name params decls arity
+  liftDeclResult . dataConSurface name params decls arity
 
 -- | The assumptions an entry depends on, possibly only through the types of
 -- what it mentions. The generated entries of a @#data@ declare these
@@ -799,8 +809,6 @@ withDataDecls
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> TypeCheck l r)
   -> TypeCheck n r
 withDataDecls path used name paramVars paramDecls sortIndices consData elims k = do
-  either (issueTypeError . TypeErrorOther) pure $
-    validateDirectedData (not (null used)) paramDecls consData
   safe <- asks rsttSafeEnabled
   when safe $ do
     loc <- asks ctxLocation
@@ -814,6 +822,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   dTy <- memoizeWHNF =<< typecheck dTyTerm universeT
   checkDataSortLayers paramDecls sortIndices dTy
   dDeps <- assumptionDepsOf dTy
+  liftDeclResult $
+    validateDirectedData (not (null used && null dDeps)) paramDecls consData
   withTopLevel (varIdentAt path name) dTy Nothing False
     (nubNames (used <> dDeps)) Nothing $ \dBinder dDecl ->
       bindCons (Foil.nameOf dBinder) (Foil.sink1 used) 0 consData [sinkDecl dDecl] $
@@ -821,7 +831,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   where
     numParams  = length paramDecls
     numMethods = length consData
-    hasDirected = hasDirectedConstructors consData
+    declKind = dataDeclKind consData
     indexArity = length sortIndices
 
     bindCons
@@ -863,9 +873,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           loc
       conTyTerm <- elaborate (dataConType con)
       conTy <- memoizeWHNF =<< typecheck conTyTerm universeT
-      when (hasDirected && not (null (dataConFields con))) $
-        checkDirectedShape (dataConName con) conTy
-      checkDataConFieldLayers (dataConName con) numParams (dataConFields con) conTy
+      checkDataConFields declKind (dataConName con) numParams (dataConFields con) conTy
       conDeps <- assumptionDepsOf conTy
       let conSort = case dataConSort con of
             DataConPoint  -> PointCon
@@ -912,10 +920,9 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           ihNames = freshIdentsWith isBound maxRec
             (identTokenOf motiveV : identTokenOf scrutV : avoid') "ih"
       -- Path endpoints and directed faces refer to named methods.
-      let hasPaths = or [ True | DataConPath{} <- map dataConSort consData ]
-          avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
+      let avoidM = map identTokenOf (motiveV : scrutV : ihNames) <> avoid'
           methodVars =
-            if not (hasPaths || hasDirected) then Nothing else Just $
+            if declKind == OrdinaryData then Nothing else Just $
               let go _ [] = []
                   go av (con : rest) =
                     let Rzk.VarIdentToken t = identTokenOf (dataConName con)
@@ -932,9 +939,9 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
       -- there would shadow it
           transportV = freshIdentWith isBound
             (identTokenOf endpointV : identTokenOf pathV : avoidM') "y"
-      pathData <- either (issueTypeError . TypeErrorOther) pure $
+      pathData <- liftDeclResult $
         pathEndpointImages name paramVars consData ihNames methodVars
-      faceData <- either (issueTypeError . TypeErrorOther) pure $
+      faceData <- liftDeclResult $
         directedFaceImages consData methodVars
       -- The surface types of the eliminators and the path computation rules
       -- (see "Rzk.TypeCheck.Decl.Data"), pushed through the ordinary
@@ -952,7 +959,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
               , (md, ElimRec, elimIdent "rec" md name, recTypeTerm et) ]
             | (md, et) <- modalTerms ]
           computes = concatMap (computeRules . snd) modalTerms
-      (elimReasc, computeReasc) <- either (issueTypeError . TypeErrorOther) pure $
+      (elimReasc, computeReasc) <- liftDeclResult $
         splitDataClauses name
         [ n | (_, _, n, _) <- generated ] (map fst computes) elims
       bindEliminators dName usedHere elimReasc computeReasc computes generated declsAcc
