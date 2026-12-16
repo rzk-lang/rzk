@@ -272,8 +272,8 @@ checkDataSortLayers paramDecls sortIndices = go positions
 
 checkDataConFieldLayers
   :: Distinct n
-  => Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n ()
-checkDataConFieldLayers cname numParams fieldDecls =
+  => Bool -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> Value n -> Check n ()
+checkDataConFieldLayers directed cname numParams fieldDecls =
   go (replicate numParams Nothing <> map fieldInfo fieldDecls)
   where
     fieldInfo d = Just (isModalTypeSpelling d, spelledField d)
@@ -285,6 +285,8 @@ checkDataConFieldLayers cname numParams fieldDecls =
       d                        -> Rzk.printTree d
     go :: Distinct m => [Maybe (Bool, String)] -> Value m -> Check m ()
     go [] _ = pure ()
+    -- A directed cell has just one field after the uniform parameters.
+    go (Just _ : _) ty | directed = checkDirectedShape cname ty
     go (checkInfo : rest) ty = do
       ctx <- askContext
       scope <- askScope
@@ -375,8 +377,6 @@ withDataDecls
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> Check l r)
   -> Check n r
 withDataDecls path used name paramVars paramDecls sortIndices consData elims k = do
-  either (issueTypeError . TypeErrorOther) pure $
-    validateDirectedData (not (null used)) paramDecls consData
   let sortTerm = foldr wrapIndex (Rzk.Universe Nothing) sortIndices
       wrapIndex (SortIndex mv ty) body = case mv of
         Just v  -> surfacePi v ty body
@@ -384,6 +384,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   (dTyC, dTyV) <- checkGeneratedType (addParamDecls paramDecls sortTerm)
   checkDataSortLayers paramDecls sortIndices dTyV
   dDeps <- assumptionDepsOf dTyC
+  either (issueTypeError . TypeErrorOther) pure $
+    validateDirectedData (not (null used && null dDeps)) paramDecls consData
   withTopLevel (varIdentAt path name) dTyC dTyV Nothing EntryTopLevel
     (nub (used <> dDeps)) Nothing $ \dDecl ->
       bindCons (declNameOf dDecl) (Foil.sink1 used) 0 consData [Foil.sink dDecl] $
@@ -425,9 +427,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           (varIdentAt path (dataConName con))
           (ctxLocation ctx)
       (conTyC, conTyV) <- checkGeneratedType (dataConType con)
-      when (hasDirected && not (null (dataConFields con))) $
-        checkDirectedShape (dataConName con) conTyV
-      checkDataConFieldLayers (dataConName con) numParams (dataConFields con) conTyV
+      checkDataConFieldLayers hasDirected (dataConName con) numParams (dataConFields con) conTyV
       conDeps <- assumptionDepsOf conTyC
       let conSort = case dataConSort con of
             DataConPoint  -> PointCon

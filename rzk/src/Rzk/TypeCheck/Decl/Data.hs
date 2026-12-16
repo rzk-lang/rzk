@@ -70,6 +70,7 @@ data DataConSurface = DataConSurface
   , dataConRetIndices :: [Rzk.Term]
     -- ^ the index terms of the constructor's return type
   , dataConFaces      :: [(Rzk.Term, Rzk.Term)]
+    -- ^ the faces for method generation, with uniform parameters removed
   , dataConType       :: Rzk.Term
     -- ^ the constructor's full surface type, including any directed faces
   , dataConProbe      :: Rzk.Term
@@ -153,12 +154,18 @@ dataAppliedIndices :: Rzk.VarIdent -> [Rzk.VarIdent] -> Int -> Rzk.Term -> Maybe
 dataAppliedIndices dataName paramVars arity t = case surfaceAppSpine t of
   (Rzk.Var _ h, args)
     | identTokenOf h == identTokenOf dataName
-    , (paramArgs, indexArgs) <- splitAt (length paramVars) args
-    , map (Just . identTokenOf) paramVars == map varTokenOf paramArgs
+    , Just indexArgs <- afterParameters paramVars args
     , length indexArgs == arity
     -> Just indexArgs
   _ -> Nothing
+
+-- | Strip the uniform parameter prefix of a type or constructor application.
+afterParameters :: [Rzk.VarIdent] -> [Rzk.Term] -> Maybe [Rzk.Term]
+afterParameters paramVars args
+  | map varTokenOf paramArgs == map (Just . identTokenOf) paramVars = Just rest
+  | otherwise = Nothing
   where
+    (paramArgs, rest) = splitAt (length paramVars) args
     varTokenOf (Rzk.Var _ v) = Just (identTokenOf v)
     varTokenOf _             = Nothing
 
@@ -246,8 +253,9 @@ dataElimModalities cons
 -- Actual cube and tope types are checked after elaboration.
 validateDirectedData :: Bool -> [Rzk.ParamDecl] -> [DataConSurface] -> Either String ()
 validateDirectedData usesAssumptions params cons = when (hasDirectedConstructors cons) $ do
-  when (usesAssumptions || not (null params)) $
-    Left "experimental directed HITs must be closed and have no parameters"
+  when usesAssumptions $
+    Left "experimental directed HITs cannot use section assumptions"
+  let names = [ identTokenOf v | Rzk.ParamTermType _ (Rzk.Var _ v) _ <- params ]
   forM_ cons $ \con -> do
     case dataConSort con of
       DataConPath{} -> Left "experimental directed HITs cannot include path constructors"
@@ -260,6 +268,8 @@ validateDirectedData usesAssumptions params cons = when (hasDirectedConstructors
         "experimental directed HIT constructor " <> Rzk.printTree (dataConName con)
           <> " must be a vertex or a cell with one unmodalised shape argument"
     let coordinates = drop 1 (dataConLocalNames con)
+    when (any (`elem` names) coordinates) $
+      Left "a directed cell coordinate cannot shadow a parameter"
     forM_ (dataConFaces con) $ \(_, rhs) -> do
       let (_, args) = surfaceAppSpine rhs
       unless (all (isFacePoint coordinates) args) $ Left $
@@ -378,8 +388,9 @@ dataConSurface dataName paramVars paramDecls indexArity (Rzk.Constructor _loc cn
       | indexArity /= 0 -> Left $
           "directed constructor " <> Rzk.printTree cname
             <> " in an indexed family is not supported"
-      | Just [] <- recIndicesOf carrier ->
-          pure (ret, [], map faceOf restrictions, DataConPoint)
+      | Just [] <- recIndicesOf carrier -> do
+          faces <- mapM (methodFace . faceOf) restrictions
+          pure (ret, [], faces, DataConPoint)
     Rzk.SomeConstructorType _ ret@(Rzk.TypeId _ l carrier r)
       | Just _ <- recIndicesOf carrier ->
           if indexArity == 0
@@ -426,6 +437,17 @@ dataConSurface dataName paramVars paramDecls indexArity (Rzk.Constructor _loc cn
     , dataConSort = sort
     }
   where
+    -- Following Islam Talipov (PR #396), the method already has the
+    -- parameters in scope. Keep the full application in the constructor type.
+    methodFace face@(tope, rhs)
+      | null paramVars = pure face
+      | (h, args) <- surfaceAppSpine rhs
+      , Just fields <- afterParameters paramVars args =
+          pure (tope, surfaceApps h fields)
+      | otherwise = Left $
+          "a face of " <> Rzk.printTree cname
+            <> " must apply the constructor to the declared parameters in order: "
+            <> Rzk.printTree rhs
     faceOf = \case
       Rzk.Restriction _ tope rhs       -> (tope, rhs)
       Rzk.ASCII_Restriction _ tope rhs -> (tope, rhs)

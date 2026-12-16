@@ -693,7 +693,12 @@ modalFieldError cname = issueTypeError $ TypeErrorOther $
 checkDataConFieldLayers
   :: Distinct n
   => Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> TermT n -> TypeCheck n ()
-checkDataConFieldLayers cname numParams fieldDecls =
+checkDataConFieldLayers = checkDataConFields False
+
+checkDataConFields
+  :: Distinct n
+  => Bool -> Rzk.VarIdent -> Int -> [Rzk.ParamDecl] -> TermT n -> TypeCheck n ()
+checkDataConFields directed cname numParams fieldDecls =
   go (replicate numParams Nothing <> map fieldInfo fieldDecls)
   where
     fieldInfo d = Just (isModalTypeSpelling d, spelledField d)
@@ -705,6 +710,8 @@ checkDataConFieldLayers cname numParams fieldDecls =
       d                        -> Rzk.printTree d
     go :: Distinct m => [Maybe (Bool, String)] -> TermT m -> TypeCheck m ()
     go [] _ = pure ()
+    -- A directed cell has just one field after the uniform parameters.
+    go (Just _ : _) ty | directed = checkDirectedShape cname ty
     go (checkInfo : rest) ty = whnfT ty >>= \case
       TypeFunT _ty orig md param mtope ret -> do
         forM_ checkInfo $ \(modalSpelled, spelled) -> case mtope of
@@ -799,8 +806,6 @@ withDataDecls
   -> (forall l. (DExt n l, Distinct l) => [Decl l] -> TypeCheck l r)
   -> TypeCheck n r
 withDataDecls path used name paramVars paramDecls sortIndices consData elims k = do
-  either (issueTypeError . TypeErrorOther) pure $
-    validateDirectedData (not (null used)) paramDecls consData
   safe <- asks rsttSafeEnabled
   when safe $ do
     loc <- asks ctxLocation
@@ -814,6 +819,8 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
   dTy <- memoizeWHNF =<< typecheck dTyTerm universeT
   checkDataSortLayers paramDecls sortIndices dTy
   dDeps <- assumptionDepsOf dTy
+  either (issueTypeError . TypeErrorOther) pure $
+    validateDirectedData (not (null used && null dDeps)) paramDecls consData
   withTopLevel (varIdentAt path name) dTy Nothing False
     (nubNames (used <> dDeps)) Nothing $ \dBinder dDecl ->
       bindCons (Foil.nameOf dBinder) (Foil.sink1 used) 0 consData [sinkDecl dDecl] $
@@ -863,9 +870,7 @@ withDataDecls path used name paramVars paramDecls sortIndices consData elims k =
           loc
       conTyTerm <- elaborate (dataConType con)
       conTy <- memoizeWHNF =<< typecheck conTyTerm universeT
-      when (hasDirected && not (null (dataConFields con))) $
-        checkDirectedShape (dataConName con) conTy
-      checkDataConFieldLayers (dataConName con) numParams (dataConFields con) conTy
+      checkDataConFields hasDirected (dataConName con) numParams (dataConFields con) conTy
       conDeps <- assumptionDepsOf conTy
       let conSort = case dataConSort con of
             DataConPoint  -> PointCon
