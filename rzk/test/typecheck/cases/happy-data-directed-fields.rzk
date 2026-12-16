@@ -1,0 +1,45 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+-- Adapted from the VeHa state transition example.
+#data State := start | end
+#data Run
+  := at (x : State)
+   | step (x : State) (t : 2)
+       : Run [t === 0_2 |-> at x, t === 1_2 |-> at end]
+
+#check rec-Run
+  : (C : U) -> (p : State -> C)
+  -> ((x : State) -> (t : 2) -> C [t === 0_2 |-> p x, t === 1_2 |-> p end])
+  -> Run -> C
+
+#define copy (r : Run) : Run := rec-Run Run at step r
+#define copy-step (x : State) (t : 2) : copy (step x t) = step x t := refl
+#define copy-source (x : State) : copy (step x 0_2) = at x := refl
+#define copy-target : copy (step start 1_2) = at end := refl
+
+-- As in VeHa's GrowingClosure, the type of u depends on x.
+#data Family (A : U) (B : A -> U)
+  := point (x : A) (u : B x)
+   | side (x : A) (u : B x) (t : 2 | TOP)
+       : Family A B [t === 0_2 |-> point A B x u]
+   | panel (x : A) (u : B x) ((t, s) : 2 * 2)
+       : Family A B [s === 0_2 |-> side A B x u t]
+
+#define rebuild (A : U) (B : A -> U) (r : Family A B) : Family A B
+  := match r
+    ( point x u => point A B x u
+    | side x u t => side A B x u t
+    | panel x u q => panel A B x u q )
+
+#define rebuild-panel (A : U) (B : A -> U) (x : A) (u : B x) (t s : 2)
+  : rebuild A B (panel A B x u (t, s)) = panel A B x u (t, s) := refl
+#define rebuild-side (A : U) (B : A -> U) (x : A) (u : B x) (t : 2)
+  : rebuild A B (panel A B x u (t, 0_2)) = side A B x u t := refl
+#define rebuild-point (A : U) (B : A -> U) (x : A) (u : B x)
+  : rebuild A B (panel A B x u (0_2, 0_2)) = point A B x u := refl
+
+#define self (r : Run) : r = r
+  := ind-Run (\ x -> x = x) (\ x -> refl) (\ x t -> refl) r
+#define self-step (x : State) (t : 2)
+  : self (step x t) =_{step x t =_{Run} step x t} refl := refl

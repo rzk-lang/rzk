@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorOther
+message_contains:
+  - "final"
+regression_for:
+  - directed-data-fields-order

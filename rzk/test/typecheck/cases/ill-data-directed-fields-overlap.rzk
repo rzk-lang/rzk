@@ -1,0 +1,8 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data State := start | end
+#data Run
+  := at (x : State)
+   | step (x : State) (t : 2)
+       : Run [t === 0_2 |-> at x, t === 0_2 |-> at end]

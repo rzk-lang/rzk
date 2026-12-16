@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorOther
+message_contains:
+  - "coordinates"
+regression_for:
+  - directed-data-fields-coordinate
