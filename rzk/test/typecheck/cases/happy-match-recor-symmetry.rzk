@@ -1,0 +1,19 @@
+#lang rzk-1
+
+-- Adapted from Nikolai Kudasov's VeHa tutorial (same-work).
+#data Cell
+  := lo | hi
+   | edge (t : 2) : Cell [t === 0_2 |-> lo, t === 1_2 |-> hi]
+
+#define join (t s : 2) : Cell
+  := recOR (s <= t |-> edge t, t <= s |-> edge s)
+
+#define extend (f : 2 -> Cell) (x : Cell) : Cell
+  := match x (lo => f 0_2 | hi => f 1_2 | edge t => f t)
+
+#define work (l r : Cell) : Cell
+  := extend (\ t -> extend (\ s -> join t s) r) l
+
+#define symmetric ((t, s) : 2 * 2)
+  : work (edge t) (edge s) = work (edge s) (edge t)
+  := refl

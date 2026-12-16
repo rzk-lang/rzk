@@ -1,0 +1,7 @@
+#lang rzk-1
+
+-- Adapted from Nikolai Kudasov's VeHa tutorial. At (0_2, 1_2)
+-- the two sides reduce to f 1_2 and f 0_2, respectively.
+#define bad (A : U) (f : 2 -> A) (t s : 2)
+  : recOR (s <= t |-> f t, t <= s |-> f s) = f t
+  := refl

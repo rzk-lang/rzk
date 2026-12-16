@@ -1068,12 +1068,13 @@ annotated scope ctx v = case asNeutral v of
 isNeutralValue :: Value n -> Bool
 isNeutralValue v = case NbE.forceFolded v of
   NbE.VVar _ -> True
-  VAnn n _ -> isNeutralValue n
+  -- Evaluation annotates only neutrals. Conversion also compares the
+  -- bare recOR under an annotation, where its type is no longer available.
+  VAnn _ _ -> True
   VApp f _ -> isNeutralValue f
   VFirst p -> isNeutralValue p
   VSecond p -> isNeutralValue p
   VIdJ _ _ _ _ _ p -> isNeutralValue p
-  VRecOr _ -> True
   _ -> False
 
 -- | A value known to be a semantic neutral. The constructor is internal;
