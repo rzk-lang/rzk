@@ -24,7 +24,7 @@ compute with <name> : <type>
 
 ## Description
 
-The declaration introduces the type former, one ordinary top-level name per constructor, and the generated eliminators: the induction principle `ind-<name>` and its non-dependent version `rec-<name>`, and, for eligible non-recursive declarations with neither path constructors nor directed faces, their [modal variants](../match.rzk.md#modal-matching) `ind-op-<name>`, `rec-op-<name>`, `ind-b-<name>` and `rec-b-<name>`. All of them live in the same namespace as every other top-level name, so a clash with an existing name is an error. The second form (no `:=`) declares the empty family.
+The declaration introduces the type former, one ordinary top-level name per constructor, and the generated eliminators: the induction principle `ind-<name>` and its non-dependent version `rec-<name>`, and, for non-recursive declarations without path constructors, their [modal variants](../match.rzk.md#modal-matching) `ind-op-<name>`, `rec-op-<name>`, `ind-b-<name>` and `rec-b-<name>`. All of them live in the same namespace as every other top-level name, so a clash with an existing name is an error. The second form (no `:=`) declares the empty family.
 
 For example:
 
@@ -151,7 +151,25 @@ For example, the edge `#!rzk step x t` goes from `#!rzk at x` to `#!rzk at (next
 
 The `rec` and `ind` methods and the corresponding `match` branches must satisfy the face equations. In `copy-run`, the branch for `step` binds both the state `x` and the coordinate `t`. At `#!rzk t ≡ 1₂`, its result must agree with the branch for `at` applied to `#!rzk next x`. Thus `#!rzk copy-run (step start 1₂)` reduces to `#!rzk at end`. Any Segal structure, such as a composition operation obtained from `is-segal`, must be supplied separately.
 
-The restricted constructor syntax is due to [Islam Talipov](https://github.com/rzk-lang/rzk/pull/396).
+[Modal matching](../match.rzk.md#modal-matching) also respects the face equations. For example, we can read the state of a run at a discrete time. In the branch for `step`, the coordinate `t :♭ 2` is either `0₂` or `1₂`, so `recOR` covers both cases.
+
+```rzk
+#define run-state
+  ( r :♭ Run)
+  : State
+  := match ♭ r
+      ( at x ⇒ x
+      | step x t ⇒ recOR (t ≡ 0₂ ↦ x , t ≡ 1₂ ↦ next x))
+
+#define run-start
+  : run-state (step start 0₂) = start
+  := refl
+#define run-end
+  : run-state (step start 1₂) = end
+  := refl
+```
+
+The restricted constructor syntax and modal eliminators follow [Islam Talipov’s implementation](https://github.com/rzk-lang/rzk/pull/396).
 
 ## Path constructors
 
