@@ -1,0 +1,40 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+-- Adapted from Islam Talipov’s modal eliminator tests in #396.
+#data Arrow
+  := src
+  | dst
+  | seg (t : 2 | TOP)
+    : Arrow [t === 0_2 |-> src, t === 1_2 |-> dst]
+
+#check rec-b-Arrow
+  : (C : U)
+  -> (m-src : C)
+  -> (m-dst : C)
+  -> (m-seg : (t :_b 2 | _b TOP)
+      -> C [_b (t === 0_2) |-> m-src, _b (t === 1_2) |-> m-dst])
+  -> (a :_b Arrow) -> C
+
+#check rec-op-Arrow
+  : (C : U)
+  -> (m-src : C)
+  -> (m-dst : C)
+  -> (m-seg : (t :_op 2 | _op TOP)
+      -> C [_op (t === 0_2) |-> m-src, _op (t === 1_2) |-> m-dst])
+  -> (a :_op Arrow) -> C
+
+#define box-arrow (a :_op Arrow) : _op Arrow
+  := match _op a (src => mod _op src | dst => mod _op dst | seg t => mod _op (seg t))
+
+#define box-seg (t :_op 2) : box-arrow (seg t) = mod _op (seg t) := refl
+
+#define self-b (a :_b Arrow) : a = a
+  := ind-b-Arrow (\ (x :_b Arrow) -> x = x) refl refl (\ t -> refl) a
+
+#define self-op (a :_op Arrow) : mod _op a = mod _op a
+  := ind-op-Arrow (\ (x :_op Arrow) -> mod _op x = mod _op x) refl refl (\ t -> refl) a
+
+#define self-b-seg (t :_b 2) : self-b (seg t) =_{seg t =_{Arrow} seg t} refl := refl
+#define self-op-seg (t :_op 2)
+  : self-op (seg t) =_{mod _op (seg t) =_{_op Arrow} mod _op (seg t)} refl := refl

@@ -56,3 +56,17 @@
   (x : A) (b : B x) (t : 2)
   : self A B next (step A B next x b t)
     =_{step A B next x b t =_{Run A B next} step A B next x b t} refl := refl
+
+-- The snapshot in VeHa task 12 reads the source or target at a discrete time.
+#define snapshot (A :_b U) (B :_b A -> U) (next :_b (x : A) -> B x -> A)
+  (r :_b Run A B next) : A
+  := match _b r
+       (node x => x
+       | step x b t => recOR (t === 0_2 |-> x, t === 1_2 |-> next x b))
+
+#define source (A :_b U) (B :_b A -> U) (next :_b (x : A) -> B x -> A)
+  (x :_b A) (b :_b B x)
+  : snapshot A B next (step A B next x b 0_2) = x := refl
+#define target (A :_b U) (B :_b A -> U) (next :_b (x : A) -> B x -> A)
+  (x :_b A) (b :_b B x)
+  : snapshot A B next (step A B next x b 1_2) = next x b := refl

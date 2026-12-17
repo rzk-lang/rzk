@@ -7,4 +7,4 @@
   | seg (t : 2 | TOP)
     : Arrow [t === 0_2 |-> src, t === 1_2 |-> dst]
 
-#check rec-b-Arrow : U
+#check rec-sharp-Arrow : U

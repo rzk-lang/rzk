@@ -1,4 +1,4 @@
 status: error
 error_tag: TypeErrorUndefined
 regression_for:
-  - directed-data-ordinary-eliminators
+  - directed-data-no-sharp
