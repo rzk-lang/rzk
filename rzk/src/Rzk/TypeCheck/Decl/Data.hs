@@ -194,6 +194,11 @@ modalityPrefix = \case
 elimIdent :: T.Text -> TModality -> Rzk.VarIdent -> Rzk.VarIdent
 elimIdent kind md = prefixedIdent (kind <> "-" <> modalityPrefix md)
 
+-- | Shape guards and directed faces use the same modality as the field.
+modalizeTope :: TModality -> Rzk.Term -> Rzk.Term
+modalizeTope Id tope = tope
+modalizeTope md tope = Rzk.ModType Nothing (fromMod md) tope
+
 modalizeParamDecl :: TModality -> Rzk.ParamDecl -> Rzk.ParamDecl
 modalizeParamDecl Id param = param
 modalizeParamDecl md param = case param of
@@ -204,14 +209,14 @@ modalizeParamDecl md param = case param of
     Rzk.ParamTermModalType loc pat (fromTModalityToModalColon md) ty
   Rzk.ParamTermShape loc pat cube tope ->
     Rzk.ParamTermModalShape loc pat (fromTModalityToModalColon md) cube
-      (Rzk.ModType Nothing (fromMod md) tope)
+      (modalizeTope md tope)
   Rzk.ParamTermModalType loc pat mc ty ->
     Rzk.ParamTermModalType loc pat
       (fromTModalityToModalColon (comp md (modalColonToTModality mc))) ty
   Rzk.ParamTermModalShape loc pat mc cube tope ->
     Rzk.ParamTermModalShape loc pat
       (fromTModalityToModalColon (comp md (modalColonToTModality mc))) cube
-      (Rzk.ModType Nothing (fromMod md) tope)
+      (modalizeTope md tope)
 
 surfaceArrowModal :: TModality -> Rzk.Term -> Rzk.Term -> Rzk.Term
 surfaceArrowModal Id = surfaceArrow
@@ -254,11 +259,12 @@ dataDeclKind cons
       DataConPath{} -> True
       DataConPoint  -> False
 
--- | The modal eliminators supported for an ordinary nonrecursive declaration.
--- Path and directed constructors use the ordinary eliminators.
+-- | Modalities for which the declaration admits elimination.
+-- A directed face refers to an earlier constructor, so only ordinary
+-- declarations can have a single constructor and admit sharp elimination.
 dataElimModalities :: [DataConSurface] -> [TModality]
 dataElimModalities cons
-  | dataDeclKind cons /= OrdinaryData = [Id]
+  | dataDeclKind cons == DataWithPaths = [Id]
   | any (not . null . dataConRecursive) cons = [Id]
   | [_] <- cons = [Id, Op, Flat, Sharp]
   | otherwise   = [Id, Op, Flat]
@@ -749,7 +755,7 @@ elimTerms spec = ElimTerms
         restrictFaces codomain = case faces of
           [] -> codomain
           _  -> Rzk.TypeRestricted Nothing codomain
-            [ Rzk.Restriction Nothing tope image
+            [ Rzk.Restriction Nothing (modalizeTope elimMd tope) image
             | (tope, image) <- faces ]
     elimTail dependent = addParamDecls (map (modalizeParamDecl elimMd) indexDecls) $
       if dependent
