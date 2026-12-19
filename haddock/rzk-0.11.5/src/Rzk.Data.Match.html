@@ -1,0 +1,284 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-comment">-- | Match planning and branch validation shared by the classic and new</span><span>
+</span><span id="line-2"></span><span class="hs-comment">-- checkers. The checkers retain their own motive construction and diagnostics.</span><span>
+</span><span id="line-3"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Rzk.Data.Match.html"><span class="hs-identifier">Rzk.Data.Match</span></a></span><span>
+</span><span id="line-4"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#MatchPlan"><span class="hs-identifier">MatchPlan</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-5"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#matchElimKind"><span class="hs-identifier">matchElimKind</span></a></span><span>
+</span><span id="line-6"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#constructorRolesOf"><span class="hs-identifier">constructorRolesOf</span></a></span><span>
+</span><span id="line-7"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#eliminatorRolesOf"><span class="hs-identifier">eliminatorRolesOf</span></a></span><span>
+</span><span id="line-8"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#BranchProblem"><span class="hs-identifier">BranchProblem</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#validateBranches"><span class="hs-identifier">validateBranches</span></a></span><span>
+</span><span id="line-10"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-11"></span><span>
+</span><span id="line-12"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>      </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Name</span></span><span class="hs-special">)</span><span>
+</span><span id="line-13"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Foil</span></span><span>
+</span><span id="line-14"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><span class="hs-identifier">Data.List</span></span><span>               </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">sortOn</span></span><span class="hs-special">)</span><span>
+</span><span id="line-15"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Language.Rzk.Foil.Names.html"><span class="hs-identifier">Language.Rzk.Foil.Names</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#TModality"><span class="hs-identifier">TModality</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier">VarIdent</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-16"></span><span class="hs-keyword">import</span><span> </span><span class="annot"><a href="Rzk.Data.Role.html"><span class="hs-identifier">Rzk.Data.Role</span></a></span><span>
+</span><span id="line-17"></span><span>
+</span><span id="line-18"></span><span class="hs-comment">-- | How a match elaborates: which eliminator it targets, and, for induction,</span><span>
+</span><span id="line-19"></span><span class="hs-comment">-- which variable scrutinee (if any) to abstract out of the goal when building</span><span>
+</span><span id="line-20"></span><span class="hs-comment">-- the motive.</span><span>
+</span><span id="line-21"></span><span class="hs-keyword">data</span><span> </span><span id="MatchPlan"><span class="annot"><a href="Rzk.Data.Match.html#MatchPlan"><span class="hs-identifier hs-var">MatchPlan</span></a></span></span><span> </span><span id="local-6989586621680392522"><span class="annot"><a href="#local-6989586621680392522"><span class="hs-identifier hs-type">n</span></a></span></span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-glyph">=</span><span> </span><span id="MatchRec"><span class="annot"><a href="Rzk.Data.Match.html#MatchRec"><span class="hs-identifier hs-var">MatchRec</span></a></span></span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="MatchInd"><span class="annot"><a href="Rzk.Data.Match.html#MatchInd"><span class="hs-identifier hs-var">MatchInd</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621680392522"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-24"></span><span>
+</span><span id="line-25"></span><span id="local-6989586621680392473"><span class="annot"><a href="Rzk.Data.Match.html#matchElimKind"><span class="hs-identifier hs-type">matchElimKind</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#MatchPlan"><span class="hs-identifier hs-type">MatchPlan</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680392473"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Data.Role.html#ElimKind"><span class="hs-identifier hs-type">ElimKind</span></a></span></span><span>
+</span><span id="line-26"></span><span id="matchElimKind"><span class="annot"><span class="annottext">matchElimKind :: forall (n :: S). MatchPlan n -&gt; ElimKind
+</span><a href="Rzk.Data.Match.html#matchElimKind"><span class="hs-identifier hs-var hs-var">matchElimKind</span></a></span></span><span> </span><span class="annot"><span class="annottext">MatchPlan n
+</span><a href="Rzk.Data.Match.html#MatchRec"><span class="hs-identifier hs-var">MatchRec</span></a></span><span>   </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ElimKind
+</span><a href="Rzk.Data.Role.html#ElimRec"><span class="hs-identifier hs-var">ElimRec</span></a></span><span>
+</span><span id="line-27"></span><span class="annot"><a href="Rzk.Data.Match.html#matchElimKind"><span class="hs-identifier hs-var">matchElimKind</span></a></span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#MatchInd"><span class="hs-identifier hs-type">MatchInd</span></a></span><span class="hs-special">{</span><span class="hs-special">}</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ElimKind
+</span><a href="Rzk.Data.Role.html#ElimInd"><span class="hs-identifier hs-var">ElimInd</span></a></span><span>
+</span><span id="line-28"></span><span>
+</span><span id="line-29"></span><span class="annot"><span class="hs-comment">-- | Constructors of a datatype, sorted by constructor index.</span></span><span>
+</span><span id="line-30"></span><span id="local-6989586621680392477"><span class="annot"><a href="Rzk.Data.Match.html#constructorRolesOf"><span class="hs-identifier hs-type">constructorRolesOf</span></a></span><span>
+</span><span id="line-31"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621680392477"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621680392477"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Role.html#DataRole"><span class="hs-identifier hs-type">DataRole</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680392477"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621680392477"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Role.html#DataRole"><span class="hs-identifier hs-type">DataRole</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680392477"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span></span><span>
+</span><span id="line-32"></span><span id="constructorRolesOf"><span class="annot"><span class="annottext">constructorRolesOf :: forall (n :: S).
+Name n -&gt; [(Name n, DataRole n)] -&gt; [(Name n, DataRole n)]
+</span><a href="Rzk.Data.Match.html#constructorRolesOf"><span class="hs-identifier hs-var hs-var">constructorRolesOf</span></a></span></span><span> </span><span id="local-6989586621680392531"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392531"><span class="hs-identifier hs-var">d</span></a></span></span><span> </span><span id="local-6989586621680392532"><span class="annot"><span class="annottext">[(Name n, DataRole n)]
+</span><a href="#local-6989586621680392532"><span class="hs-identifier hs-var">entries</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">((Int, (Name n, DataRole n)) -&gt; (Name n, DataRole n))
+-&gt; [(Int, (Name n, DataRole n))] -&gt; [(Name n, DataRole n)]
+forall a b. (a -&gt; b) -&gt; [a] -&gt; [b]
+</span><span class="hs-identifier hs-var">map</span></span><span> </span><span class="annot"><span class="annottext">(Int, (Name n, DataRole n)) -&gt; (Name n, DataRole n)
+forall a b. (a, b) -&gt; b
+</span><span class="hs-identifier hs-var">snd</span></span><span> </span><span class="annot"><span class="annottext">([(Int, (Name n, DataRole n))] -&gt; [(Name n, DataRole n)])
+-&gt; [(Int, (Name n, DataRole n))] -&gt; [(Name n, DataRole n)]
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">((Int, (Name n, DataRole n)) -&gt; Int)
+-&gt; [(Int, (Name n, DataRole n))] -&gt; [(Int, (Name n, DataRole n))]
+forall b a. Ord b =&gt; (a -&gt; b) -&gt; [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">sortOn</span></span><span> </span><span class="annot"><span class="annottext">(Int, (Name n, DataRole n)) -&gt; Int
+forall a b. (a, b) -&gt; a
+</span><span class="hs-identifier hs-var">fst</span></span><span>
+</span><span id="line-33"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392535"><span class="hs-identifier hs-var">idx</span></a></span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392536"><span class="hs-identifier hs-var">v</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">DataRole n
+</span><a href="#local-6989586621680392537"><span class="hs-keyword hs-var">role</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-34"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680392536"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392536"><span class="hs-identifier hs-var">v</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680392537"><span class="annot"><span class="annottext">role :: DataRole n
+</span><a href="#local-6989586621680392537"><span class="hs-keyword hs-var">role</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Data.Role.html#DataRole"><span class="hs-identifier hs-type">DataRole</span></a></span><span> </span><span id="local-6989586621680392539"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392539"><span class="hs-identifier hs-var">d'</span></a></span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Data.Role.html#DataConKind"><span class="hs-identifier hs-type">DataConKind</span></a></span><span> </span><span class="annot"><span class="annottext">ConSort
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621680392535"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392535"><span class="hs-identifier hs-var">idx</span></a></span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">[Int]
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">[(Name n, DataRole n)]
+</span><a href="#local-6989586621680392532"><span class="hs-identifier hs-var">entries</span></a></span><span>
+</span><span id="line-35"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Int
+forall (l :: S). Name l -&gt; Int
+</span><span class="hs-identifier hs-var">Foil.nameId</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392539"><span class="hs-identifier hs-var">d'</span></a></span><span> </span><span class="annot"><span class="annottext">Int -&gt; Int -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Int
+forall (l :: S). Name l -&gt; Int
+</span><span class="hs-identifier hs-var">Foil.nameId</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392531"><span class="hs-identifier hs-var">d</span></a></span><span>
+</span><span id="line-36"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-37"></span><span>
+</span><span id="line-38"></span><span class="hs-comment">-- | Eliminators of a datatype, sorted by modality and then induction before</span><span>
+</span><span id="line-39"></span><span class="hs-comment">-- recursion.</span><span>
+</span><span id="line-40"></span><span id="local-6989586621680392542"><span class="annot"><a href="Rzk.Data.Match.html#eliminatorRolesOf"><span class="hs-identifier hs-type">eliminatorRolesOf</span></a></span><span>
+</span><span id="line-41"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621680392542"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621680392542"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Role.html#DataRole"><span class="hs-identifier hs-type">DataRole</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680392542"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Name</span></span><span> </span><span class="annot"><a href="#local-6989586621680392542"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Data.Role.html#DataRole"><span class="hs-identifier hs-type">DataRole</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680392542"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span></span><span>
+</span><span id="line-42"></span><span id="eliminatorRolesOf"><span class="annot"><span class="annottext">eliminatorRolesOf :: forall (n :: S).
+Name n -&gt; [(Name n, DataRole n)] -&gt; [(Name n, DataRole n)]
+</span><a href="Rzk.Data.Match.html#eliminatorRolesOf"><span class="hs-identifier hs-var hs-var">eliminatorRolesOf</span></a></span></span><span> </span><span id="local-6989586621680392545"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392545"><span class="hs-identifier hs-var">d</span></a></span></span><span> </span><span id="local-6989586621680392546"><span class="annot"><span class="annottext">[(Name n, DataRole n)]
+</span><a href="#local-6989586621680392546"><span class="hs-identifier hs-var">entries</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">((Int, (Name n, DataRole n)) -&gt; (Name n, DataRole n))
+-&gt; [(Int, (Name n, DataRole n))] -&gt; [(Name n, DataRole n)]
+forall a b. (a -&gt; b) -&gt; [a] -&gt; [b]
+</span><span class="hs-identifier hs-var">map</span></span><span> </span><span class="annot"><span class="annottext">(Int, (Name n, DataRole n)) -&gt; (Name n, DataRole n)
+forall a b. (a, b) -&gt; b
+</span><span class="hs-identifier hs-var">snd</span></span><span> </span><span class="annot"><span class="annottext">([(Int, (Name n, DataRole n))] -&gt; [(Name n, DataRole n)])
+-&gt; [(Int, (Name n, DataRole n))] -&gt; [(Name n, DataRole n)]
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">((Int, (Name n, DataRole n)) -&gt; Int)
+-&gt; [(Int, (Name n, DataRole n))] -&gt; [(Int, (Name n, DataRole n))]
+forall b a. Ord b =&gt; (a -&gt; b) -&gt; [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">sortOn</span></span><span> </span><span class="annot"><span class="annottext">(Int, (Name n, DataRole n)) -&gt; Int
+forall a b. (a, b) -&gt; a
+</span><span class="hs-identifier hs-var">fst</span></span><span>
+</span><span id="line-43"></span><span>  </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392547"><span class="hs-identifier hs-var">order</span></a></span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392548"><span class="hs-identifier hs-var">v</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">DataRole n
+</span><a href="#local-6989586621680392549"><span class="hs-keyword hs-var">role</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-44"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680392548"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392548"><span class="hs-identifier hs-var">v</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680392549"><span class="annot"><span class="annottext">role :: DataRole n
+</span><a href="#local-6989586621680392549"><span class="hs-keyword hs-var">role</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Data.Role.html#DataRole"><span class="hs-identifier hs-type">DataRole</span></a></span><span> </span><span id="local-6989586621680392550"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392550"><span class="hs-identifier hs-var">d'</span></a></span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Data.Role.html#DataElimKind"><span class="hs-identifier hs-type">DataElimKind</span></a></span><span> </span><span id="local-6989586621680392552"><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680392552"><span class="hs-identifier hs-var">md</span></a></span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621680392553"><span class="annot"><span class="annottext">ElimKind
+</span><a href="#local-6989586621680392553"><span class="hs-identifier hs-var">elimKind</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">[(Name n, DataRole n)]
+</span><a href="#local-6989586621680392546"><span class="hs-identifier hs-var">entries</span></a></span><span>
+</span><span id="line-45"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Int
+forall (l :: S). Name l -&gt; Int
+</span><span class="hs-identifier hs-var">Foil.nameId</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392550"><span class="hs-identifier hs-var">d'</span></a></span><span> </span><span class="annot"><span class="annottext">Int -&gt; Int -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Int
+forall (l :: S). Name l -&gt; Int
+</span><span class="hs-identifier hs-var">Foil.nameId</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621680392545"><span class="hs-identifier hs-var">d</span></a></span><span>
+</span><span id="line-46"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680392558"><span class="annot"><span class="annottext">modalOrder :: Int
+</span><a href="#local-6989586621680392558"><span class="hs-identifier hs-var hs-var">modalOrder</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="#local-6989586621680392552"><span class="hs-identifier hs-var">md</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-47"></span><span>          </span><span class="annot"><span class="annottext">TModality
+</span><a href="Language.Rzk.Foil.Names.html#Id"><span class="hs-identifier hs-var">Id</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">0</span></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span class="hs-special">;</span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="Language.Rzk.Foil.Names.html#Op"><span class="hs-identifier hs-var">Op</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">1</span></span><span class="hs-special">;</span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="Language.Rzk.Foil.Names.html#Flat"><span class="hs-identifier hs-var">Flat</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">2</span></span><span class="hs-special">;</span><span> </span><span class="annot"><span class="annottext">TModality
+</span><a href="Language.Rzk.Foil.Names.html#Sharp"><span class="hs-identifier hs-var">Sharp</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">3</span></span><span>
+</span><span id="line-48"></span><span>        </span><span id="local-6989586621680392564"><span class="annot"><span class="annottext">elimOrder :: Int
+</span><a href="#local-6989586621680392564"><span class="hs-identifier hs-var hs-var">elimOrder</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">ElimKind
+</span><a href="#local-6989586621680392553"><span class="hs-identifier hs-var">elimKind</span></a></span><span> </span><span class="hs-keyword">of</span><span> </span><span class="annot"><span class="annottext">ElimKind
+</span><a href="Rzk.Data.Role.html#ElimInd"><span class="hs-identifier hs-var">ElimInd</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">0</span></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span class="hs-special">;</span><span> </span><span class="annot"><span class="annottext">ElimKind
+</span><a href="Rzk.Data.Role.html#ElimRec"><span class="hs-identifier hs-var">ElimRec</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">1</span></span><span>
+</span><span id="line-49"></span><span>        </span><span id="local-6989586621680392547"><span class="annot"><span class="annottext">order :: Int
+</span><a href="#local-6989586621680392547"><span class="hs-identifier hs-var hs-var">order</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392558"><span class="hs-identifier hs-var">modalOrder</span></a></span><span> </span><span class="annot"><span class="annottext">Int -&gt; Int -&gt; Int
+forall a. Num a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">*</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">2</span></span><span> </span><span class="annot"><span class="annottext">Int -&gt; Int -&gt; Int
+forall a. Num a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">+</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392564"><span class="hs-identifier hs-var">elimOrder</span></a></span><span>
+</span><span id="line-50"></span><span>  </span><span class="hs-special">]</span><span>
+</span><span id="line-51"></span><span>
+</span><span id="line-52"></span><span class="hs-keyword">data</span><span> </span><span id="BranchProblem"><span class="annot"><a href="Rzk.Data.Match.html#BranchProblem"><span class="hs-identifier hs-var">BranchProblem</span></a></span></span><span>
+</span><span id="line-53"></span><span>  </span><span class="hs-glyph">=</span><span> </span><span id="DuplicateBranch"><span class="annot"><a href="Rzk.Data.Match.html#DuplicateBranch"><span class="hs-identifier hs-var">DuplicateBranch</span></a></span></span><span> </span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span>
+</span><span id="line-54"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="UnknownBranch"><span class="annot"><a href="Rzk.Data.Match.html#UnknownBranch"><span class="hs-identifier hs-var">UnknownBranch</span></a></span></span><span> </span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span class="hs-special">]</span><span>
+</span><span id="line-55"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="MissingBranch"><span class="annot"><a href="Rzk.Data.Match.html#MissingBranch"><span class="hs-identifier hs-var">MissingBranch</span></a></span></span><span> </span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span>
+</span><span id="line-56"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="BranchArity"><span class="annot"><a href="Rzk.Data.Match.html#BranchArity"><span class="hs-identifier hs-var">BranchArity</span></a></span></span><span> </span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span>
+</span><span id="line-57"></span><span>
+</span><span id="line-58"></span><span class="hs-comment">-- | Check branch coverage and arity. Problems are reported in the order</span><span>
+</span><span id="line-59"></span><span class="hs-comment">-- duplicate, unknown, missing, then arity in constructor order.</span><span>
+</span><span id="line-60"></span><span class="annot"><a href="Rzk.Data.Match.html#validateBranches"><span class="hs-identifier hs-type">validateBranches</span></a></span><span>
+</span><span id="line-61"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span class="hs-special">)</span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span class="hs-special">)</span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><a href="Rzk.Data.Match.html#BranchProblem"><span class="hs-identifier hs-type">BranchProblem</span></a></span><span>
+</span><span id="line-62"></span><span id="validateBranches"><span class="annot"><span class="annottext">validateBranches :: [(VarIdent, Int)] -&gt; [(VarIdent, Int)] -&gt; Maybe BranchProblem
+</span><a href="Rzk.Data.Match.html#validateBranches"><span class="hs-identifier hs-var hs-var">validateBranches</span></a></span></span><span> </span><span id="local-6989586621680392574"><span class="annot"><span class="annottext">[(VarIdent, Int)]
+</span><a href="#local-6989586621680392574"><span class="hs-identifier hs-var">constructors</span></a></span></span><span> </span><span id="local-6989586621680392575"><span class="annot"><span class="annottext">[(VarIdent, Int)]
+</span><a href="#local-6989586621680392575"><span class="hs-identifier hs-var">branches</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-63"></span><span>  </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">[VarIdent] -&gt; Maybe VarIdent
+</span><a href="Rzk.Data.Match.html#firstDuplicate"><span class="hs-identifier hs-var">firstDuplicate</span></a></span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392577"><span class="hs-identifier hs-var">branchNames</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-64"></span><span>    </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680392578"><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392578"><span class="hs-identifier hs-var">c</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">BranchProblem -&gt; Maybe BranchProblem
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">VarIdent -&gt; BranchProblem
+</span><a href="Rzk.Data.Match.html#DuplicateBranch"><span class="hs-identifier hs-var">DuplicateBranch</span></a></span><span> </span><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392578"><span class="hs-identifier hs-var">c</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-65"></span><span>    </span><span class="annot"><span class="annottext">Maybe VarIdent
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-66"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span id="local-6989586621680392579"><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392579"><span class="hs-identifier hs-var">c</span></a></span></span><span> </span><span class="annot"><span class="hs-glyph hs-type">:</span></span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">(VarIdent -&gt; Bool) -&gt; [VarIdent] -&gt; [VarIdent]
+forall a. (a -&gt; Bool) -&gt; [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">filter</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">VarIdent -&gt; [VarIdent] -&gt; Bool
+forall (t :: * -&gt; *) a. (Foldable t, Eq a) =&gt; a -&gt; t a -&gt; Bool
+</span><span class="hs-operator hs-var">`notElem`</span></span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392581"><span class="hs-identifier hs-var">conNames</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392577"><span class="hs-identifier hs-var">branchNames</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-67"></span><span>          </span><span class="annot"><span class="annottext">BranchProblem -&gt; Maybe BranchProblem
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">VarIdent -&gt; [VarIdent] -&gt; BranchProblem
+</span><a href="Rzk.Data.Match.html#UnknownBranch"><span class="hs-identifier hs-var">UnknownBranch</span></a></span><span> </span><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392579"><span class="hs-identifier hs-var">c</span></a></span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392581"><span class="hs-identifier hs-var">conNames</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-68"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span id="local-6989586621680392582"><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392582"><span class="hs-identifier hs-var">c</span></a></span></span><span> </span><span class="annot"><span class="hs-glyph hs-type">:</span></span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">(VarIdent -&gt; Bool) -&gt; [VarIdent] -&gt; [VarIdent]
+forall a. (a -&gt; Bool) -&gt; [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">filter</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">VarIdent -&gt; [VarIdent] -&gt; Bool
+forall (t :: * -&gt; *) a. (Foldable t, Eq a) =&gt; a -&gt; t a -&gt; Bool
+</span><span class="hs-operator hs-var">`notElem`</span></span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392577"><span class="hs-identifier hs-var">branchNames</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392581"><span class="hs-identifier hs-var">conNames</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-69"></span><span>          </span><span class="annot"><span class="annottext">BranchProblem -&gt; Maybe BranchProblem
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">VarIdent -&gt; BranchProblem
+</span><a href="Rzk.Data.Match.html#MissingBranch"><span class="hs-identifier hs-var">MissingBranch</span></a></span><span> </span><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392582"><span class="hs-identifier hs-var">c</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-70"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680392583"><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392583"><span class="hs-identifier hs-var">c</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680392584"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392584"><span class="hs-identifier hs-var">expected</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680392585"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392585"><span class="hs-identifier hs-var">actual</span></a></span></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="hs-glyph hs-type">:</span></span><span> </span><span class="annot"><span class="annottext">[(VarIdent, Int, Int)]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">[(VarIdent, Int, Int)]
+</span><a href="#local-6989586621680392586"><span class="hs-identifier hs-var">arityProblems</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-71"></span><span>          </span><span class="annot"><span class="annottext">BranchProblem -&gt; Maybe BranchProblem
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">VarIdent -&gt; Int -&gt; Int -&gt; BranchProblem
+</span><a href="Rzk.Data.Match.html#BranchArity"><span class="hs-identifier hs-var">BranchArity</span></a></span><span> </span><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392583"><span class="hs-identifier hs-var">c</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392584"><span class="hs-identifier hs-var">expected</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392585"><span class="hs-identifier hs-var">actual</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-72"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Maybe BranchProblem
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-73"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-74"></span><span>    </span><span id="local-6989586621680392581"><span class="annot"><span class="annottext">conNames :: [VarIdent]
+</span><a href="#local-6989586621680392581"><span class="hs-identifier hs-var hs-var">conNames</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">((VarIdent, Int) -&gt; VarIdent) -&gt; [(VarIdent, Int)] -&gt; [VarIdent]
+forall a b. (a -&gt; b) -&gt; [a] -&gt; [b]
+</span><span class="hs-identifier hs-var">map</span></span><span> </span><span class="annot"><span class="annottext">(VarIdent, Int) -&gt; VarIdent
+forall a b. (a, b) -&gt; a
+</span><span class="hs-identifier hs-var">fst</span></span><span> </span><span class="annot"><span class="annottext">[(VarIdent, Int)]
+</span><a href="#local-6989586621680392574"><span class="hs-identifier hs-var">constructors</span></a></span><span>
+</span><span id="line-75"></span><span>    </span><span id="local-6989586621680392577"><span class="annot"><span class="annottext">branchNames :: [VarIdent]
+</span><a href="#local-6989586621680392577"><span class="hs-identifier hs-var hs-var">branchNames</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">((VarIdent, Int) -&gt; VarIdent) -&gt; [(VarIdent, Int)] -&gt; [VarIdent]
+forall a b. (a -&gt; b) -&gt; [a] -&gt; [b]
+</span><span class="hs-identifier hs-var">map</span></span><span> </span><span class="annot"><span class="annottext">(VarIdent, Int) -&gt; VarIdent
+forall a b. (a, b) -&gt; a
+</span><span class="hs-identifier hs-var">fst</span></span><span> </span><span class="annot"><span class="annottext">[(VarIdent, Int)]
+</span><a href="#local-6989586621680392575"><span class="hs-identifier hs-var">branches</span></a></span><span>
+</span><span id="line-76"></span><span>    </span><span id="local-6989586621680392586"><span class="annot"><span class="annottext">arityProblems :: [(VarIdent, Int, Int)]
+</span><a href="#local-6989586621680392586"><span class="hs-identifier hs-var hs-var">arityProblems</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-77"></span><span>      </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392589"><span class="hs-identifier hs-var">c</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392590"><span class="hs-identifier hs-var">expected</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392591"><span class="hs-identifier hs-var">actual</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-78"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680392589"><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392589"><span class="hs-identifier hs-var">c</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680392590"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392590"><span class="hs-identifier hs-var">expected</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">[(VarIdent, Int)]
+</span><a href="#local-6989586621680392574"><span class="hs-identifier hs-var">constructors</span></a></span><span>
+</span><span id="line-79"></span><span>      </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680392591"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392591"><span class="hs-identifier hs-var">actual</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">VarIdent -&gt; [(VarIdent, Int)] -&gt; Maybe Int
+forall a b. Eq a =&gt; a -&gt; [(a, b)] -&gt; Maybe b
+</span><span class="hs-identifier hs-var">lookup</span></span><span> </span><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392589"><span class="hs-identifier hs-var">c</span></a></span><span> </span><span class="annot"><span class="annottext">[(VarIdent, Int)]
+</span><a href="#local-6989586621680392575"><span class="hs-identifier hs-var">branches</span></a></span><span class="hs-special">]</span><span>
+</span><span id="line-80"></span><span>      </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392591"><span class="hs-identifier hs-var">actual</span></a></span><span> </span><span class="annot"><span class="annottext">Int -&gt; Int -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">/=</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680392590"><span class="hs-identifier hs-var">expected</span></a></span><span>
+</span><span id="line-81"></span><span>      </span><span class="hs-special">]</span><span>
+</span><span id="line-82"></span><span>
+</span><span id="line-83"></span><span class="annot"><a href="Rzk.Data.Match.html#firstDuplicate"><span class="hs-identifier hs-type">firstDuplicate</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span>
+</span><span id="line-84"></span><span id="firstDuplicate"><span class="annot"><span class="annottext">firstDuplicate :: [VarIdent] -&gt; Maybe VarIdent
+</span><a href="Rzk.Data.Match.html#firstDuplicate"><span class="hs-identifier hs-var hs-var">firstDuplicate</span></a></span></span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span>       </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe VarIdent
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-85"></span><span class="annot"><a href="Rzk.Data.Match.html#firstDuplicate"><span class="hs-identifier hs-var">firstDuplicate</span></a></span><span> </span><span class="hs-special">(</span><span id="local-6989586621680392594"><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392594"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span class="annot"><span class="hs-glyph hs-type">:</span></span><span> </span><span id="local-6989586621680392595"><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392595"><span class="hs-identifier hs-var">xs</span></a></span></span><span class="hs-special">)</span><span>
+</span><span id="line-86"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392594"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="annot"><span class="annottext">VarIdent -&gt; [VarIdent] -&gt; Bool
+forall a. Eq a =&gt; a -&gt; [a] -&gt; Bool
+forall (t :: * -&gt; *) a. (Foldable t, Eq a) =&gt; a -&gt; t a -&gt; Bool
+</span><span class="hs-operator hs-var">`elem`</span></span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392595"><span class="hs-identifier hs-var">xs</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">VarIdent -&gt; Maybe VarIdent
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="annot"><span class="annottext">VarIdent
+</span><a href="#local-6989586621680392594"><span class="hs-identifier hs-var">x</span></a></span><span>
+</span><span id="line-87"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span>   </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">[VarIdent] -&gt; Maybe VarIdent
+</span><a href="Rzk.Data.Match.html#firstDuplicate"><span class="hs-identifier hs-var">firstDuplicate</span></a></span><span> </span><span class="annot"><span class="annottext">[VarIdent]
+</span><a href="#local-6989586621680392595"><span class="hs-identifier hs-var">xs</span></a></span><span>
+</span><span id="line-88"></span></pre></body></html>

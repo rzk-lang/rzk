@@ -1,0 +1,260 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE DataKinds           #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE GADTs               #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE RankNTypes          #-}</span><span>
+</span><span id="line-4"></span><span class="hs-pragma">{-# LANGUAGE ScopedTypeVariables #-}</span><span>
+</span><span id="line-5"></span><span class="hs-comment">-- | The new checker's entry point: check modules, and report the errors,</span><span>
+</span><span id="line-6"></span><span class="hs-comment">-- warnings, hints, and holes with their diagnostics.</span><span>
+</span><span id="line-7"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Rzk.Check.html"><span class="hs-identifier">Rzk.Check</span></a></span><span>
+</span><span id="line-8"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier">Checked</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.html#checkModules"><span class="hs-identifier">checkModules</span></a></span><span>
+</span><span id="line-10"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.html#emptyChecked"><span class="hs-identifier">emptyChecked</span></a></span><span>
+</span><span id="line-11"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Check.html#recheckModule"><span class="hs-identifier">recheckModule</span></a></span><span>
+</span><span id="line-12"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html"><span class="hs-identifier">Rzk.Check.Context</span></a></span><span>
+</span><span id="line-13"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Rzk.Check.Error.html"><span class="hs-identifier">Rzk.Check.Error</span></a></span><span>
+</span><span id="line-14"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-15"></span><span>
+</span><span id="line-16"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>       </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Distinct</span></span><span class="hs-special">)</span><span>
+</span><span id="line-17"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>       </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Foil</span></span><span>
+</span><span id="line-18"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.Maybe</span></span><span>               </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">fromMaybe</span></span><span class="hs-special">)</span><span>
+</span><span id="line-19"></span><span>
+</span><span id="line-20"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Language.Rzk.Foil.Names.html"><span class="hs-identifier">Language.Rzk.Foil.Names</span></a></span><span>  </span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier">VarIdent</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-21"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.html"><span class="hs-identifier">Language.Rzk.Syntax</span></a></span><span>      </span><span class="hs-keyword">as</span><span> </span><span class="annot"><a href="Rzk.html"><span class="hs-identifier">Rzk</span></a></span><span>
+</span><span id="line-22"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Context.html"><span class="hs-identifier">Rzk.Check.Context</span></a></span><span>
+</span><span id="line-23"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><a href="Rzk.Check.Decl.html"><span class="hs-identifier">Rzk.Check.Decl</span></a></span><span>           </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Decl</span></span><span>
+</span><span id="line-24"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Decl.html"><span class="hs-identifier">Rzk.Check.Decl</span></a></span><span>           </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.Decl.html#Decl"><span class="hs-identifier">Decl</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-25"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Error.html"><span class="hs-identifier">Rzk.Check.Error</span></a></span><span>
+</span><span id="line-26"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Check.Monad.html"><span class="hs-identifier">Rzk.Check.Monad</span></a></span><span>
+</span><span id="line-27"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.TypeCheck.BinderTypes.html"><span class="hs-identifier">Rzk.TypeCheck.BinderTypes</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.TypeCheck.BinderTypes.html#BinderTypeView"><span class="hs-identifier">BinderTypeView</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-28"></span><span>
+</span><span id="line-29"></span><span class="hs-comment">-- | What a run produced: the final scope's context, the declarations by</span><span>
+</span><span id="line-30"></span><span class="hs-comment">-- file, and the errors, warnings, hints, and holes found.</span><span>
+</span><span id="line-31"></span><span class="hs-keyword">data</span><span> </span><span id="Checked"><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-var">Checked</span></a></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-32"></span><span>  </span><span id="local-6989586621680431940"><span id="Checked"><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-var">Checked</span></a></span></span><span>
+</span><span id="line-33"></span><span>    </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621680431940"><span class="hs-identifier hs-type">n</span></a></span><span>
+</span><span id="line-34"></span><span>    </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#ContextWithScope"><span class="hs-identifier hs-type">ContextWithScope</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680431940"><span class="hs-identifier hs-type">n</span></a></span><span>
+</span><span id="line-35"></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="hs-special">[</span><span class="annot"><a href="Rzk.Check.Decl.html#Decl"><span class="hs-identifier hs-type">Decl</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680431940"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">]</span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-36"></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="annot"><a href="Rzk.Check.Error.html#ErrorInContext"><span class="hs-identifier hs-type">ErrorInContext</span></a></span><span class="hs-special">]</span><span>
+</span><span id="line-37"></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="annot"><a href="Rzk.Check.Error.html#Warning"><span class="hs-identifier hs-type">Warning</span></a></span><span class="hs-special">]</span><span>
+</span><span id="line-38"></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="annot"><a href="Rzk.Check.Error.html#Hint"><span class="hs-identifier hs-type">Hint</span></a></span><span class="hs-special">]</span><span>
+</span><span id="line-39"></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="annot"><a href="Rzk.Check.Error.html#HoleInfo"><span class="hs-identifier hs-type">HoleInfo</span></a></span><span class="hs-special">]</span><span>
+</span><span id="line-40"></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span></span><span>
+</span><span id="line-41"></span><span>
+</span><span id="line-42"></span><span class="annot"><span class="hs-comment">-- | Check the modules.</span></span><span>
+</span><span id="line-43"></span><span class="annot"><a href="Rzk.Check.html#checkModules"><span class="hs-identifier hs-type">checkModules</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Options"><span class="hs-identifier hs-type">Options</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span>
+</span><span id="line-44"></span><span id="checkModules"><span class="annot"><span class="annottext">checkModules :: Options -&gt; [(FilePath, Module)] -&gt; Checked
+</span><a href="Rzk.Check.html#checkModules"><span class="hs-identifier hs-var hs-var">checkModules</span></a></span></span><span> </span><span id="local-6989586621680431942"><span class="annot"><span class="annottext">Options
+</span><a href="#local-6989586621680431942"><span class="hs-identifier hs-var">options</span></a></span></span><span> </span><span id="local-6989586621680431943"><span class="annot"><span class="annottext">[(FilePath, Module)]
+</span><a href="#local-6989586621680431943"><span class="hs-identifier hs-var">modules</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(Checked, [(VarIdent, BinderTypeView)]) -&gt; Checked
+forall a b. (a, b) -&gt; a
+</span><span class="hs-identifier hs-var">fst</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Bool
+-&gt; Checked
+-&gt; [(FilePath, Module)]
+-&gt; (Checked, [(VarIdent, BinderTypeView)])
+</span><a href="Rzk.Check.html#checkFrom"><span class="hs-identifier hs-var">checkFrom</span></a></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">False</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Options -&gt; Checked
+</span><a href="Rzk.Check.html#emptyChecked"><span class="hs-identifier hs-var">emptyChecked</span></a></span><span> </span><span class="annot"><span class="annottext">Options
+</span><a href="#local-6989586621680431942"><span class="hs-identifier hs-var">options</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">[(FilePath, Module)]
+</span><a href="#local-6989586621680431943"><span class="hs-identifier hs-var">modules</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-45"></span><span>
+</span><span id="line-46"></span><span class="annot"><span class="hs-comment">-- | The checkpoint before the first module.</span></span><span>
+</span><span id="line-47"></span><span class="annot"><a href="Rzk.Check.html#emptyChecked"><span class="hs-identifier hs-type">emptyChecked</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#Options"><span class="hs-identifier hs-type">Options</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span>
+</span><span id="line-48"></span><span id="emptyChecked"><span class="annot"><span class="annottext">emptyChecked :: Options -&gt; Checked
+</span><a href="Rzk.Check.html#emptyChecked"><span class="hs-identifier hs-var hs-var">emptyChecked</span></a></span></span><span> </span><span id="local-6989586621680431946"><span class="annot"><span class="annottext">Options
+</span><a href="#local-6989586621680431946"><span class="hs-identifier hs-var">options</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-49"></span><span>  </span><span class="annot"><span class="annottext">ContextWithScope 'VoidS
+-&gt; [(FilePath, [Decl 'VoidS])]
+-&gt; [ErrorInContext]
+-&gt; [Warning]
+-&gt; [Hint]
+-&gt; [HoleInfo]
+-&gt; Checked
+forall (n :: S).
+Distinct n =&gt;
+ContextWithScope n
+-&gt; [(FilePath, [Decl n])]
+-&gt; [ErrorInContext]
+-&gt; [Warning]
+-&gt; [Hint]
+-&gt; [HoleInfo]
+-&gt; Checked
+</span><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-var">Checked</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope 'VoidS -&gt; Context 'VoidS -&gt; ContextWithScope 'VoidS
+forall (n :: S). Scope n -&gt; Context n -&gt; ContextWithScope n
+</span><a href="Rzk.Check.Context.html#ContextWithScope"><span class="hs-identifier hs-var">ContextWithScope</span></a></span><span> </span><span class="annot"><span class="annottext">Scope 'VoidS
+</span><span class="hs-identifier hs-var">Foil.emptyScope</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Context 'VoidS
+</span><a href="Rzk.Check.Context.html#emptyContext"><span class="hs-identifier hs-var">emptyContext</span></a></span><span> </span><span class="hs-special">{</span><span> </span><span class="annot"><a href="Rzk.Check.Context.html#ctxOptions"><span class="hs-identifier hs-var">ctxOptions</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="#local-6989586621680431946"><span class="hs-identifier hs-type">options</span></a></span><span> </span><span class="hs-special">}</span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span>
+</span><span id="line-50"></span><span>
+</span><span id="line-51"></span><span class="hs-comment">-- | Check a module using the scope of the unchanged prefix. The returned</span><span>
+</span><span id="line-52"></span><span class="hs-comment">-- declarations and diagnostics belong to this module.</span><span>
+</span><span id="line-53"></span><span class="annot"><a href="Rzk.Check.html#recheckModule"><span class="hs-identifier hs-type">recheckModule</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span class="hs-special">,</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.TypeCheck.BinderTypes.html#BinderTypeView"><span class="hs-identifier hs-type">BinderTypeView</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span class="hs-special">)</span><span>
+</span><span id="line-54"></span><span id="recheckModule"><span class="annot"><span class="annottext">recheckModule :: Checked
+-&gt; (FilePath, Module) -&gt; (Checked, [(VarIdent, BinderTypeView)])
+</span><a href="Rzk.Check.html#recheckModule"><span class="hs-identifier hs-var hs-var">recheckModule</span></a></span></span><span> </span><span id="local-6989586621680431951"><span class="annot"><span class="annottext">Checked
+</span><a href="#local-6989586621680431951"><span class="hs-identifier hs-var">prefix</span></a></span></span><span> </span><span id="local-6989586621680431952"><span class="annot"><span class="annottext">(FilePath, Module)
+</span><a href="#local-6989586621680431952"><span class="hs-identifier hs-var">file</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Bool
+-&gt; Checked
+-&gt; [(FilePath, Module)]
+-&gt; (Checked, [(VarIdent, BinderTypeView)])
+</span><a href="Rzk.Check.html#checkFrom"><span class="hs-identifier hs-var">checkFrom</span></a></span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">True</span></span><span> </span><span class="annot"><span class="annottext">Checked
+</span><a href="#local-6989586621680431951"><span class="hs-identifier hs-var">prefix</span></a></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">(FilePath, Module)
+</span><a href="#local-6989586621680431952"><span class="hs-identifier hs-var">file</span></a></span><span class="hs-special">]</span><span>
+</span><span id="line-55"></span><span>
+</span><span id="line-56"></span><span class="annot"><a href="Rzk.Check.html#checkFrom"><span class="hs-identifier hs-type">checkFrom</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Bool</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span class="hs-special">,</span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#VarIdent"><span class="hs-identifier hs-type">VarIdent</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.TypeCheck.BinderTypes.html#BinderTypeView"><span class="hs-identifier hs-type">BinderTypeView</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span class="hs-special">)</span><span>
+</span><span id="line-57"></span><span id="checkFrom"><span class="annot"><span class="annottext">checkFrom :: Bool
+-&gt; Checked
+-&gt; [(FilePath, Module)]
+-&gt; (Checked, [(VarIdent, BinderTypeView)])
+</span><a href="Rzk.Check.html#checkFrom"><span class="hs-identifier hs-var hs-var">checkFrom</span></a></span></span><span> </span><span id="local-6989586621680431953"><span class="annot"><span class="annottext">Bool
+</span><a href="#local-6989586621680431953"><span class="hs-identifier hs-var">collectBinders</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span> </span><span id="local-6989586621680431957"><span class="annot"><span class="annottext">ContextWithScope n
+</span><a href="#local-6989586621680431957"><span class="hs-identifier hs-var">prefix</span></a></span></span><span> </span><span class="annot"><span class="annottext">[(FilePath, [Decl n])]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">[ErrorInContext]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">[Warning]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">[Hint]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">[HoleInfo]
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621680431958"><span class="annot"><span class="annottext">[(FilePath, Module)]
+</span><a href="#local-6989586621680431958"><span class="hs-identifier hs-var">modules</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-58"></span><span>  </span><span class="hs-keyword">let</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680431959"><span class="annot"><span class="annottext">Either ErrorInContext Checked
+</span><a href="#local-6989586621680431959"><span class="hs-identifier hs-var">result</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680431960"><span class="annot"><span class="annottext">CheckLog
+</span><a href="#local-6989586621680431960"><span class="hs-identifier hs-var">log'</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ContextWithScope n
+-&gt; Check n Checked -&gt; (Either ErrorInContext Checked, CheckLog)
+</span><a href="#local-6989586621680431961"><span class="hs-identifier hs-var">run</span></a></span><span> </span><span class="annot"><span class="annottext">ContextWithScope n
+</span><a href="#local-6989586621680431957"><span class="hs-identifier hs-var">prefix</span></a></span><span> </span><span class="annot"><span class="annottext">(Check n Checked -&gt; (Either ErrorInContext Checked, CheckLog))
+-&gt; Check n Checked -&gt; (Either ErrorInContext Checked, CheckLog)
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">[(FilePath, Module)]
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    [(FilePath, [Decl l])] -&gt; [ErrorInContext] -&gt; Check l Checked)
+-&gt; Check n Checked
+forall (n :: S) r.
+Distinct n =&gt;
+[(FilePath, Module)]
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    [(FilePath, [Decl l])] -&gt; [ErrorInContext] -&gt; Check l r)
+-&gt; Check n r
+</span><a href="Rzk.Check.Decl.html#checkModules"><span class="hs-identifier hs-var">Decl.checkModules</span></a></span><span> </span><span class="annot"><span class="annottext">[(FilePath, Module)]
+</span><a href="#local-6989586621680431958"><span class="hs-identifier hs-var">modules</span></a></span><span> </span><span class="annot"><span class="annottext">((forall (l :: S).
+  (DExt n l, Distinct l) =&gt;
+  [(FilePath, [Decl l])] -&gt; [ErrorInContext] -&gt; Check l Checked)
+ -&gt; Check n Checked)
+-&gt; (forall (l :: S).
+    (DExt n l, Distinct l) =&gt;
+    [(FilePath, [Decl l])] -&gt; [ErrorInContext] -&gt; Check l Checked)
+-&gt; Check n Checked
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621680431974"><span class="annot"><span class="annottext">[(FilePath, [Decl l])]
+</span><a href="#local-6989586621680431974"><span class="hs-identifier hs-var">decls</span></a></span></span><span> </span><span id="local-6989586621680431975"><span class="annot"><span class="annottext">[ErrorInContext]
+</span><a href="#local-6989586621680431975"><span class="hs-identifier hs-var">errs</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-59"></span><span>        </span><span id="local-6989586621680431976"><span class="annot"><a href="#local-6989586621680431976"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Scope l -&gt; Context l -&gt; ContextWithScope l
+forall (n :: S). Scope n -&gt; Context n -&gt; ContextWithScope n
+</span><a href="Rzk.Check.Context.html#ContextWithScope"><span class="hs-identifier hs-var">ContextWithScope</span></a></span><span> </span><span class="annot"><span class="annottext">(Scope l -&gt; Context l -&gt; ContextWithScope l)
+-&gt; Check l (Scope l) -&gt; Check l (Context l -&gt; ContextWithScope l)
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="annottext">Check l (Scope l)
+forall (n :: S). Check n (Scope n)
+</span><a href="Rzk.Check.Monad.html#askScope"><span class="hs-identifier hs-var">askScope</span></a></span><span> </span><span class="annot"><span class="annottext">Check l (Context l -&gt; ContextWithScope l)
+-&gt; Check l (Context l) -&gt; Check l (ContextWithScope l)
+forall a b. Check l (a -&gt; b) -&gt; Check l a -&gt; Check l b
+forall (f :: * -&gt; *) a b. Applicative f =&gt; f (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;*&gt;</span></span><span> </span><span class="annot"><span class="annottext">Check l (Context l)
+forall (n :: S). Check n (Context n)
+</span><a href="Rzk.Check.Monad.html#askContext"><span class="hs-identifier hs-var">askContext</span></a></span><span>
+</span><span id="line-60"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">pure</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680431976"><span class="hs-identifier hs-type">ctx</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680431974"><span class="hs-identifier hs-type">decls</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680431975"><span class="hs-identifier hs-type">errs</span></a></span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span class="hs-special">)</span><span>
+</span><span id="line-61"></span><span>      </span><span id="local-6989586621680431980"><span class="annot"><span class="annottext">warnings :: [Warning]
+</span><a href="#local-6989586621680431980"><span class="hs-identifier hs-var hs-var">warnings</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">[Warning] -&gt; [Warning]
+forall a. [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">reverse</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">CheckLog -&gt; [Warning]
+</span><a href="Rzk.Check.Monad.html#logWarnings"><span class="hs-identifier hs-var">logWarnings</span></a></span><span> </span><span class="annot"><span class="annottext">CheckLog
+</span><a href="#local-6989586621680431960"><span class="hs-identifier hs-var">log'</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-62"></span><span>      </span><span id="local-6989586621680431983"><span class="annot"><span class="annottext">hints :: [Hint]
+</span><a href="#local-6989586621680431983"><span class="hs-identifier hs-var hs-var">hints</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">[Hint] -&gt; [Hint]
+forall a. [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">reverse</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">CheckLog -&gt; [Hint]
+</span><a href="Rzk.Check.Monad.html#logHints"><span class="hs-identifier hs-var">logHints</span></a></span><span> </span><span class="annot"><span class="annottext">CheckLog
+</span><a href="#local-6989586621680431960"><span class="hs-identifier hs-var">log'</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-63"></span><span>      </span><span id="local-6989586621680431985"><span class="annot"><span class="annottext">holes :: [HoleInfo]
+</span><a href="#local-6989586621680431985"><span class="hs-identifier hs-var hs-var">holes</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">[HoleInfo] -&gt; [HoleInfo]
+forall a. [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">reverse</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">CheckLog -&gt; [HoleInfo]
+</span><a href="Rzk.Check.Monad.html#logHoles"><span class="hs-identifier hs-var">logHoles</span></a></span><span> </span><span class="annot"><span class="annottext">CheckLog
+</span><a href="#local-6989586621680431960"><span class="hs-identifier hs-var">log'</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-64"></span><span>      </span><span id="local-6989586621680431987"><span class="annot"><span class="annottext">checked :: Checked
+</span><a href="#local-6989586621680431987"><span class="hs-identifier hs-var hs-var">checked</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Either ErrorInContext Checked
+</span><a href="#local-6989586621680431959"><span class="hs-identifier hs-var">result</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-65"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">Right</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-type">Checked</span></a></span><span> </span><span id="local-6989586621680431990"><span class="annot"><span class="annottext">ContextWithScope n
+</span><a href="#local-6989586621680431990"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621680431991"><span class="annot"><span class="annottext">[(FilePath, [Decl n])]
+</span><a href="#local-6989586621680431991"><span class="hs-identifier hs-var">decls</span></a></span></span><span> </span><span id="local-6989586621680431992"><span class="annot"><span class="annottext">[ErrorInContext]
+</span><a href="#local-6989586621680431992"><span class="hs-identifier hs-var">errs</span></a></span></span><span> </span><span class="annot"><span class="annottext">[Warning]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">[Hint]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">[HoleInfo]
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">ContextWithScope n
+-&gt; [(FilePath, [Decl n])]
+-&gt; [ErrorInContext]
+-&gt; [Warning]
+-&gt; [Hint]
+-&gt; [HoleInfo]
+-&gt; Checked
+forall (n :: S).
+Distinct n =&gt;
+ContextWithScope n
+-&gt; [(FilePath, [Decl n])]
+-&gt; [ErrorInContext]
+-&gt; [Warning]
+-&gt; [Hint]
+-&gt; [HoleInfo]
+-&gt; Checked
+</span><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-var">Checked</span></a></span><span> </span><span class="annot"><span class="annottext">ContextWithScope n
+</span><a href="#local-6989586621680431990"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">[(FilePath, [Decl n])]
+</span><a href="#local-6989586621680431991"><span class="hs-identifier hs-var">decls</span></a></span><span> </span><span class="annot"><span class="annottext">[ErrorInContext]
+</span><a href="#local-6989586621680431992"><span class="hs-identifier hs-var">errs</span></a></span><span> </span><span class="annot"><span class="annottext">[Warning]
+</span><a href="#local-6989586621680431980"><span class="hs-identifier hs-var">warnings</span></a></span><span> </span><span class="annot"><span class="annottext">[Hint]
+</span><a href="#local-6989586621680431983"><span class="hs-identifier hs-var">hints</span></a></span><span> </span><span class="annot"><span class="annottext">[HoleInfo]
+</span><a href="#local-6989586621680431985"><span class="hs-identifier hs-var">holes</span></a></span><span>
+</span><span id="line-66"></span><span>        </span><span class="annot"><span class="hs-identifier hs-type">Left</span></span><span> </span><span id="local-6989586621680431993"><span class="annot"><span class="annottext">ErrorInContext
+</span><a href="#local-6989586621680431993"><span class="hs-identifier hs-var">err</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">ContextWithScope n
+-&gt; [(FilePath, [Decl n])]
+-&gt; [ErrorInContext]
+-&gt; [Warning]
+-&gt; [Hint]
+-&gt; [HoleInfo]
+-&gt; Checked
+forall (n :: S).
+Distinct n =&gt;
+ContextWithScope n
+-&gt; [(FilePath, [Decl n])]
+-&gt; [ErrorInContext]
+-&gt; [Warning]
+-&gt; [Hint]
+-&gt; [HoleInfo]
+-&gt; Checked
+</span><a href="Rzk.Check.html#Checked"><span class="hs-identifier hs-var">Checked</span></a></span><span> </span><span class="annot"><span class="annottext">ContextWithScope n
+</span><a href="#local-6989586621680431957"><span class="hs-identifier hs-var">prefix</span></a></span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">ErrorInContext
+</span><a href="#local-6989586621680431993"><span class="hs-identifier hs-var">err</span></a></span><span class="hs-special">]</span><span> </span><span class="annot"><span class="annottext">[Warning]
+</span><a href="#local-6989586621680431980"><span class="hs-identifier hs-var">warnings</span></a></span><span> </span><span class="annot"><span class="annottext">[Hint]
+</span><a href="#local-6989586621680431983"><span class="hs-identifier hs-var">hints</span></a></span><span> </span><span class="annot"><span class="annottext">[HoleInfo]
+</span><a href="#local-6989586621680431985"><span class="hs-identifier hs-var">holes</span></a></span><span>
+</span><span id="line-67"></span><span>  </span><span class="hs-keyword">in</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Checked
+</span><a href="#local-6989586621680431987"><span class="hs-identifier hs-var">checked</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[(VarIdent, BinderTypeView)]
+-&gt; Maybe [(VarIdent, BinderTypeView)]
+-&gt; [(VarIdent, BinderTypeView)]
+forall a. a -&gt; Maybe a -&gt; a
+</span><span class="hs-identifier hs-var">fromMaybe</span></span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">CheckLog -&gt; Maybe [(VarIdent, BinderTypeView)]
+</span><a href="Rzk.Check.Monad.html#logBinderTypes"><span class="hs-identifier hs-var">logBinderTypes</span></a></span><span> </span><span class="annot"><span class="annottext">CheckLog
+</span><a href="#local-6989586621680431960"><span class="hs-identifier hs-var">log'</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-68"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-69"></span><span>    </span><span id="local-6989586621680431961"><span class="annot"><span class="annottext">run :: ContextWithScope n
+-&gt; Check n Checked -&gt; (Either ErrorInContext Checked, CheckLog)
+</span><a href="#local-6989586621680431961"><span class="hs-identifier hs-var hs-var">run</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">if</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><a href="#local-6989586621680431953"><span class="hs-identifier hs-var">collectBinders</span></a></span><span> </span><span class="hs-keyword">then</span><span> </span><span class="annot"><span class="annottext">ContextWithScope n
+-&gt; Check n Checked -&gt; (Either ErrorInContext Checked, CheckLog)
+forall (n :: S) a.
+ContextWithScope n
+-&gt; Check n a -&gt; (Either ErrorInContext a, CheckLog)
+</span><a href="Rzk.Check.Monad.html#runCheckWithBinderTypes"><span class="hs-identifier hs-var">runCheckWithBinderTypes</span></a></span><span> </span><span class="hs-keyword">else</span><span> </span><span class="annot"><span class="annottext">ContextWithScope n
+-&gt; Check n Checked -&gt; (Either ErrorInContext Checked, CheckLog)
+forall (n :: S) a.
+ContextWithScope n
+-&gt; Check n a -&gt; (Either ErrorInContext a, CheckLog)
+</span><a href="Rzk.Check.Monad.html#runCheck"><span class="hs-identifier hs-var">runCheck</span></a></span><span>
+</span><span id="line-70"></span></pre></body></html>

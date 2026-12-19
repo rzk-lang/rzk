@@ -1,0 +1,379 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE FlexibleContexts      #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE FlexibleInstances     #-}</span><span>
+</span><span id="line-3"></span><span class="hs-comment">-- With let-generalisation, GHC reports free-foil's 'Foil.DExt' in a</span><span>
+</span><span id="line-4"></span><span class="hs-comment">-- signature as a constraint it could simplify by its instance.</span><span>
+</span><span id="line-5"></span><span class="hs-pragma">{-# LANGUAGE MonoLocalBinds        #-}</span><span>
+</span><span id="line-6"></span><span class="hs-pragma">{-# LANGUAGE MultiParamTypeClasses #-}</span><span>
+</span><span id="line-7"></span><span class="hs-comment">-- | Top-level definitions as a context. A program @x&#8321; = t&#8321;; &#8230;; x&#8342; = t&#8342;; t@</span><span>
+</span><span id="line-8"></span><span class="hs-comment">-- is the context that defines @x&#8321; &#8230; x&#8342;@ in turn, each body in the context</span><span>
+</span><span id="line-9"></span><span class="hs-comment">-- of the names before it, and @t@ is normalised in it with</span><span>
+</span><span id="line-10"></span><span class="hs-comment">-- 'FreeFoil.NbE.nf'. The definitions are non-recursive. A body is evaluated</span><span>
+</span><span id="line-11"></span><span class="hs-comment">-- at most once, and only when its name is used.</span><span>
+</span><span id="line-12"></span><span class="hs-comment">--</span><span>
+</span><span id="line-13"></span><span class="hs-comment">-- A defined name evaluates to a glued value: the name beside the lazy value</span><span>
+</span><span id="line-14"></span><span class="hs-comment">-- of its body. This follows the glued evaluation of Kov&#225;cs (smalltt, and</span><span>
+</span><span id="line-15"></span><span class="hs-comment">-- @GluedEval@ of the elaboration zoo). Readback follows the</span><span>
+</span><span id="line-16"></span><span class="hs-comment">-- context's 'Unfolding': 'Unfolded' gives the normal form, 'Folded' keeps</span><span>
+</span><span id="line-17"></span><span class="hs-comment">-- the defined names. Conversion compares glued values as smalltt does</span><span>
+</span><span id="line-18"></span><span class="hs-comment">-- ('Approximation'), whichever side readback follows.</span><span>
+</span><span id="line-19"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html"><span class="hs-identifier">FreeFoil.NbE.Definitions</span></a></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier">Defined</span></a></span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Unfolding"><span class="hs-identifier">Unfolding</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#noDefinitions"><span class="hs-identifier">noDefinitions</span></a></span><span>
+</span><span id="line-23"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#withUnfolding"><span class="hs-identifier">withUnfolding</span></a></span><span>
+</span><span id="line-24"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#define"><span class="hs-identifier">define</span></a></span><span>
+</span><span id="line-25"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#defineValue"><span class="hs-identifier">defineValue</span></a></span><span>
+</span><span id="line-26"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-27"></span><span>
+</span><span id="line-28"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil</span></span><span>          </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Foil</span></span><span>
+</span><span id="line-29"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Control.Monad.Foil.Internal</span></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Foil</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Name</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">Substitution</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-30"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad.Free.Foil</span></span><span>     </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">AST</span></span><span class="hs-special">)</span><span>
+</span><span id="line-31"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.Bifunctor</span></span><span>              </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">Bifunctor</span></span><span class="hs-special">)</span><span>
+</span><span id="line-32"></span><span>
+</span><span id="line-33"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.IntMap</span></span><span>                 </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">IntMap</span></span><span>
+</span><span id="line-34"></span><span>
+</span><span id="line-35"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="FreeFoil.NbE.html"><span class="hs-identifier">FreeFoil.NbE</span></a></span><span>                </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.html#Eval"><span class="hs-identifier">Eval</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#GlueSpeculation"><span class="hs-identifier">GlueSpeculation</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#HasDefinitions"><span class="hs-identifier">HasDefinitions</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Internal.Value.html#Value"><span class="hs-identifier">Value</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#eval"><span class="hs-identifier">eval</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-36"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="FreeFoil.NbE.Internal.Value.html"><span class="hs-identifier">FreeFoil.NbE.Internal.Value</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Internal.Value.html#Value%27"><span class="hs-identifier">Value'</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-37"></span><span>
+</span><span id="line-38"></span><span class="annot"><span class="hs-comment">-- | Which side of a defined name readback follows.</span></span><span>
+</span><span id="line-39"></span><span class="hs-keyword">data</span><span> </span><span id="Unfolding"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Unfolding"><span class="hs-identifier hs-var">Unfolding</span></a></span></span><span>
+</span><span id="line-40"></span><span>  </span><span class="hs-glyph">=</span><span> </span><span id="Folded"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Folded"><span class="hs-identifier hs-var">Folded</span></a></span></span><span>    </span><span class="annot"><span class="hs-comment">-- ^ Keep the defined names.</span></span><span>
+</span><span id="line-41"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="Unfolded"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Unfolded"><span class="hs-identifier hs-var">Unfolded</span></a></span></span><span>  </span><span class="annot"><span class="hs-comment">-- ^ Unfold every definition: the normal form.</span></span><span>
+</span><span id="line-42"></span><span>
+</span><span id="line-43"></span><span class="hs-comment">-- | The state of a conversion check, after smalltt's approximate</span><span>
+</span><span id="line-44"></span><span class="hs-comment">-- conversion checking (@unify@ in its @src/Unification.hs@). A check starts</span><span>
+</span><span id="line-45"></span><span class="hs-comment">-- 'Rigid'. Two glued values of one defined name compare their folded sides</span><span>
+</span><span id="line-46"></span><span class="hs-comment">-- 'Flex', which unfolds nothing and fails where it would have to. If that</span><span>
+</span><span id="line-47"></span><span class="hs-comment">-- fails, they compare their unfolded sides 'Full', which unfolds every</span><span>
+</span><span id="line-48"></span><span class="hs-comment">-- glued value at once and compares no folded sides again. So a check tries</span><span>
+</span><span id="line-49"></span><span class="hs-comment">-- the folded sides at most once on any path to a subterm.</span><span>
+</span><span id="line-50"></span><span class="hs-keyword">data</span><span> </span><span id="Approximation"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Approximation"><span class="hs-identifier hs-var">Approximation</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="Rigid"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Rigid"><span class="hs-identifier hs-var">Rigid</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span id="Flex"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Flex"><span class="hs-identifier hs-var">Flex</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span id="Full"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Full"><span class="hs-identifier hs-var">Full</span></a></span></span><span>
+</span><span id="line-51"></span><span>
+</span><span id="line-52"></span><span class="hs-comment">-- | A context of definitions: the values of the names it defines, the side</span><span>
+</span><span id="line-53"></span><span class="hs-comment">-- of a defined name that readback follows, and the state of conversion.</span><span>
+</span><span id="line-54"></span><span class="hs-keyword">data</span><span> </span><span id="Defined"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-var">Defined</span></a></span></span><span> </span><span id="local-6989586621679075898"><span class="annot"><a href="#local-6989586621679075898"><span class="hs-identifier hs-type">binder</span></a></span></span><span> </span><span id="local-6989586621679075899"><span class="annot"><a href="#local-6989586621679075899"><span class="hs-identifier hs-type">sig</span></a></span></span><span> </span><span id="local-6989586621679075900"><span class="annot"><a href="#local-6989586621679075900"><span class="hs-identifier hs-type">n</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="Defined"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-var">Defined</span></a></span></span><span>
+</span><span id="line-55"></span><span>  </span><span class="hs-special">{</span><span> </span><span id="definedUnfolding"><span class="annot"><span class="annottext">forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Defined binder sig n -&gt; Unfolding
+</span><a href="FreeFoil.NbE.Definitions.html#definedUnfolding"><span class="hs-identifier hs-var hs-var">definedUnfolding</span></a></span></span><span>     </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Unfolding"><span class="hs-identifier hs-type">Unfolding</span></a></span><span>
+</span><span id="line-56"></span><span>  </span><span class="hs-special">,</span><span> </span><span id="definedApproximation"><span class="annot"><span class="annottext">forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Defined binder sig n -&gt; Approximation
+</span><a href="FreeFoil.NbE.Definitions.html#definedApproximation"><span class="hs-identifier hs-var hs-var">definedApproximation</span></a></span></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Approximation"><span class="hs-identifier hs-type">Approximation</span></a></span><span>
+</span><span id="line-57"></span><span>  </span><span class="hs-special">,</span><span> </span><span id="definedValues"><span class="annot"><span class="annottext">forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Defined binder sig n -&gt; Substitution (Value binder sig) n n
+</span><a href="FreeFoil.NbE.Definitions.html#definedValues"><span class="hs-identifier hs-var hs-var">definedValues</span></a></span></span><span>        </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Foil.Substitution</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Internal.Value.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075898"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075899"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><a href="#local-6989586621679075900"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075900"><span class="hs-identifier hs-type">n</span></a></span><span>
+</span><span id="line-58"></span><span>  </span><span class="hs-special">}</span><span>
+</span><span id="line-59"></span><span>
+</span><span id="line-60"></span><span class="hs-comment">-- | Under a binder the context defines the same names. The keys are renamed</span><span>
+</span><span id="line-61"></span><span class="hs-comment">-- through free-foil's internal constructor, as free-foil does for</span><span>
+</span><span id="line-62"></span><span class="hs-comment">-- 'Foil.NameSet', since free-foil has no instance for a substitution from a</span><span>
+</span><span id="line-63"></span><span class="hs-comment">-- scope to itself.</span><span>
+</span><span id="line-64"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679075923"><span id="local-6989586621679075924"><span class="annot"><span class="hs-identifier hs-type">Bifunctor</span></span><span> </span><span class="annot"><a href="#local-6989586621679075923"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Foil.Sinkable</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075924"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075923"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-65"></span><span>  </span><span id="local-6989586621679076047"><span class="annot"><span class="annottext">sinkabilityProof :: forall (n :: S) (l :: S).
+(Name n -&gt; Name l) -&gt; Defined binder sig n -&gt; Defined binder sig l
+</span><a href="#local-6989586621679076047"><span class="hs-identifier hs-var hs-var hs-var">sinkabilityProof</span></a></span></span><span> </span><span id="local-6989586621679076049"><span class="annot"><span class="annottext">Name n -&gt; Name l
+</span><a href="#local-6989586621679076049"><span class="hs-identifier hs-var">rename</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span id="local-6989586621679076050"><span class="annot"><span class="annottext">Unfolding
+</span><a href="#local-6989586621679076050"><span class="hs-identifier hs-var">unfolding</span></a></span></span><span> </span><span id="local-6989586621679076051"><span class="annot"><span class="annottext">Approximation
+</span><a href="#local-6989586621679076051"><span class="hs-identifier hs-var">approximation</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Foil.UnsafeSubstitution</span></span><span> </span><span id="local-6989586621679076053"><span class="annot"><span class="annottext">IntMap (Value binder sig n)
+</span><a href="#local-6989586621679076053"><span class="hs-identifier hs-var">values</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-66"></span><span>    </span><span class="annot"><span class="annottext">Unfolding
+-&gt; Approximation
+-&gt; Substitution (Value' 'MayGlue binder sig) l l
+-&gt; Defined binder sig l
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Unfolding
+-&gt; Approximation
+-&gt; Substitution (Value binder sig) n n
+-&gt; Defined binder sig n
+</span><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-var">Defined</span></a></span><span> </span><span class="annot"><span class="annottext">Unfolding
+</span><a href="#local-6989586621679076050"><span class="hs-identifier hs-var">unfolding</span></a></span><span> </span><span class="annot"><span class="annottext">Approximation
+</span><a href="#local-6989586621679076051"><span class="hs-identifier hs-var">approximation</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">IntMap (Value binder sig l)
+-&gt; Substitution (Value' 'MayGlue binder sig) l l
+forall (e :: S -&gt; *) (i :: S) (o :: S).
+IntMap (e o) -&gt; Substitution e i o
+</span><span class="hs-identifier hs-var">Foil.UnsafeSubstitution</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[(Key, Value binder sig l)] -&gt; IntMap (Value binder sig l)
+forall a. [(Key, a)] -&gt; IntMap a
+</span><span class="hs-identifier hs-var">IntMap.fromList</span></span><span>
+</span><span id="line-67"></span><span>      </span><span class="hs-special">[</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name l -&gt; Key
+forall (l :: S). Name l -&gt; Key
+</span><span class="hs-identifier hs-var">Foil.nameId</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name n -&gt; Name l
+</span><a href="#local-6989586621679076049"><span class="hs-identifier hs-var">rename</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Key -&gt; Name n
+forall (n :: S). Key -&gt; Name n
+</span><span class="hs-identifier hs-var">Foil.UnsafeName</span></span><span> </span><span class="annot"><span class="annottext">Key
+</span><a href="#local-6989586621679076057"><span class="hs-identifier hs-var">k</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">(Name n -&gt; Name l) -&gt; Value binder sig n -&gt; Value binder sig l
+forall (n :: S) (l :: S).
+(Name n -&gt; Name l)
+-&gt; Value' 'MayGlue binder sig n -&gt; Value' 'MayGlue binder sig l
+forall (e :: S -&gt; *) (n :: S) (l :: S).
+Sinkable e =&gt;
+(Name n -&gt; Name l) -&gt; e n -&gt; e l
+</span><span class="hs-identifier hs-var">Foil.sinkabilityProof</span></span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Name l
+</span><a href="#local-6989586621679076049"><span class="hs-identifier hs-var">rename</span></a></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076058"><span class="hs-identifier hs-var">v</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-68"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="hs-special">(</span><span id="local-6989586621679076057"><span class="annot"><span class="annottext">Key
+</span><a href="#local-6989586621679076057"><span class="hs-identifier hs-var">k</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621679076058"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076058"><span class="hs-identifier hs-var">v</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">IntMap (Value binder sig n) -&gt; [(Key, Value binder sig n)]
+forall a. IntMap a -&gt; [(Key, a)]
+</span><span class="hs-identifier hs-var">IntMap.toList</span></span><span> </span><span class="annot"><span class="annottext">IntMap (Value binder sig n)
+</span><a href="#local-6989586621679076053"><span class="hs-identifier hs-var">values</span></a></span><span> </span><span class="hs-special">]</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-69"></span><span>
+</span><span id="line-70"></span><span class="hs-comment">-- | A defined name is glued to its value, any other name is a neutral.</span><span>
+</span><span id="line-71"></span><span class="hs-comment">-- Conversion follows smalltt's states ('Approximation').</span><span>
+</span><span id="line-72"></span><span class="hs-keyword">instance</span><span> </span><span id="local-6989586621679075954"><span id="local-6989586621679075955"><span class="annot"><span class="hs-identifier hs-type">Bifunctor</span></span><span> </span><span class="annot"><a href="#local-6989586621679075954"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="hs-glyph">=&gt;</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#HasDefinitions"><span class="hs-identifier hs-type">HasDefinitions</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075955"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075954"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><a href="#local-6989586621679075955"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075954"><span class="hs-identifier hs-type">sig</span></a></span></span></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-73"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#contextDefinition"><span class="hs-pragma hs-type">contextDefinition</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-74"></span><span>  </span><span id="local-6989586621679076068"><span class="annot"><span class="annottext">contextDefinition :: forall (n :: S).
+Scope n -&gt; Defined binder sig n -&gt; Name n -&gt; Value binder sig n
+</span><a href="FreeFoil.NbE.html#contextDefinition"><span class="hs-identifier hs-var hs-var hs-var">contextDefinition</span></a></span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><span class="annottext">Unfolding
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">Approximation
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Foil.UnsafeSubstitution</span></span><span> </span><span id="local-6989586621679076069"><span class="annot"><span class="annottext">IntMap (Value binder sig n)
+</span><a href="#local-6989586621679076069"><span class="hs-identifier hs-var">values</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span id="local-6989586621679076070"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076070"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-75"></span><span>    </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Key -&gt; IntMap (Value binder sig n) -&gt; Maybe (Value binder sig n)
+forall a. Key -&gt; IntMap a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">IntMap.lookup</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name n -&gt; Key
+forall (l :: S). Name l -&gt; Key
+</span><span class="hs-identifier hs-var">Foil.nameId</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076070"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">IntMap (Value binder sig n)
+</span><a href="#local-6989586621679076069"><span class="hs-identifier hs-var">values</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-76"></span><span>      </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621679076072"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076072"><span class="hs-identifier hs-var">value</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Name n
+-&gt; Value binder sig n -&gt; Value binder sig n -&gt; Value binder sig n
+forall (n :: S) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (g :: Glue).
+Name n
+-&gt; Value binder sig n
+-&gt; Value binder sig n
+-&gt; Value' g binder sig n
+</span><a href="FreeFoil.NbE.Internal.Value.html#VGlued_"><span class="hs-identifier hs-var">VGlued_</span></a></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076070"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Name n -&gt; Value binder sig n
+forall (n :: S) (g :: Glue) (binder :: S -&gt; S -&gt; *)
+       (sig :: * -&gt; * -&gt; *).
+Name n -&gt; Value' g binder sig n
+</span><a href="FreeFoil.NbE.Internal.Value.html#VVar_"><span class="hs-identifier hs-var">VVar_</span></a></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076070"><span class="hs-identifier hs-var">x</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076072"><span class="hs-identifier hs-var">value</span></a></span><span>
+</span><span id="line-77"></span><span>      </span><span class="annot"><span class="annottext">Maybe (Value binder sig n)
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Value binder sig n
+forall (n :: S) (g :: Glue) (binder :: S -&gt; S -&gt; *)
+       (sig :: * -&gt; * -&gt; *).
+Name n -&gt; Value' g binder sig n
+</span><a href="FreeFoil.NbE.Internal.Value.html#VVar_"><span class="hs-identifier hs-var">VVar_</span></a></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076070"><span class="hs-identifier hs-var">x</span></a></span><span>
+</span><span id="line-78"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#contextUnfolding"><span class="hs-pragma hs-type">contextUnfolding</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-79"></span><span>  </span><span id="local-6989586621679076076"><span class="annot"><span class="annottext">contextUnfolding :: forall (n :: S).
+Scope n
+-&gt; Defined binder sig n
+-&gt; Value binder sig n
+-&gt; Value binder sig n
+-&gt; Value binder sig n
+</span><a href="FreeFoil.NbE.html#contextUnfolding"><span class="hs-identifier hs-var hs-var hs-var">contextUnfolding</span></a></span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679076077"><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076077"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679076078"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076078"><span class="hs-identifier hs-var">folded</span></a></span></span><span> </span><span id="local-6989586621679076079"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076079"><span class="hs-identifier hs-var">unfolded</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n -&gt; Unfolding
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Defined binder sig n -&gt; Unfolding
+</span><a href="FreeFoil.NbE.Definitions.html#definedUnfolding"><span class="hs-identifier hs-var">definedUnfolding</span></a></span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076077"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-80"></span><span>    </span><span class="annot"><span class="annottext">Unfolding
+</span><a href="FreeFoil.NbE.Definitions.html#Folded"><span class="hs-identifier hs-var">Folded</span></a></span><span>   </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076078"><span class="hs-identifier hs-var">folded</span></a></span><span>
+</span><span id="line-81"></span><span>    </span><span class="annot"><span class="annottext">Unfolding
+</span><a href="FreeFoil.NbE.Definitions.html#Unfolded"><span class="hs-identifier hs-var">Unfolded</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076079"><span class="hs-identifier hs-var">unfolded</span></a></span><span>
+</span><span id="line-82"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#contextGlueSpeculation"><span class="hs-pragma hs-type">contextGlueSpeculation</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-83"></span><span>  </span><span id="local-6989586621679076084"><span class="annot"><span class="annottext">contextGlueSpeculation :: forall (n :: S).
+Scope n
+-&gt; Defined binder sig n
+-&gt; Name n
+-&gt; Value binder sig n
+-&gt; Name n
+-&gt; Value binder sig n
+-&gt; GlueSpeculation (Defined binder sig) n
+</span><a href="FreeFoil.NbE.html#contextGlueSpeculation"><span class="hs-identifier hs-var hs-var hs-var">contextGlueSpeculation</span></a></span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679076085"><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076085"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span id="local-6989586621679076086"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076086"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679076087"><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076087"><span class="hs-identifier hs-var">y</span></a></span></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n -&gt; Approximation
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Defined binder sig n -&gt; Approximation
+</span><a href="FreeFoil.NbE.Definitions.html#definedApproximation"><span class="hs-identifier hs-var">definedApproximation</span></a></span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076085"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-84"></span><span>    </span><span class="annot"><span class="annottext">Approximation
+</span><a href="FreeFoil.NbE.Definitions.html#Rigid"><span class="hs-identifier hs-var">Rigid</span></a></span><span>
+</span><span id="line-85"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076086"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Name n -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076087"><span class="hs-identifier hs-var">y</span></a></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+-&gt; Maybe (Defined binder sig n)
+-&gt; GlueSpeculation (Defined binder sig) n
+forall (ctx :: S -&gt; *) (n :: S).
+ctx n -&gt; Maybe (ctx n) -&gt; GlueSpeculation ctx n
+</span><a href="FreeFoil.NbE.html#TryFolded"><span class="hs-identifier hs-var">TryFolded</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076085"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">{</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#definedApproximation"><span class="hs-identifier hs-var">definedApproximation</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Flex"><span class="hs-identifier hs-type">Flex</span></a></span><span> </span><span class="hs-special">}</span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Defined binder sig n -&gt; Maybe (Defined binder sig n)
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076085"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">{</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#definedApproximation"><span class="hs-identifier hs-var">definedApproximation</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Full"><span class="hs-identifier hs-type">Full</span></a></span><span> </span><span class="hs-special">}</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-86"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n -&gt; GlueSpeculation (Defined binder sig) n
+forall (ctx :: S -&gt; *) (n :: S). ctx n -&gt; GlueSpeculation ctx n
+</span><a href="FreeFoil.NbE.html#CompareUnfolded"><span class="hs-identifier hs-var">CompareUnfolded</span></a></span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076085"><span class="hs-identifier hs-var">ctx</span></a></span><span>
+</span><span id="line-87"></span><span>    </span><span class="annot"><span class="annottext">Approximation
+</span><a href="FreeFoil.NbE.Definitions.html#Flex"><span class="hs-identifier hs-var">Flex</span></a></span><span>
+</span><span id="line-88"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076086"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="annot"><span class="annottext">Name n -&gt; Name n -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><a href="#local-6989586621679076087"><span class="hs-identifier hs-var">y</span></a></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+-&gt; Maybe (Defined binder sig n)
+-&gt; GlueSpeculation (Defined binder sig) n
+forall (ctx :: S -&gt; *) (n :: S).
+ctx n -&gt; Maybe (ctx n) -&gt; GlueSpeculation ctx n
+</span><a href="FreeFoil.NbE.html#TryFolded"><span class="hs-identifier hs-var">TryFolded</span></a></span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076085"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Defined binder sig n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-89"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">GlueSpeculation (Defined binder sig) n
+forall (ctx :: S -&gt; *) (n :: S). GlueSpeculation ctx n
+</span><a href="FreeFoil.NbE.html#Unrelated"><span class="hs-identifier hs-var">Unrelated</span></a></span><span>
+</span><span id="line-90"></span><span>    </span><span class="annot"><span class="annottext">Approximation
+</span><a href="FreeFoil.NbE.Definitions.html#Full"><span class="hs-identifier hs-var">Full</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n -&gt; GlueSpeculation (Defined binder sig) n
+forall (ctx :: S -&gt; *) (n :: S). ctx n -&gt; GlueSpeculation ctx n
+</span><a href="FreeFoil.NbE.html#CompareUnfolded"><span class="hs-identifier hs-var">CompareUnfolded</span></a></span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076085"><span class="hs-identifier hs-var">ctx</span></a></span><span>
+</span><span id="line-91"></span><span>  </span><span class="hs-pragma">{-# INLINE</span><span> </span><span class="annot"><a href="FreeFoil.NbE.html#contextUnfoldGlued"><span class="hs-pragma hs-type">contextUnfoldGlued</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-92"></span><span>  </span><span id="local-6989586621679076092"><span class="annot"><span class="annottext">contextUnfoldGlued :: forall (n :: S).
+Scope n
+-&gt; Defined binder sig n
+-&gt; Name n
+-&gt; Value binder sig n
+-&gt; Maybe (Defined binder sig n)
+</span><a href="FreeFoil.NbE.html#contextUnfoldGlued"><span class="hs-identifier hs-var hs-var hs-var">contextUnfoldGlued</span></a></span></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621679076093"><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076093"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span class="annot"><span class="annottext">Name n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">Value binder sig n
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n -&gt; Approximation
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Defined binder sig n -&gt; Approximation
+</span><a href="FreeFoil.NbE.Definitions.html#definedApproximation"><span class="hs-identifier hs-var">definedApproximation</span></a></span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076093"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-93"></span><span>    </span><span class="annot"><span class="annottext">Approximation
+</span><a href="FreeFoil.NbE.Definitions.html#Flex"><span class="hs-identifier hs-var">Flex</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Maybe (Defined binder sig n)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-94"></span><span>    </span><span class="annot"><span class="annottext">Approximation
+</span><span class="hs-identifier">_</span></span><span>    </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n -&gt; Maybe (Defined binder sig n)
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076093"><span class="hs-identifier hs-var">ctx</span></a></span><span>
+</span><span id="line-95"></span><span>
+</span><span id="line-96"></span><span class="hs-comment">-- | The context that defines no names, whose readback unfolds every</span><span>
+</span><span id="line-97"></span><span class="hs-comment">-- definition.</span><span>
+</span><span id="line-98"></span><span id="local-6989586621679075970"><span id="local-6989586621679075971"><span id="local-6989586621679075972"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#noDefinitions"><span class="hs-identifier hs-type">noDefinitions</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075970"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075971"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075972"><span class="hs-identifier hs-type">n</span></a></span></span></span></span><span>
+</span><span id="line-99"></span><span id="noDefinitions"><span class="annot"><span class="annottext">noDefinitions :: forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Defined binder sig n
+</span><a href="FreeFoil.NbE.Definitions.html#noDefinitions"><span class="hs-identifier hs-var hs-var">noDefinitions</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Unfolding
+-&gt; Approximation
+-&gt; Substitution (Value binder sig) n n
+-&gt; Defined binder sig n
+forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Unfolding
+-&gt; Approximation
+-&gt; Substitution (Value binder sig) n n
+-&gt; Defined binder sig n
+</span><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-var">Defined</span></a></span><span> </span><span class="annot"><span class="annottext">Unfolding
+</span><a href="FreeFoil.NbE.Definitions.html#Unfolded"><span class="hs-identifier hs-var">Unfolded</span></a></span><span> </span><span class="annot"><span class="annottext">Approximation
+</span><a href="FreeFoil.NbE.Definitions.html#Rigid"><span class="hs-identifier hs-var">Rigid</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) n n
+forall (e :: S -&gt; *) (i :: S). InjectName e =&gt; Substitution e i i
+</span><span class="hs-identifier hs-var">Foil.identitySubst</span></span><span>
+</span><span id="line-100"></span><span>
+</span><span id="line-101"></span><span class="annot"><span class="hs-comment">-- | The same definitions, read back on the given side.</span></span><span>
+</span><span id="line-102"></span><span id="local-6989586621679075982"><span id="local-6989586621679075983"><span id="local-6989586621679075984"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#withUnfolding"><span class="hs-identifier hs-type">withUnfolding</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Unfolding"><span class="hs-identifier hs-type">Unfolding</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075982"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075983"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075984"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075982"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075983"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075984"><span class="hs-identifier hs-type">n</span></a></span></span></span></span><span>
+</span><span id="line-103"></span><span id="withUnfolding"><span class="annot"><span class="annottext">withUnfolding :: forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S).
+Unfolding -&gt; Defined binder sig n -&gt; Defined binder sig n
+</span><a href="FreeFoil.NbE.Definitions.html#withUnfolding"><span class="hs-identifier hs-var hs-var">withUnfolding</span></a></span></span><span> </span><span id="local-6989586621679076097"><span class="annot"><span class="annottext">Unfolding
+</span><a href="#local-6989586621679076097"><span class="hs-identifier hs-var">unfolding</span></a></span></span><span> </span><span id="local-6989586621679076098"><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076098"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076098"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">{</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#definedUnfolding"><span class="hs-identifier hs-var">definedUnfolding</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="#local-6989586621679076097"><span class="hs-identifier hs-type">unfolding</span></a></span><span> </span><span class="hs-special">}</span><span>
+</span><span id="line-104"></span><span>
+</span><span id="line-105"></span><span class="annot"><span class="hs-comment">-- | The context under a binder whose name has a value.</span></span><span>
+</span><span id="line-106"></span><span id="local-6989586621679075988"><span id="local-6989586621679075989"><span id="local-6989586621679075990"><span id="local-6989586621679075993"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#defineValue"><span class="hs-identifier hs-type">defineValue</span></a></span><span> </span><span class="hs-glyph">::</span><span>
+</span><span id="line-107"></span><span>  </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Bifunctor</span></span><span> </span><span class="annot"><a href="#local-6989586621679075988"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Foil.DExt</span></span><span> </span><span class="annot"><a href="#local-6989586621679075989"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075990"><span class="hs-identifier hs-type">l</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span>
+</span><span id="line-108"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Foil.NameBinder</span></span><span> </span><span class="annot"><a href="#local-6989586621679075989"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075990"><span class="hs-identifier hs-type">l</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-109"></span><span>  </span><span class="annot"><a href="FreeFoil.NbE.Internal.Value.html#Value"><span class="hs-identifier hs-type">Value</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075993"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075988"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075989"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-110"></span><span>  </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075993"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075988"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075989"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-111"></span><span>  </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075993"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075988"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679075990"><span class="hs-identifier hs-type">l</span></a></span></span></span></span></span><span>
+</span><span id="line-112"></span><span id="defineValue"><span class="annot"><span class="annottext">defineValue :: forall (sig :: * -&gt; * -&gt; *) (n :: S) (l :: S)
+       (binder :: S -&gt; S -&gt; *).
+(Bifunctor sig, DExt n l) =&gt;
+NameBinder n l
+-&gt; Value binder sig n
+-&gt; Defined binder sig n
+-&gt; Defined binder sig l
+</span><a href="FreeFoil.NbE.Definitions.html#defineValue"><span class="hs-identifier hs-var hs-var">defineValue</span></a></span></span><span> </span><span id="local-6989586621679076107"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679076107"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span id="local-6989586621679076108"><span class="annot"><span class="annottext">Value binder sig n
+</span><a href="#local-6989586621679076108"><span class="hs-identifier hs-var">value</span></a></span></span><span> </span><span id="local-6989586621679076109"><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076109"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-113"></span><span>  </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076109"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="hs-special">{</span><span> </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#definedValues"><span class="hs-identifier hs-var">definedValues</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Foil.addSubst</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Foil.sink</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#definedValues"><span class="hs-identifier hs-var">definedValues</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076109"><span class="hs-identifier hs-type">ctx</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><a href="#local-6989586621679076107"><span class="hs-identifier hs-type">x</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Foil.sink</span></span><span> </span><span class="annot"><a href="#local-6989586621679076108"><span class="hs-identifier hs-type">value</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">}</span><span>
+</span><span id="line-114"></span><span>
+</span><span id="line-115"></span><span class="hs-comment">-- | The context under a binder whose name has the value of a body. The body</span><span>
+</span><span id="line-116"></span><span class="hs-comment">-- may use the names defined before, and is evaluated when the name is first</span><span>
+</span><span id="line-117"></span><span class="hs-comment">-- used.</span><span>
+</span><span id="line-118"></span><span id="local-6989586621679076007"><span id="local-6989586621679076008"><span id="local-6989586621679076010"><span id="local-6989586621679076012"><span class="annot"><a href="FreeFoil.NbE.Definitions.html#define"><span class="hs-identifier hs-type">define</span></a></span><span> </span><span class="hs-glyph">::</span><span>
+</span><span id="line-119"></span><span>  </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.html#Eval"><span class="hs-identifier hs-type">Eval</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076007"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076008"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><a href="#local-6989586621679076007"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076008"><span class="hs-identifier hs-type">sig</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Foil.Distinct</span></span><span> </span><span class="annot"><a href="#local-6989586621679076010"><span class="hs-identifier hs-type">n</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Foil.DExt</span></span><span> </span><span class="annot"><a href="#local-6989586621679076010"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076012"><span class="hs-identifier hs-type">l</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=&gt;</span><span>
+</span><span id="line-120"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Foil.Scope</span></span><span> </span><span class="annot"><a href="#local-6989586621679076010"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-121"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Foil.NameBinder</span></span><span> </span><span class="annot"><a href="#local-6989586621679076010"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076012"><span class="hs-identifier hs-type">l</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-122"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">AST</span></span><span> </span><span class="annot"><a href="#local-6989586621679076007"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076008"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076010"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-123"></span><span>  </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076007"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076008"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076010"><span class="hs-identifier hs-type">n</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-124"></span><span>  </span><span class="annot"><a href="FreeFoil.NbE.Definitions.html#Defined"><span class="hs-identifier hs-type">Defined</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076007"><span class="hs-identifier hs-type">binder</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076008"><span class="hs-identifier hs-type">sig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621679076012"><span class="hs-identifier hs-type">l</span></a></span></span></span></span></span><span>
+</span><span id="line-125"></span><span id="define"><span class="annot"><span class="annottext">define :: forall (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *) (n :: S)
+       (l :: S).
+(Eval (Defined binder sig) binder sig, Distinct n, DExt n l) =&gt;
+Scope n
+-&gt; NameBinder n l
+-&gt; AST binder sig n
+-&gt; Defined binder sig n
+-&gt; Defined binder sig l
+</span><a href="FreeFoil.NbE.Definitions.html#define"><span class="hs-identifier hs-var hs-var">define</span></a></span></span><span> </span><span id="local-6989586621679076123"><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679076123"><span class="hs-identifier hs-var">scope</span></a></span></span><span> </span><span id="local-6989586621679076124"><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679076124"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span id="local-6989586621679076125"><span class="annot"><span class="annottext">AST binder sig n
+</span><a href="#local-6989586621679076125"><span class="hs-identifier hs-var">body</span></a></span></span><span> </span><span id="local-6989586621679076126"><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076126"><span class="hs-identifier hs-var">ctx</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+-&gt; Value binder sig n
+-&gt; Defined binder sig n
+-&gt; Defined binder sig l
+forall (sig :: * -&gt; * -&gt; *) (n :: S) (l :: S)
+       (binder :: S -&gt; S -&gt; *).
+(Bifunctor sig, DExt n l) =&gt;
+NameBinder n l
+-&gt; Value binder sig n
+-&gt; Defined binder sig n
+-&gt; Defined binder sig l
+</span><a href="FreeFoil.NbE.Definitions.html#defineValue"><span class="hs-identifier hs-var">defineValue</span></a></span><span> </span><span class="annot"><span class="annottext">NameBinder n l
+</span><a href="#local-6989586621679076124"><span class="hs-identifier hs-var">x</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Scope n
+-&gt; Defined binder sig n
+-&gt; Substitution (Value binder sig) n n
+-&gt; AST binder sig n
+-&gt; Value binder sig n
+forall (ctx :: S -&gt; *) (binder :: S -&gt; S -&gt; *) (sig :: * -&gt; * -&gt; *)
+       (o :: S) (i :: S).
+(Eval ctx binder sig, Distinct o, Distinct i) =&gt;
+Scope o
+-&gt; ctx o
+-&gt; Substitution (Value binder sig) i o
+-&gt; AST binder sig i
+-&gt; Value binder sig o
+</span><a href="FreeFoil.NbE.html#eval"><span class="hs-identifier hs-var">eval</span></a></span><span> </span><span class="annot"><span class="annottext">Scope n
+</span><a href="#local-6989586621679076123"><span class="hs-identifier hs-var">scope</span></a></span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076126"><span class="hs-identifier hs-var">ctx</span></a></span><span> </span><span class="annot"><span class="annottext">Substitution (Value binder sig) n n
+forall (e :: S -&gt; *) (i :: S). InjectName e =&gt; Substitution e i i
+</span><span class="hs-identifier hs-var">Foil.identitySubst</span></span><span> </span><span class="annot"><span class="annottext">AST binder sig n
+</span><a href="#local-6989586621679076125"><span class="hs-identifier hs-var">body</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Defined binder sig n
+</span><a href="#local-6989586621679076126"><span class="hs-identifier hs-var">ctx</span></a></span><span>
+</span><span id="line-126"></span></pre></body></html>
