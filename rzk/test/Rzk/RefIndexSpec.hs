@@ -71,6 +71,14 @@ spec = describe "reference index" $ do
     it "resolves a cross-file use to its definition" $
       (defPos <$> lookupAt' ri "main.rzk" (4, 38)) `shouldBe` Just ("lib.rzk", 1, 8)
 
+    it "distinguishes the two uses of id from their shared definition" $ do
+      let occurrence c = RI.lookupOccurrence ri (RI.Uri "main.rzk") (RI.Position 4 c)
+          at c = RI.Range (RI.Position 4 c) (RI.Position 4 (c + 2))
+          ident = bindingAt ri "lib.rzk" (1, 8)
+      occurrence 38 `shouldBe` Just (at 38, ident)
+      occurrence 54 `shouldBe` Just (at 53, ident)
+      occurrence 55 `shouldBe` Nothing
+
     it "lists references without duplicating the definition site" $ do
       let b = bindingAt ri "lib.rzk" (1, 8)
       length (RI.bindingRefs b) `shouldBe` 2                -- two uses in use-id

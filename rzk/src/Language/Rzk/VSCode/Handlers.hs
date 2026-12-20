@@ -670,15 +670,14 @@ provideHover req res = do
   referenceIndex <- indexProject currentFile
   als <- astralLinesOfFile currentFile
   let pos = fromLspPosition als (req ^. params . position)
-  case RefInd.lookupAt referenceIndex (fromLspUri uri') pos of
+  case RefInd.lookupOccurrence referenceIndex (fromLspUri uri') pos of
     Nothing -> res $ Right $ InR Null
-    Just binding -> do
+    Just (occurrence, binding) -> do
       cached <- getCachedTypecheckedModules
       let body = hoverContent binding cached
-      LSP.Location _ defRange <- toLspLocation (RefInd.bindingDef binding)
       res $ Right $ InL $ Hover
         (InL (MarkupContent MarkupKind_Markdown body))
-        (Just defRange)
+        (Just (toLspRange als occurrence))
   where
     hoverContent binding cached =
       T.pack (file ++ "\n\n```rzk\n" ++ signature ++ "\n```")
