@@ -33,10 +33,7 @@ handlers =
     , notificationHandler SMethod_TextDocumentDidChange $ \_msg -> pure ()
     , notificationHandler SMethod_TextDocumentDidClose $ \_msg -> pure ()
     , notificationHandler SMethod_WorkspaceDidChangeWatchedFiles handleFilesChanged
-    , notificationHandler SMethod_TextDocumentDidSave $ \_msg -> do
-        -- TODO: check if the file is included in the config's `include` list.
-        --       If not (and not in `exclude`) either, issue a warning.
-        return () -- FIXME: typecheck standalone files (if they are not a part of the project)
+    , notificationHandler SMethod_TextDocumentDidSave handleFileSaved
     -- An empty hadler is needed to silence the error since it is already handled by the LSP package
     , notificationHandler SMethod_WorkspaceDidChangeConfiguration $ const $ pure ()
     -- Progress cancellation is handled by the lsp library's bookkeeping (it

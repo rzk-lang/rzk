@@ -21,6 +21,7 @@ module Language.Rzk.VSCode.Handlers (
   provideSemanticTokens,
   useSiteTokens,
   handleFilesChanged,
+  handleFileSaved,
 ) where
 
 import           Control.Applicative           ((<|>))
@@ -896,14 +897,20 @@ provideWorkspaceSymbols req res = do
       ]
   res $ Right $ InR $ InL symbols
 
--- | The cache eviction and the re-typecheck run on the typecheck worker
--- thread, so this handler returns immediately and later requests (e.g. a
--- formatting request from format-on-save) are answered while the project
--- re-check is still running. Spawning the worker cancels the previous one,
--- so a newer change restarts the re-check.
+-- | Some clients send only didSave for an edit. Use the same cache
+-- invalidation as for changes reported by a file watcher.
+handleFileSaved :: Handler LSP 'Method_TextDocumentDidSave
+handleFileSaved msg =
+  forM_ (uriToFilePath (msg ^. params . textDocument . uri)) $ \path ->
+    recheckFiles [path]
+
 handleFilesChanged :: Handler LSP 'Method_WorkspaceDidChangeWatchedFiles
-handleFilesChanged msg = do
-  let modifiedPaths = msg ^.. params . changes . traverse . uri . to uriToFilePath . _Just
+handleFilesChanged msg =
+  recheckFiles (msg ^.. params . changes . traverse . uri . to uriToFilePath . _Just)
+
+-- | Run the recheck on a worker so formatting on save stays responsive.
+recheckFiles :: [FilePath] -> LSP ()
+recheckFiles modifiedPaths =
   spawnTypecheckWorker $ do
     if any ("rzk.yaml" `isSuffixOf`) modifiedPaths
       then do
