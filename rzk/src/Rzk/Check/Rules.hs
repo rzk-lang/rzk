@@ -33,7 +33,7 @@ module Rzk.Check.Rules
   , underRawScope
   ) where
 
-import           Control.Monad            (foldM, forM, forM_, unless, when)
+import           Control.Monad            (foldM, forM, forM_, unless, void, when)
 import           Control.Monad.Foil       (DExt, Distinct)
 import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..),
@@ -205,6 +205,18 @@ checkShapedParam md dom mexpectedShape param shape = do
   (_, shapeV) <- checkEval shape (familyType md cubeV Nothing)
   forM_ mexpectedShape $ \s -> convertTypes s shapeV
   pure (cubeV, shapeV)
+
+-- | Check a named shape annotation against the expected cube and
+-- recover its predicate, including the family's own domain.
+checkNamedShape
+  :: Distinct n
+  => TModality -> Value n -> Core n -> Family n -> Check n (Value n)
+checkNamedShape md dom param (Family familyMd cube mdomShape) = do
+  underLock md (convertTypes dom cube)
+  scope <- askScope
+  cubeC <- quoteM cube
+  mdomC <- traverse quoteM mdomShape
+  evalM (familyShape scope md familyMd cubeC param mdomC)
 
 -- | Once the body carries its domain, a tope family is a predicate on
 -- the whole cube. Keeping the shape on the lambda would make conversion
@@ -505,21 +517,20 @@ check term ty = performing (ActionCheck term ty) $ case term of
         -- a λ against a family type: its body is a tope under the binder,
         -- carrying the family's domain
         RLambda mparam body | Just (Family md' cube' mshape') <- familyOf (NbE.fromWhnf tyW) -> do
-          mparam' <- forM mparam $ \(Param md param mshape) -> do
+          forM_ mparam $ \(Param md param mshape) -> do
             when (md /= md') $ issueTypeError (TypeErrorModalityMismatch md' md)
-            cubeV <- case mshape of
+            case mshape of
               Nothing -> do
                 (param', paramTy) <- underLock md (infer param)
-                paramV <- underLock md (evalM param')
                 case familyOf paramTy of
-                  Just (Family _ cube _) -> underLock md (convertTypes cube' cube) >> pure cube
-                  Nothing -> underLock md (convertTypes cube' paramV) >> pure paramV
-              Just shape -> fst <$> checkShapedParam md cube' mshape' param shape
-            pure (Param md cubeV mshape')
-          let mshapeAssumed = maybe mshape' paramShape mparam'
-          body' <- underRawScopeBody md' cube' mshapeAssumed body $ \pat bodyTerm -> do
+                  Just family -> do
+                    shapeV <- checkNamedShape md cube' param' family
+                    convertTypes (fromMaybe (topShapeValue scope cube') mshape') shapeV
+                  Nothing -> underLock md (evalM param' >>= convertTypes cube')
+              Just shape -> void (checkShapedParam md cube' mshape' param shape)
+          body' <- underRawScopeBody md' cube' mshape' body $ \pat bodyTerm -> do
             bodyIn <- check bodyTerm topeUniverse
-            case mshapeAssumed of
+            case mshape' of
               Just shape -> carryFamilyDomain pat shape bodyIn
               Nothing -> pure bodyIn
           cubeC <- quoteM cube'
@@ -536,11 +547,8 @@ check term ty = performing (ActionCheck term ty) $ case term of
                   paramV <- underLock md (evalM param')
                   -- a shape written as the parameter type: the domain is its cube
                   case familyOf paramTy of
-                    Just (Family familyMd cube mdomShape) -> do
-                      underLock md (convertTypes dom' cube)
-                      cubeC <- quoteM cube
-                      mdomC <- traverse quoteM mdomShape
-                      shapeV <- evalM (familyShape scope md familyMd cubeC param' mdomC)
+                    Just family@(Family _ cube _) -> do
+                      shapeV <- checkNamedShape md dom' param' family
                       case mshape' of
                         Just shape' -> subtypeValues shape' shapeV
                         Nothing -> pure ()
