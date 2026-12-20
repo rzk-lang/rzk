@@ -10,3 +10,8 @@
   : A
   := let chi : (t : 2 | t ≡ 0₂) → (let T := TOPE in T) := \ t → TOP in
      apply chi A f 0₂
+
+-- A named subshape can itself be the domain of a family.
+#def within (φ : 2 → TOPE) (ψ : φ → TOPE)
+  : ( t : ψ) → TOPE
+  := \ (t : ψ) → BOT

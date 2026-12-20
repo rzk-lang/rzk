@@ -1,4 +1,6 @@
 status: error
+api: collect
+error_count: 2
 error_tag: TypeErrorUnifyTerms
 regression_for:
   - https://github.com/rzk-lang/rzk/issues/397
