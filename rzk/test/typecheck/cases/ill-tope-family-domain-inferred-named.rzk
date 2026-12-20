@@ -1,0 +1,19 @@
+#lang rzk-1
+
+-- Vasilii Nesterov’s example from #397 with a named shape.
+#def wider (I : CUBE) (φ : I → TOPE) (A : U)
+  : U
+  := (t : φ) → A
+
+#def coerce (I : CUBE) (ψ : I → TOPE) (χ : ψ → TOPE) (A : U) (f : (t : χ) → A)
+  : wider I χ A
+  := f
+
+#def empty-shape
+  : 2 → TOPE
+  := \ t → BOT
+
+#def bad (A : U)
+  : A
+  := let chi := \ (t : empty-shape) → TOP in
+     coerce 2 (\ t → BOT) chi A (\ t → recBOT) 0₂
