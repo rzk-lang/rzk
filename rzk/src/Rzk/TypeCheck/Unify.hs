@@ -333,8 +333,8 @@ unifyInCurrentContext mterm expected actual = performing action $ do
                 let openTope = fmap (openWith scope (Foil.nameOf binder))
                     mtopeIn = openTope mtope
                     mtopeIn' = openTope mtope'
-                case retBody' of
-                  UniverseTopeT{} -> do
+                case (retBody, retBody') of
+                  (UniverseTopeT{}, UniverseTopeT{}) -> do
                     -- This is the case for tope families (shapes).
                     --
                     -- (Λ → TOPE) <: (Δ → TOPE) since if φ : Λ → TOPE then φ ⊢ Δ.
@@ -346,6 +346,10 @@ unifyInCurrentContext mterm expected actual = performing action $ do
                           unless (entails || containsHole subNF || containsHole superNF) $
                             issueTypeError (TypeErrorTopeNotSatisfied [subNF] superNF)
                     bySubtyping superEntailedBySub expectedTopeNF actualTopeNF
+                  -- A family and an ordinary function have different
+                  -- application rules, even on an empty shape.
+                  (UniverseTopeT{}, _) -> errIn
+                  (_, UniverseTopeT{}) -> errIn
                   _ -> do
                     -- this is the case for Π-types and extension types
                     --
