@@ -1354,15 +1354,15 @@ inferLambda
 inferLambda md dom mshape body = do
   Fragment.binder dom
   Fragment.checkType dom
-  (body', retScoped, isTope) <- underRawScope md dom mshape body $ \pat bodyTerm -> do
+  (body', retScoped, isFamily) <- underRawScope md dom mshape body $ \pat bodyTerm -> do
     (bodyIn, retIn) <- infer bodyTerm
     retC <- quoteM retIn
-    let isTope = case force retIn of
-          VUniverseTope -> True
-          _ -> False
-    pure (ScopedAST pat bodyIn, ScopedAST pat retC, isTope)
+    (bodyC, isFamily) <- case (force retIn, mshape) of
+      (VUniverseTope, Just shape) -> (, True) <$> carryFamilyDomain pat shape bodyIn
+      _ -> pure (bodyIn, False)
+    pure (ScopedAST pat bodyC, ScopedAST pat retC, isFamily)
   domC <- quoteM dom
   mshapeC <- traverse quoteM mshape
-  let ty | isTope, Just _ <- mshape = familyType md dom mshape
+  let ty | isFamily = familyType md dom mshape
          | otherwise = NbE.vsuspended Foil.identitySubst (TypeFunF md dom mshape retScoped)
   pure (Lambda (Just (Param md domC mshapeC)) body', ty)
