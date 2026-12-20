@@ -206,6 +206,12 @@ checkShapedParam md dom mexpectedShape param shape = do
   forM_ mexpectedShape $ \s -> convertTypes s shapeV
   pure (cubeV, shapeV)
 
+-- | Once the body carries its domain, a tope family is a predicate on
+-- the whole cube. Keeping the shape on the lambda would make conversion
+-- compare two such predicates only on the intersection of their domains.
+familyLambda :: TModality -> Core n -> ScopedCore n -> Core n
+familyLambda md cube = Lambda (Just (Param md cube Nothing))
+
 -- | A tope family over a shape carries its domain: the body of the family
 -- becomes the conjunction of the shape at the pattern and the body, unless
 -- the body already entails the shape, with a warning.
@@ -517,8 +523,7 @@ check term ty = performing (ActionCheck term ty) $ case term of
               Just shape -> carryFamilyDomain pat shape bodyIn
               Nothing -> pure bodyIn
           cubeC <- quoteM cube'
-          mshapeC <- traverse quoteM mshapeAssumed
-          pure (Lambda (Just (Param md' cubeC mshapeC)) body')
+          pure (familyLambda md' cubeC body')
 
         RLambda mparam body -> case piOf (NbE.fromWhnf tyW) of
           Just (Pi env md' dom' mshape' ret) -> do
@@ -1362,7 +1367,9 @@ inferLambda md dom mshape body = do
       _ -> pure (bodyIn, False)
     pure (ScopedAST pat bodyC, ScopedAST pat retC, isFamily)
   domC <- quoteM dom
-  mshapeC <- traverse quoteM mshape
-  let ty | isFamily = familyType md dom mshape
-         | otherwise = NbE.vsuspended Foil.identitySubst (TypeFunF md dom mshape retScoped)
-  pure (Lambda (Just (Param md domC mshapeC)) body', ty)
+  if isFamily
+    then pure (familyLambda md domC body', familyType md dom mshape)
+    else do
+      mshapeC <- traverse quoteM mshape
+      let ty = NbE.vsuspended Foil.identitySubst (TypeFunF md dom mshape retScoped)
+      pure (Lambda (Just (Param md domC mshapeC)) body', ty)
