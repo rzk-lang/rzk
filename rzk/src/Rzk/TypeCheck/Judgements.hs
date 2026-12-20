@@ -1435,6 +1435,16 @@ inferDirectedPoint term = performing (ActionInfer term) $ do
         "the (t ≤ s) tope expects a point in a directed cube (2 or 𝕀); got "
           <> tyStr
 
+-- | The rules for family application and subtyping recognise TOPE by
+-- its constructor. Expose it when forming a Π over a cube or shape,
+-- keeping ordinary codomains folded.
+checkCubeCodomain :: Distinct n => Term n -> TypeCheck n (TermT n)
+checkCubeCodomain term = do
+  ty <- typecheck term universeT
+  whnfT ty >>= \case
+    UniverseTopeT{} -> pure topeT
+    _ -> pure ty
+
 inferShapedBody
   :: Distinct n
   => String -> TermT n -> Term n -> TypeCheck n (TermT n, TermT n)
@@ -1667,7 +1677,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
       UniverseCubeT{} -> do
         mapM_ checkNameShadowing (binderLeaves orig)
         b' <- elaborateUnder orig md a' Nothing b $ \_binder bTerm ->
-          typecheck bTerm universeT
+          checkCubeCodomain bTerm
         return (typeFunT orig md a' Nothing b')
       -- an argument can be a shape
       TypeFunT _ty _orig _md cube mtope (ScopedAST _ UniverseTopeT{}) -> do
@@ -1681,7 +1691,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
             Just tope'' -> do
               inner <- openScoped binder tope''
               pure (topeAndT inner etaTope)
-          bTyped <- localTope etaTope $ typecheck bTerm universeT
+          bTyped <- localTope etaTope $ checkCubeCodomain bTerm
           pure (ScopedAST binder tope', ScopedAST binder bTyped)
         return (typeFunT orig md cube (Just tope') b')
       ty -> issueTypeError $ TypeErrorInvalidArgumentType a ty
@@ -1692,7 +1702,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
     (tope', ret') <- checkUnder orig md cube' tope $ \binder topeTerm -> do
       topeTyped <- typecheck topeTerm topeT
       retTerm <- openScoped binder ret
-      retTyped <- localTope topeTyped $ typecheck retTerm universeT
+      retTyped <- localTope topeTyped $ checkCubeCodomain retTerm
       pure (ScopedAST binder topeTyped, ScopedAST binder retTyped)
     return (typeFunT orig md cube' (Just tope') ret')
 
