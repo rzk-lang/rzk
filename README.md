@@ -68,6 +68,8 @@ There exists a [VS Code extension for `rzk`](https://marketplace.visualstudio.co
 
 `rzk typecheck` and `rzk lsp` use normalisation by evaluation (NbE) by default. To use the classic checker, run `rzk typecheck --checker=classic` or `rzk lsp --checker=classic`. The browser playground still uses classic.
 
+The classic checker can reject equivalent tope families when they have different declared domains. Use the NbE checker for these declarations ([#418](https://github.com/rzk-lang/rzk/issues/418)).
+
 To check a multi-file project, you need to call `rzk typecheck` specifying the files _in correct order_, e.g.:
 
 ```sh
