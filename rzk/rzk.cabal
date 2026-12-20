@@ -140,6 +140,7 @@ extra-source-files:
     test/typecheck/cases/happy-subtype-variance-tope-family.rzk
     test/typecheck/cases/happy-tope-assume.rzk
     test/typecheck/cases/happy-tope-family-domain-codomain.rzk
+    test/typecheck/cases/happy-tope-family-domain-conversion.rzk
     test/typecheck/cases/happy-tope-family-domain-inferred.rzk
     test/typecheck/cases/happy-tope-family-domain-instance.rzk
     test/typecheck/cases/happy-tope-high-dim-cubes.rzk
@@ -529,6 +530,7 @@ extra-source-files:
     test/typecheck/cases/happy-subtype-variance-tope-family.expect.yaml
     test/typecheck/cases/happy-tope-assume.expect.yaml
     test/typecheck/cases/happy-tope-family-domain-codomain.expect.yaml
+    test/typecheck/cases/happy-tope-family-domain-conversion.expect.yaml
     test/typecheck/cases/happy-tope-family-domain-inferred.expect.yaml
     test/typecheck/cases/happy-tope-family-domain-instance.expect.yaml
     test/typecheck/cases/happy-tope-high-dim-cubes.expect.yaml
