@@ -1802,7 +1802,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
     mapM_ checkNameShadowing (binderLeaves orig)
     naming <- asks namingOfContext
     (tope', body', ret) <- checkUnder orig md cube' tope $ \binder topeTerm -> do
-      topeTyped <- infer topeTerm
+      topeTyped <- typecheck topeTerm topeT
       bodyTerm <- openScoped binder body
       (body', ret) <- inferShapedBody (ppTerm naming tt) topeTyped bodyTerm
       pure (ScopedAST binder topeTyped, ScopedAST binder body', ScopedAST binder ret)
