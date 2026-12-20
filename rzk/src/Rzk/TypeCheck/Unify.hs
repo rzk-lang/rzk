@@ -19,7 +19,7 @@ import           Data.Tuple               (swap)
 
 import           Control.Monad.Foil       (DExt, Distinct, NameBinder)
 import qualified Control.Monad.Foil       as Foil
-import           Control.Monad.Free.Foil  (AST (Var))
+import           Control.Monad.Free.Foil  (AST (Var), ScopedAST (..))
 
 import           Language.Rzk.Foil.Syntax
 import           Language.Rzk.Foil.Names (Binder, TModality (..),
@@ -408,11 +408,11 @@ unifyInCurrentContext mterm expected actual = performing action $ do
 
         LambdaT ty _orig _mparam body ->
           case stripTypeRestrictions (infoType ty) of
-            TypeFunT _ty _origF md param mtope _ret ->
+            TypeFunT _ty _origF md param mtope ret ->
               case actual' of
                 LambdaT ty' orig' _mparam' body' ->
                   case stripTypeRestrictions (infoType ty') of
-                    TypeFunT _ty' _origF' md' param' mtope' _ret' -> do
+                    TypeFunT _ty' _origF' md' param' mtope' ret' -> do
                       when (md /= md') $
                         issueTypeError (TypeErrorModalityMismatch
                           MismatchLambda md md' Nothing)
@@ -420,8 +420,12 @@ unifyInCurrentContext mterm expected actual = performing action $ do
                       inScope2 orig' md param body body' $ \binder bodyIn bodyIn' -> do
                         scope <- asks ctxScope
                         let openTope = fmap (openWith scope (Foil.nameOf binder))
-                        case (openTope mtope, openTope mtope') of
-                          (Just tope, Just tope') -> do
+                        case (ret, ret', openTope mtope, openTope mtope') of
+                          (ScopedAST _ UniverseTopeT{}, ScopedAST _ UniverseTopeT{}, _, _) ->
+                            -- Family bodies carry their own domain. Compare the
+                            -- predicates over the whole cube, as in Rzk.Check.
+                            unifyTerms bodyIn bodyIn'
+                          (_, _, Just tope, Just tope') -> do
                             -- The two lambdas need not stand on the same shape.
                             -- η-expansion takes the domain tope from the
                             -- function's own type, so this is the same
@@ -430,7 +434,7 @@ unifyInCurrentContext mterm expected actual = performing action $ do
                             -- The bodies agree only where both are defined.
                             localTope (topeAndT tope tope') $
                               unifyTerms bodyIn bodyIn'
-                          (Nothing, Nothing) ->
+                          (_, _, Nothing, Nothing) ->
                             unifyTerms bodyIn bodyIn'
                           _ -> errIn
                     _ -> err

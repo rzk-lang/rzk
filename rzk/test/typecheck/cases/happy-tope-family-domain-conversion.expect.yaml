@@ -1,5 +1,6 @@
 status: ok
 warnings:
   - TopeFamilyDomainWarning
+  - TopeFamilyDomainWarning
 regression_for:
   - https://github.com/rzk-lang/rzk/issues/418

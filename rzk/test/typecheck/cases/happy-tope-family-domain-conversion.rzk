@@ -8,3 +8,11 @@
 #def same
   : (u : 2) → (2 → TOPE) [TOP ↦ wide]
   := \ u → let p := \ (t : 2 | t ≡ 0₂) → TOP in p
+
+#def wide-explicit
+  : (t : 2 | TOP) → TOPE
+  := \ t → t ≡ 0₂
+
+#def same-explicit
+  : (u : 2) → (2 → TOPE) [TOP ↦ wide-explicit]
+  := \ u → let p := \ (t : 2 | t ≡ 0₂) → TOP in p
