@@ -21,6 +21,7 @@ module Language.Rzk.VSCode.Handlers (
   provideSemanticTokens,
   useSiteTokens,
   handleFilesChanged,
+  handleFileSaved,
 ) where
 
 import           Control.Applicative           ((<|>))
@@ -670,15 +671,14 @@ provideHover req res = do
   referenceIndex <- indexProject currentFile
   als <- astralLinesOfFile currentFile
   let pos = fromLspPosition als (req ^. params . position)
-  case RefInd.lookupAt referenceIndex (fromLspUri uri') pos of
+  case RefInd.lookupOccurrence referenceIndex (fromLspUri uri') pos of
     Nothing -> res $ Right $ InR Null
-    Just binding -> do
+    Just (occurrence, binding) -> do
       cached <- getCachedTypecheckedModules
       let body = hoverContent binding cached
-      LSP.Location _ defRange <- toLspLocation (RefInd.bindingDef binding)
       res $ Right $ InL $ Hover
         (InL (MarkupContent MarkupKind_Markdown body))
-        (Just defRange)
+        (Just (toLspRange als occurrence))
   where
     hoverContent binding cached =
       T.pack (file ++ "\n\n```rzk\n" ++ signature ++ "\n```")
@@ -897,14 +897,20 @@ provideWorkspaceSymbols req res = do
       ]
   res $ Right $ InR $ InL symbols
 
--- | The cache eviction and the re-typecheck run on the typecheck worker
--- thread, so this handler returns immediately and later requests (e.g. a
--- formatting request from format-on-save) are answered while the project
--- re-check is still running. Spawning the worker cancels the previous one,
--- so a newer change restarts the re-check.
+-- | Some clients send only didSave for an edit. Use the same cache
+-- invalidation as for changes reported by a file watcher.
+handleFileSaved :: Handler LSP 'Method_TextDocumentDidSave
+handleFileSaved msg =
+  forM_ (uriToFilePath (msg ^. params . textDocument . uri)) $ \path ->
+    recheckFiles [path]
+
 handleFilesChanged :: Handler LSP 'Method_WorkspaceDidChangeWatchedFiles
-handleFilesChanged msg = do
-  let modifiedPaths = msg ^.. params . changes . traverse . uri . to uriToFilePath . _Just
+handleFilesChanged msg =
+  recheckFiles (msg ^.. params . changes . traverse . uri . to uriToFilePath . _Just)
+
+-- | Run the recheck on a worker so formatting on save stays responsive.
+recheckFiles :: [FilePath] -> LSP ()
+recheckFiles modifiedPaths =
   spawnTypecheckWorker $ do
     if any ("rzk.yaml" `isSuffixOf`) modifiedPaths
       then do
