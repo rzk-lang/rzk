@@ -1,0 +1,31 @@
+#lang rzk-1
+
+-- Adapted from Vasilii Nesterov’s example in #397.
+#def apply (φ : 2 → TOPE) (A : U) (f : (t : φ) → A) (t : φ)
+  : A
+  := f t
+
+#def zero
+  : 2 → TOPE
+  := \ t → t ≡ 0₂
+
+#set-option "warn-tope-family-domain" = "no"
+
+-- The domain still restricts the family when the warning is off.
+#def quiet (A : U) (f : (t : zero) → A)
+  : A
+  := let chi := \ (t : zero) → TOP in
+     apply chi A f 0₂
+
+#unset-option "warn-tope-family-domain"
+
+#def reported (A : U) (f : (t : zero) → A)
+  : A
+  := let chi := \ (t : 2 | t ≡ 0₂) → TOP in
+     apply chi A f 0₂
+
+-- The body already entails the domain.
+#def included (A : U) (f : (t : zero) → A)
+  : A
+  := let chi := \ (t : 2 | t ≡ 0₂ ∨ t ≡ 1₂) → t ≡ 0₂ in
+     apply chi A f 0₂

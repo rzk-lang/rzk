@@ -951,6 +951,25 @@ pruneVacuousFaces (TypeRestrictedT _info ty rs) = do
     _  -> typeRestrictedT ty kept
 pruneVacuousFaces ty = return ty
 
+-- | An applied family variable carries its domain (see 'applyWhnfFun').
+-- A concrete family must therefore entail its domain even when passed to
+-- a function expecting a family over a larger shape (issue #397).
+carryFamilyDomain
+  :: Distinct n
+  => String -> TermT n -> Maybe (TermT n) -> TermT n -> TypeCheck n (TermT n)
+carryFamilyDomain family UniverseTopeT{} (Just domain) body = do
+  bodyNF <- nfT body
+  domainNF <- nfT domain
+  included <- [plainTope bodyNF] `entailM` domainNF
+  if included then pure body else do
+    warn <- asks ctxWarnTopeFamilyDomain
+    when warn $ do
+      naming <- asks namingOfContext
+      loc <- asks ctxLocation
+      recordCheckWarning $ TopeFamilyDomainWarning family (ppTerm naming (untyped domainNF)) loc
+    pure (topeAndT domain body)
+carryFamilyDomain _ _ _ body = pure body
+
 typecheck :: Distinct n => Term n -> TermT n -> TypeCheck n (TermT n)
 typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
   -- An identifier that was not in scope: elaboration marked it, and this is where
@@ -1050,30 +1069,7 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
               maybe id localTope mtopeIn $ do
                 retIn <- openScoped binder ret
                 bodyIn <- typecheck bodyTerm retIn
-                -- A tope family checked against @{t : I | ψ} → TOPE@ carries its
-                -- domain: the body becomes @ψ t ∧ φ t@. The checker reads an applied
-                -- family variable together with its domain (see 'applyWhnfFun'), so a
-                -- concrete family must satisfy the domain as well, or the two readings
-                -- disagree (regression: ill-tope-family-domain-non-instance). The
-                -- conjunct is omitted when the body already entails the domain;
-                -- otherwise the checked family differs from the written one,
-                -- which is reported as a warning.
-                case (retIn, mtopeIn) of
-                  (UniverseTopeT{}, Just domainIn) -> do
-                    bodyNF <- nfT bodyIn
-                    domainNF <- nfT domainIn
-                    included <- [plainTope bodyNF] `entailM` domainNF
-                    if included then pure bodyIn else do
-                      warn <- asks ctxWarnTopeFamilyDomain
-                      when warn $ do
-                        namingIn <- asks namingOfContext
-                        loc <- asks ctxLocation
-                        recordCheckWarning $ TopeFamilyDomainWarning
-                          (ppTerm naming term)
-                          (ppTerm namingIn (untyped domainNF))
-                          loc
-                      pure (topeAndT domainIn bodyIn)
-                  _ -> pure bodyIn
+                carryFamilyDomain (ppTerm naming term) retIn mtopeIn bodyIn
             return (lambdaT ty' orig (Just (LambdaParam md' param' mtope')) body')
 
           _ -> issueTypeError $ TypeErrorUnexpectedLambda term ty
@@ -1439,6 +1435,25 @@ inferDirectedPoint term = performing (ActionInfer term) $ do
         "the (t ≤ s) tope expects a point in a directed cube (2 or 𝕀); got "
           <> tyStr
 
+-- | The rules for family application and subtyping recognise TOPE by
+-- its constructor. Expose it when forming a Π over a cube or shape,
+-- keeping ordinary codomains folded.
+checkCubeCodomain :: Distinct n => Term n -> TypeCheck n (TermT n)
+checkCubeCodomain term = do
+  ty <- typecheck term universeT
+  whnfT ty >>= \case
+    UniverseTopeT{} -> pure topeT
+    _ -> pure ty
+
+inferShapedBody
+  :: Distinct n
+  => String -> TermT n -> Term n -> TypeCheck n (TermT n, TermT n)
+inferShapedBody family domain body = do
+  body' <- localTope domain $ infer body
+  ret <- typeOf body'
+  body'' <- carryFamilyDomain family ret (Just domain) body'
+  pure (body'', ret)
+
 infer :: Distinct n => Term n -> TypeCheck n (TermT n)
 infer tt = performing (ActionInfer tt) $ case tt of
   Hole (Just name) | Just x <- unmarkUnresolved name ->
@@ -1662,7 +1677,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
       UniverseCubeT{} -> do
         mapM_ checkNameShadowing (binderLeaves orig)
         b' <- elaborateUnder orig md a' Nothing b $ \_binder bTerm ->
-          typecheck bTerm universeT
+          checkCubeCodomain bTerm
         return (typeFunT orig md a' Nothing b')
       -- an argument can be a shape
       TypeFunT _ty _orig _md cube mtope (ScopedAST _ UniverseTopeT{}) -> do
@@ -1676,7 +1691,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
             Just tope'' -> do
               inner <- openScoped binder tope''
               pure (topeAndT inner etaTope)
-          bTyped <- localTope etaTope $ typecheck bTerm universeT
+          bTyped <- localTope etaTope $ checkCubeCodomain bTerm
           pure (ScopedAST binder tope', ScopedAST binder bTyped)
         return (typeFunT orig md cube (Just tope') b')
       ty -> issueTypeError $ TypeErrorInvalidArgumentType a ty
@@ -1687,7 +1702,7 @@ infer tt = performing (ActionInfer tt) $ case tt of
     (tope', ret') <- checkUnder orig md cube' tope $ \binder topeTerm -> do
       topeTyped <- typecheck topeTerm topeT
       retTerm <- openScoped binder ret
-      retTyped <- localTope topeTyped $ typecheck retTerm universeT
+      retTyped <- localTope topeTyped $ checkCubeCodomain retTerm
       pure (ScopedAST binder topeTyped, ScopedAST binder retTyped)
     return (typeFunT orig md cube' (Just tope') ret')
 
@@ -1772,12 +1787,12 @@ infer tt = performing (ActionInfer tt) $ case tt of
         return (lambdaT (typeFunT orig md param Nothing ret) orig
                   (Just (LambdaParam md param Nothing)) body')
       Just _ -> do
+        naming <- asks namingOfContext
         (tope', body', ret) <- checkUnder orig md param body $ \binder bodyTerm -> do
           -- eta expand the shape into a tope over the bound variable
           let etaTope = modalizeTope md $
                 appT topeT (Foil.sink ty') (Var (Foil.nameOf binder))
-          body' <- localTope etaTope $ infer bodyTerm
-          ret <- typeOf body'
+          (body', ret) <- inferShapedBody (ppTerm naming tt) etaTope bodyTerm
           pure (ScopedAST binder etaTope, ScopedAST binder body', ScopedAST binder ret)
         return (lambdaT (typeFunT orig md param (Just tope') ret) orig
                   (Just (LambdaParam md param (Just tope'))) body')
@@ -1785,11 +1800,11 @@ infer tt = performing (ActionInfer tt) $ case tt of
   Lambda orig (Just (LambdaParam md cube (Just tope))) body -> do
     cube' <- enterModality md $ typecheck cube cubeT
     mapM_ checkNameShadowing (binderLeaves orig)
+    naming <- asks namingOfContext
     (tope', body', ret) <- checkUnder orig md cube' tope $ \binder topeTerm -> do
-      topeTyped <- infer topeTerm
+      topeTyped <- typecheck topeTerm topeT
       bodyTerm <- openScoped binder body
-      body' <- localTope topeTyped $ infer bodyTerm
-      ret <- typeOf body'
+      (body', ret) <- inferShapedBody (ppTerm naming tt) topeTyped bodyTerm
       pure (ScopedAST binder topeTyped, ScopedAST binder body', ScopedAST binder ret)
     return (lambdaT (typeFunT orig md cube' (Just tope') ret) orig
               (Just (LambdaParam md cube' (Just tope'))) body')

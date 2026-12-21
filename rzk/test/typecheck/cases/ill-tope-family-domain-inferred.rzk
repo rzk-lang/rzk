@@ -1,0 +1,15 @@
+#lang rzk-1
+
+-- Vasilii Nesterov’s example from #397.
+#def wider (I : CUBE) (φ : I → TOPE) (A : U)
+  : U
+  := (t : φ) → A
+
+#def coerce (I : CUBE) (ψ : I → TOPE) (χ : ψ → TOPE) (A : U) (f : (t : χ) → A)
+  : wider I χ A
+  := f
+
+#def bad (A : U)
+  : A
+  := let chi := \ (t : 2 | BOT) → TOP in
+     coerce 2 (\ t → BOT) chi A (\ t → recBOT) 0₂

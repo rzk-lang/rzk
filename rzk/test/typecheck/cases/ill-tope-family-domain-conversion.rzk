@@ -1,0 +1,19 @@
+#lang rzk-1
+
+-- A family over the empty shape and the full shape are different
+-- as predicates on the whole cube.
+#def empty
+  : ( t : 2 | BOT) → TOPE
+  := \ t → BOT
+
+#def full
+  : 2 → TOPE
+  := \ t → TOP
+
+#def mismatch
+  : ( u : 2) → (2 → TOPE) [TOP ↦ empty]
+  := \ u → full
+
+#def inferred
+  : ( u : 2) → (2 → TOPE) [TOP ↦ full]
+  := \ u → let p := \ (t : 2 | BOT) → BOT in p
