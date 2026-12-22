@@ -112,12 +112,14 @@ separately, each with its own type.
 
 ## JSON diagnostics
 
-For tooling that is not tied to a particular editor, and for continuous
-integration, `#!sh rzk typecheck --json` emits every diagnostic, both type errors
-and holes, as a JSON array on stdout. Progress messages go to stderr. The command
-exits non-zero only when there is an error-severity diagnostic. A hole has
-severity `#!json "warning"`, so under `#!sh --json` a file with holes still exits
-zero.
+The command `#!sh rzk typecheck --json` writes a JSON array of diagnostics to
+stdout and progress messages to stderr. An error makes the command exit with
+a non-zero status. A hole has severity `#!json "warning"`, so holes alone do
+not cause the command to fail.
+
+If parsing fails, Rzk stops before typechecking and reports the first syntax
+error with code `#!json "parse-error"`. The location gives the file name or
+`<stdin>`. If the parser supplies no position, `line` and `column` are `null`.
 
 Each diagnostic carries a severity, a stable `#!json "code"`, a source
 `#!json "location"`, and a rendered `#!json "message"`. A hole additionally
