@@ -4,9 +4,12 @@
 module Rzk.CliSpec (spec) where
 
 import           Control.Monad              (forM_)
-import           Data.Aeson                 (encode)
+import           Data.Aeson                 (Value (Null), eitherDecodeStrict',
+                                             encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as BL8
-import           System.Directory           (doesFileExist)
+import qualified Data.Text                  as T
+import qualified Data.Text.Encoding         as T
+import           System.Directory           (doesFileExist, makeAbsolute)
 import           System.Environment         (getExecutablePath)
 import           System.Exit                (ExitCode (..))
 import           System.FilePath            (takeDirectory, takeExtension,
@@ -54,3 +57,36 @@ spec = do
         code `shouldNotBe` ExitSuccess
         out `shouldBe` ""
         err `shouldContain` "Usage:"
+
+  describe "typecheck --json" $ do
+    let unfinished = "syntax error at line 2, column 30 before `;'"
+        checkError :: [FilePath] -> String -> FilePath -> Int -> String -> Expectation
+        checkError paths input file column message = do
+          (code, out, err) <- readProcessWithExitCode exe ("typecheck" : "--json" : paths) input
+          code `shouldBe` ExitFailure 1
+          eitherDecodeStrict' (T.encodeUtf8 (T.pack out)) `shouldBe` Right
+            [ object
+                [ "code" .= ("parse-error" :: String)
+                , "severity" .= ("error" :: String)
+                , "message" .= message
+                , "location" .= object
+                    [ "file" .= file
+                    , "line" .= (2 :: Int)
+                    , "column" .= column
+                    ]
+                , "hole" .= Null
+                ]
+            ]
+          err `shouldNotContain` "CallStack"
+
+    it "reports the failing file" $ do
+      path <- makeAbsolute "test/files/unfinished.rzk"
+      checkError [path] "" path 30 unfinished
+
+    it "reports a syntax error on stdin" $ do
+      input <- readFile "test/files/unfinished.rzk"
+      checkError [] input "<stdin>" 30 unfinished
+
+    it "reports an unmatched closing parenthesis without a backtrace" $
+      checkError [] "#lang rzk-1\n)\n" "<stdin>" 1
+        "Layout error: found ) at line 2, column 1 without an explicit layout block."
