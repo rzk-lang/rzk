@@ -42,13 +42,13 @@ pattern Symbol :: T.Text -> Tok
 pattern Symbol s <- TK (TokSymbol s _)
 
 pattern Token :: T.Text -> Int -> Int -> Token
-pattern Token s line col <- PT (Pn _ line col) (Symbol s)
+pattern Token s line col <- PT (Pn _ line col) _ (Symbol s)
 
 -- pattern TokenSym :: String -> Int -> Int -> Token
--- pattern TokenSym s line col <- PT (Pn _ line col) (Symbol s)
+-- pattern TokenSym s line col <- PT (Pn _ line col) _ (Symbol s)
 
 pattern TokenIdent :: T.Text -> Int -> Int -> Token
-pattern TokenIdent s line col <- PT (Pn _ line col) (T_VarIdentToken s)
+pattern TokenIdent s line col <- PT (Pn _ line col) _ (T_VarIdentToken s)
 
 data FormatState = FormatState
   { parensDepth      :: Int  -- ^ The level of parentheses nesting
@@ -101,14 +101,14 @@ formatTextEdits contents =
 
     groupByLine :: [Token] -> IntMap [Token]
     groupByLine toks =
-      IntMap.fromListWith (<>) [ (l, [t]) | t@(PT (Pn _ l _) _) <- toks ]
+      IntMap.fromListWith (<>) [ (l, [t]) | t@(PT (Pn _ l _) _ _) <- toks ]
 
     -- | The tokens preceding a position on its own line. The order within a
     -- line is not preserved: the one rule that asks only tests them all.
     lineTokensBefore s line col =
       filter isBefore (IntMap.findWithDefault [] line (tokensOnLine s))
       where
-        isBefore (PT (Pn _ _ c) _) = c < col
+        isBefore (PT (Pn _ _ c) _ _) = c < col
         isBefore _                 = False
     unicodeTokens :: [(T.Text, T.Text)]
     unicodeTokens =
@@ -172,7 +172,7 @@ formatTextEdits contents =
               FormattingEdit defLine (defCol + 7) nameLine nameCol " ")
           ]
     -- #def is an alias for #define
-    go s (Token "#def" line col : tks) = go s (PT (Pn 0 line col) (TK (TokSymbol "#define" 0)):tks)
+    go s (PT start end (Symbol "#def") : tks) = go s (PT start end (TK (TokSymbol "#define" 0)) : tks)
     -- TODO: similarly for other commands
 
     go s (Token "let" _ _ : tks) = go (s { letDepth = letDepth s + 1 }) tks

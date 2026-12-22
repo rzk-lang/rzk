@@ -634,10 +634,8 @@ warnIgnoredOption name action = do
 -- | Run a check at a command: the location points at the command, and a
 -- judgement inside it narrows it to the sub-term it is about.
 atCommand :: Rzk.Command -> Check n a -> Check n a
-atCommand command = localContext $ \ctx -> ctx { ctxLocation = at <$> ctxLocation ctx }
-  where
-    at loc = loc { locationLine = fst <$> pos, locationColumn = snd <$> pos }
-    pos = Rzk.hasPosition command
+atCommand command = localContext $ \ctx ->
+  ctx { ctxLocation = atCommandRange command <$> ctxLocation ctx }
 
 -- | Run a check with the location narrowed to where a surface term was
 -- written.
@@ -646,11 +644,7 @@ atSurface x = localContext $ \ctx -> ctx { ctxLocation = surfaceLocation x ctx }
 
 -- | The location of a surface term in the current file.
 surfaceLocation :: (Rzk.HasPosition a) => a -> Context n -> Maybe LocationInfo
-surfaceLocation x ctx = narrow <$> ctxLocation ctx
-  where
-    narrow loc = case Rzk.hasPosition x of
-      Nothing          -> loc
-      Just (line, col) -> loc { locationLine = Just line, locationColumn = Just col }
+surfaceLocation x ctx = atRange (Rzk.hasPosition x) <$> ctxLocation ctx
 
 -- * The module driver
 
@@ -1108,7 +1102,7 @@ checkModules
 checkModules [] k = k [] []
 checkModules ((path, m) : ms) k =
   traceNormal ("Checking module from " <> path) $
-    withLocation (LocationInfo (Just path) Nothing Nothing) $
+    withLocation (fileLocation path) $
       checkModule (Just path) m $ \decls errs ->
         case errs of
           _ : _ -> k [(path, decls)] errs

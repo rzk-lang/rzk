@@ -249,7 +249,7 @@ type ScopedTerm = ScopedAST NameBinder (AnnSig SrcPos TermSig)
 -- variable occurrence was written is on its 'VarIdent' instead.
 atSrcPos :: RzkPosition -> Term n -> Term n
 atSrcPos pos t@(Node (AnnSig (SrcPos old) sig))
-  | Nothing <- rzkLineCol old = Node (AnnSig (SrcPos pos) sig)
+  | Nothing <- rzkRange old = Node (AnnSig (SrcPos pos) sig)
   | otherwise                 = t
 atSrcPos _ t@(Var _)          = t
 
@@ -257,7 +257,7 @@ atSrcPos _ t@(Var _)          = t
 positionOfTerm :: Term n -> Maybe RzkPosition
 positionOfTerm (Var _)                        = Nothing
 positionOfTerm (Node (AnnSig (SrcPos pos) _)) =
-  case rzkLineCol pos of
+  case rzkRange pos of
     Nothing -> Nothing
     Just _  -> Just pos
 

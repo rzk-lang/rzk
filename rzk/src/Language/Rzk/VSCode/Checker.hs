@@ -89,7 +89,7 @@ checkEditorModule (NbeState prefix) file =
                     | otherwise -> DeclKindDefine
             in DeclView (NbE.declName d) (Rendered (NbE.renderValue scope ctx (NbE.declType d)))
                  (NbE.entryKind info == NbE.EntryAssumption)
-                 (locationFromNbE <$> NbE.declLocation d) kind
+                 (NbE.declLocation d) kind
       in Right RzkCachedModule
         { cachedModuleChecked = NbeState checked
         , cachedModuleDecls = map view decls

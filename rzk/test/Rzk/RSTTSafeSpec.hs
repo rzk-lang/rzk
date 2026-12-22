@@ -32,6 +32,13 @@ runDetails override sources =
           , length holes
           )
 
+warningAt :: Int -> Int -> Int -> Maybe LocationInfo
+warningAt line start end = Just (fileLocation "1")
+  { locationLine = Just line
+  , locationColumn = Just start
+  , locationEnd = Just (line, end)
+  }
+
 nested :: T.Text
 nested = "#def nested (A : U) (a : A) : A := (\\ (B : U) (b : B) → b) A a\n"
 
@@ -276,7 +283,7 @@ spec = describe "RSTT-safe run policy" $ do
     errors `shouldBe` []
     map checkWarningTag warnings `shouldBe` ["RSTTSyntaxWarning"]
     map warningLocation warnings `shouldBe`
-      [Just (LocationInfo (Just "1") (Just 3) (Just 23))]
+      [warningAt 3 23 32]
   it "checks standalone commands as well as declarations" $ do
     let (errors, warnings, _) = run (Just RSTTSafeError)
           ["#lang rzk-1\n#check (\\ (j : 2) → unit) (sup 0_2 1_2) : Unit\n"]
@@ -288,7 +295,7 @@ spec = describe "RSTT-safe run policy" $ do
     errors `shouldBe` []
     map checkWarningTag warnings `shouldBe` ["RSTTModalWarning"]
     map warningLocation warnings `shouldBe`
-      [Just (LocationInfo (Just "1") (Just 3) (Just 4))]
+      [warningAt 3 4 11]
   it "locates match before elaboration turns it into an eliminator" $ do
     let (errors, warnings, _) = runDetails (Just RSTTSafeWarn)
           ["#lang rzk-1\n#data bool := false | true\n#def choose (b : bool) : bool :=\n  match b (false ⇒ true | true ⇒ false)\n"]
@@ -296,15 +303,15 @@ spec = describe "RSTT-safe run policy" $ do
     map checkWarningTag warnings `shouldBe`
       ["RSTTInductiveWarning", "RSTTInductiveWarning"]
     map warningLocation warnings `shouldBe`
-      [ Just (LocationInfo (Just "1") (Just 2) (Just 1))
-      , Just (LocationInfo (Just "1") (Just 4) (Just 3)) ]
+      [ warningAt 2 1 27
+      , warningAt 4 3 40 ]
   it "still rejects direct constructor uses when safe mode is re-enabled" $ do
     let (errors, warnings, _) = runDetails Nothing
           ["#lang rzk-1\n#set-option \"rstt-safe\" = \"off\"\n#data bool := false | true\n#set-option \"rstt-safe\" = \"warn\"\n#def yes : bool := true\n"]
     errors `shouldBe` []
     map checkWarningTag warnings `shouldBe` ["RSTTInductiveWarning"]
     map warningLocation warnings `shouldBe`
-      [Just (LocationInfo (Just "1") (Just 5) (Just 20))]
+      [warningAt 5 20 24]
   it "allows local binders that shadow constructor names" $ do
     run Nothing
       ["#lang rzk-1\n#set-option \"rstt-safe\" = \"off\"\n#data bool := false | true\n#set-option \"rstt-safe\" = \"warn\"\n#def shadow (false : Unit) : Unit := false\n"]

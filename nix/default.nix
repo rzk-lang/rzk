@@ -20,6 +20,14 @@ let
     };
   };
 
+  # Keep the Haskell range support in sync with parser-drift.yml.
+  bnfcSrc = pkgs.fetchFromGitHub {
+    owner = "BNFC";
+    repo = "bnfc";
+    rev = "2e4c906d99d904ba0a214ebd29ddfa95e5a74944";
+    hash = "sha256-7XPTUmdmoWM22UHdDSQSkHP8op6OZSU1a/VGy0czo+0=";
+  };
+
   parserToolsPkgs = pkgs.haskell.packages.${ghcVersion}.override {
     overrides = final: prev:
       let dc = pkgs.haskell.lib.dontCheck;
@@ -30,8 +38,7 @@ let
           { pkg = "happy"; ver = "2.2"; sha256 = "sha256-qqDntaRj3T6HOyUED4dM2GuQ8XMM9zKMOWb1Bvyproc="; } { });
         alex = dc (final.callHackageDirect
           { pkg = "alex"; ver = "3.5.4.0"; sha256 = "sha256-VFzDkwaZM7Yt+FG4hQzQLCQLsWYb9RUOB9UJQ21mSpE="; } { });
-        BNFC = dc (final.callHackageDirect
-          { pkg = "BNFC"; ver = "2.9.6.3"; sha256 = "sha256-USVGBE5kp2OPFEF6Y1/NkFma+GE5d6no33itEoN3UdY="; } { });
+        BNFC = dc (final.callCabal2nix "BNFC" "${bnfcSrc}/source" { });
       };
   };
   parserTools = [ parserToolsPkgs.BNFC parserToolsPkgs.alex parserToolsPkgs.happy ];

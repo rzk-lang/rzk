@@ -49,7 +49,7 @@ data Severity
 data Diagnostic = Diagnostic
   { diagnosticSeverity :: Severity
   , diagnosticCode     :: String            -- ^ stable category, e.g. @\"TypeErrorUnify\"@ or @\"hole\"@
-  , diagnosticLocation :: Maybe LocationInfo -- ^ file, line and column when available
+  , diagnosticLocation :: Maybe LocationInfo -- ^ file and source range when available
   , diagnosticMessage  :: String
   , diagnosticHole     :: Maybe HoleData     -- ^ structured hole payload ('Nothing' for type errors)
   } deriving (Eq, Show)
@@ -118,7 +118,7 @@ instance ToJSON Severity where
     SeverityHint        -> "hint"
 
 -- | Encode a location as JSON. A plain helper rather than a @ToJSON@ instance,
--- to avoid an orphan instance ('LocationInfo' is defined in "Rzk.TypeCheck").
+-- to avoid an orphan instance ('LocationInfo' is defined in "Rzk.Location").
 locationToJSON :: LocationInfo -> Value
 locationToJSON (LocationInfo path line column) = object
   [ "file" .= path
@@ -410,7 +410,7 @@ diagnoseNbE (NbE.Checked _ _ errors warnings hints holes) =
   <> map nbeHole holes
   where
     diagnostic severity code loc message =
-      Diagnostic severity code (locationFromNbE <$> loc) message Nothing
+      Diagnostic severity code loc message Nothing
     nbeHole hole =
       (diagnostic SeverityWarning "hole" (NbE.holeLocation hole) (NbE.ppHoleInfo hole))
         { diagnosticHole = Just HoleData
@@ -425,8 +425,9 @@ diagnoseNbE (NbE.Checked _ _ errors warnings hints holes) =
         }
     entry (NbE.HoleContextEntry (name, ty) mode) = HoleDataEntry name ty (modalData mode)
 
+-- | Both checkers now use the same source locations.
 locationFromNbE :: NbE.LocationInfo -> LocationInfo
-locationFromNbE (NbE.LocationInfo path line column) = LocationInfo path line column
+locationFromNbE = id
 
 modalData :: HoleModalInfo -> HoleModalData
 modalData mode = HoleModalData

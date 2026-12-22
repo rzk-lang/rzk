@@ -108,7 +108,7 @@ toTerm :: forall n. Distinct n => Scope n -> Env n -> Rzk.Term -> Term n
 toTerm scope env = go
   where
     ppBNFC'Position Nothing = ""
-    ppBNFC'Position (Just (line_, col)) = " at line " <> show line_ <> " column " <> show col
+    ppBNFC'Position (Just ((line_, col), _)) = " at line " <> show line_ <> " column " <> show col
 
     -- A notation that is fine, but that a simpler one says as well.
     lint orig suggestion = trace $ unlines

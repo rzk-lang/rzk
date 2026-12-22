@@ -10,7 +10,10 @@ import           Test.Hspec
 
 #ifdef LSP_ENABLED
 import qualified Data.Text                             as T
-import           Language.LSP.Protocol.Types           (SemanticTokenAbsolute (..))
+import           Language.LSP.Protocol.Types           (Position (Position), Range (Range),
+                                                        SemanticTokenAbsolute (..))
+import           Language.Rzk.VSCode.Handlers          (diagnosticRange)
+import           Rzk.Location                          (LocationInfo (..), atRange)
 import           Language.Rzk.VSCode.PositionEncoding
 import           Language.Rzk.VSCode.Tokenize          (tokenizeSyntaxSymbols)
 
@@ -20,6 +23,19 @@ astralLine = "ab\120128cd"
 
 spec :: Spec
 spec = do
+  describe "diagnostic ranges" $ do
+    let file = LocationInfo Nothing Nothing Nothing
+        mark src start end = diagnosticRange src (Just (atRange (Just (start, end)) file))
+    it "converts both endpoints of a multiline range to UTF-16" $
+      mark "𝕀 f\n  𝕀 x -- comment" (1, 3) (2, 6) `shouldBe`
+        Range (Position 0 3) (Position 1 6)
+    it "counts each tab as one character in the editor" $
+      mark "\t𝕀\tf x" (1, 17) (1, 20) `shouldBe`
+        Range (Position 0 4) (Position 0 7)
+    it "marks a single token for a point location" $
+      diagnosticRange "f missing x" (Just file { locationLine = Just 1, locationColumn = Just 3 }) `shouldBe`
+        Range (Position 0 2) (Position 0 9)
+
   describe "column conversion" $ do
     let als = astralLines astralLine
 

@@ -257,128 +257,128 @@ Grammar
 -----------------------------------------------------------------------------
 Terminals
 -----------------------------------------------------------------------------
-	'#assume'      { PT _ (TS _ 1) }
-	'#check'       { PT _ (TS _ 2) }
-	'#compute'     { PT _ (TS _ 3) }
-	'#compute-nf'  { PT _ (TS _ 4) }
-	'#compute-whnf'{ PT _ (TS _ 5) }
-	'#data'        { PT _ (TS _ 6) }
-	'#def'         { PT _ (TS _ 7) }
-	'#define'      { PT _ (TS _ 8) }
-	'#end'         { PT _ (TS _ 9) }
-	'#lang'        { PT _ (TS _ 10) }
-	'#postulate'   { PT _ (TS _ 11) }
-	'#section'     { PT _ (TS _ 12) }
-	'#set-option'  { PT _ (TS _ 13) }
-	'#unset-option'{ PT _ (TS _ 14) }
-	'#variable'    { PT _ (TS _ 15) }
-	'#variables'   { PT _ (TS _ 16) }
-	'$extract$'    { PT _ (TS _ 17) }
-	'('            { PT _ (TS _ 18) }
-	')'            { PT _ (TS _ 19) }
-	'*'            { PT _ (TS _ 20) }
-	'*_1'          { PT _ (TS _ 21) }
-	'*₁'           { PT _ (TS _ 22) }
-	','            { PT _ (TS _ 23) }
-	'->'           { PT _ (TS _ 24) }
-	'/'            { PT _ (TS _ 25) }
-	'/\\'          { PT _ (TS _ 26) }
-	'0_2'          { PT _ (TS _ 27) }
-	'0_I'          { PT _ (TS _ 28) }
-	'0ᵢ'           { PT _ (TS _ 29) }
-	'0₂'           { PT _ (TS _ 30) }
-	'1'            { PT _ (TS _ 31) }
-	'1_2'          { PT _ (TS _ 32) }
-	'1_I'          { PT _ (TS _ 33) }
-	'1ᵢ'           { PT _ (TS _ 34) }
-	'1₂'           { PT _ (TS _ 35) }
-	'2'            { PT _ (TS _ 36) }
-	':'            { PT _ (TS _ 37) }
-	':='           { PT _ (TS _ 38) }
-	':_#'          { PT _ (TS _ 39) }
-	':_b'          { PT _ (TS _ 40) }
-	':_id'         { PT _ (TS _ 41) }
-	':_op'         { PT _ (TS _ 42) }
-	':ᵒᵖ'          { PT _ (TS _ 43) }
-	':♭'           { PT _ (TS _ 44) }
-	':♯'           { PT _ (TS _ 45) }
-	';'            { PT _ (TS _ 46) }
-	'<='           { PT _ (TS _ 47) }
-	'='            { PT _ (TS _ 48) }
-	'==='          { PT _ (TS _ 49) }
-	'=>'           { PT _ (TS _ 50) }
-	'=_{'          { PT _ (TS _ 51) }
-	'BOT'          { PT _ (TS _ 52) }
-	'CUBE'         { PT _ (TS _ 53) }
-	'II'           { PT _ (TS _ 54) }
-	'Sigma'        { PT _ (TS _ 55) }
-	'TOP'          { PT _ (TS _ 56) }
-	'TOPE'         { PT _ (TS _ 57) }
-	'U'            { PT _ (TS _ 58) }
-	'Unit'         { PT _ (TS _ 59) }
-	'['            { PT _ (TS _ 60) }
-	'\\'           { PT _ (TS _ 61) }
-	'\\/'          { PT _ (TS _ 62) }
-	']'            { PT _ (TS _ 63) }
-	'_#'           { PT _ (TS _ 64) }
-	'_b'           { PT _ (TS _ 65) }
-	'_id'          { PT _ (TS _ 66) }
-	'_op'          { PT _ (TS _ 67) }
-	'as'           { PT _ (TS _ 68) }
-	'compute'      { PT _ (TS _ 69) }
-	'eliminate'    { PT _ (TS _ 70) }
-	'first'        { PT _ (TS _ 71) }
-	'flip_op'      { PT _ (TS _ 72) }
-	'flipᵒᵖ'       { PT _ (TS _ 73) }
-	'idJ'          { PT _ (TS _ 74) }
-	'in'           { PT _ (TS _ 75) }
-	'inf'          { PT _ (TS _ 76) }
-	'into'         { PT _ (TS _ 77) }
-	'inv_op'       { PT _ (TS _ 78) }
-	'invᵒᵖ'        { PT _ (TS _ 79) }
-	'let'          { PT _ (TS _ 80) }
-	'match'        { PT _ (TS _ 81) }
-	'mod'          { PT _ (TS _ 82) }
-	'recBOT'       { PT _ (TS _ 83) }
-	'recOR'        { PT _ (TS _ 84) }
-	'refl'         { PT _ (TS _ 85) }
-	'refl_{'       { PT _ (TS _ 86) }
-	'rzk-1'        { PT _ (TS _ 87) }
-	'second'       { PT _ (TS _ 88) }
-	'sup'          { PT _ (TS _ 89) }
-	'unflip_op'    { PT _ (TS _ 90) }
-	'unflipᵒᵖ'     { PT _ (TS _ 91) }
-	'uninv_op'     { PT _ (TS _ 92) }
-	'uninvᵒᵖ'      { PT _ (TS _ 93) }
-	'unit'         { PT _ (TS _ 94) }
-	'uses'         { PT _ (TS _ 95) }
-	'with'         { PT _ (TS _ 96) }
-	'|'            { PT _ (TS _ 97) }
-	'|->'          { PT _ (TS _ 98) }
-	'}'            { PT _ (TS _ 99) }
-	'×'            { PT _ (TS _ 100) }
-	'Σ'            { PT _ (TS _ 101) }
-	'π₁'           { PT _ (TS _ 102) }
-	'π₂'           { PT _ (TS _ 103) }
-	'ᵒᵖ'           { PT _ (TS _ 104) }
-	'→'            { PT _ (TS _ 105) }
-	'↦'            { PT _ (TS _ 106) }
-	'⇒'            { PT _ (TS _ 107) }
-	'∑'            { PT _ (TS _ 108) }
-	'∧'            { PT _ (TS _ 109) }
-	'∨'            { PT _ (TS _ 110) }
-	'≡'            { PT _ (TS _ 111) }
-	'≤'            { PT _ (TS _ 112) }
-	'⊓'            { PT _ (TS _ 113) }
-	'⊔'            { PT _ (TS _ 114) }
-	'⊤'            { PT _ (TS _ 115) }
-	'⊥'            { PT _ (TS _ 116) }
-	'♭'            { PT _ (TS _ 117) }
-	'♯'            { PT _ (TS _ 118) }
-	'𝕀'            { PT _ (TS _ 119) }
-	L_quoted       { PT _ (TL _) }
-	L_VarIdentToken{ PT _ (T_VarIdentToken _) }
-	L_HoleIdentToken{ PT _ (T_HoleIdentToken _) }
+	'#assume'      { PT _ _ (TS _ 1) }
+	'#check'       { PT _ _ (TS _ 2) }
+	'#compute'     { PT _ _ (TS _ 3) }
+	'#compute-nf'  { PT _ _ (TS _ 4) }
+	'#compute-whnf'{ PT _ _ (TS _ 5) }
+	'#data'        { PT _ _ (TS _ 6) }
+	'#def'         { PT _ _ (TS _ 7) }
+	'#define'      { PT _ _ (TS _ 8) }
+	'#end'         { PT _ _ (TS _ 9) }
+	'#lang'        { PT _ _ (TS _ 10) }
+	'#postulate'   { PT _ _ (TS _ 11) }
+	'#section'     { PT _ _ (TS _ 12) }
+	'#set-option'  { PT _ _ (TS _ 13) }
+	'#unset-option'{ PT _ _ (TS _ 14) }
+	'#variable'    { PT _ _ (TS _ 15) }
+	'#variables'   { PT _ _ (TS _ 16) }
+	'$extract$'    { PT _ _ (TS _ 17) }
+	'('            { PT _ _ (TS _ 18) }
+	')'            { PT _ _ (TS _ 19) }
+	'*'            { PT _ _ (TS _ 20) }
+	'*_1'          { PT _ _ (TS _ 21) }
+	'*₁'           { PT _ _ (TS _ 22) }
+	','            { PT _ _ (TS _ 23) }
+	'->'           { PT _ _ (TS _ 24) }
+	'/'            { PT _ _ (TS _ 25) }
+	'/\\'          { PT _ _ (TS _ 26) }
+	'0_2'          { PT _ _ (TS _ 27) }
+	'0_I'          { PT _ _ (TS _ 28) }
+	'0ᵢ'           { PT _ _ (TS _ 29) }
+	'0₂'           { PT _ _ (TS _ 30) }
+	'1'            { PT _ _ (TS _ 31) }
+	'1_2'          { PT _ _ (TS _ 32) }
+	'1_I'          { PT _ _ (TS _ 33) }
+	'1ᵢ'           { PT _ _ (TS _ 34) }
+	'1₂'           { PT _ _ (TS _ 35) }
+	'2'            { PT _ _ (TS _ 36) }
+	':'            { PT _ _ (TS _ 37) }
+	':='           { PT _ _ (TS _ 38) }
+	':_#'          { PT _ _ (TS _ 39) }
+	':_b'          { PT _ _ (TS _ 40) }
+	':_id'         { PT _ _ (TS _ 41) }
+	':_op'         { PT _ _ (TS _ 42) }
+	':ᵒᵖ'          { PT _ _ (TS _ 43) }
+	':♭'           { PT _ _ (TS _ 44) }
+	':♯'           { PT _ _ (TS _ 45) }
+	';'            { PT _ _ (TS _ 46) }
+	'<='           { PT _ _ (TS _ 47) }
+	'='            { PT _ _ (TS _ 48) }
+	'==='          { PT _ _ (TS _ 49) }
+	'=>'           { PT _ _ (TS _ 50) }
+	'=_{'          { PT _ _ (TS _ 51) }
+	'BOT'          { PT _ _ (TS _ 52) }
+	'CUBE'         { PT _ _ (TS _ 53) }
+	'II'           { PT _ _ (TS _ 54) }
+	'Sigma'        { PT _ _ (TS _ 55) }
+	'TOP'          { PT _ _ (TS _ 56) }
+	'TOPE'         { PT _ _ (TS _ 57) }
+	'U'            { PT _ _ (TS _ 58) }
+	'Unit'         { PT _ _ (TS _ 59) }
+	'['            { PT _ _ (TS _ 60) }
+	'\\'           { PT _ _ (TS _ 61) }
+	'\\/'          { PT _ _ (TS _ 62) }
+	']'            { PT _ _ (TS _ 63) }
+	'_#'           { PT _ _ (TS _ 64) }
+	'_b'           { PT _ _ (TS _ 65) }
+	'_id'          { PT _ _ (TS _ 66) }
+	'_op'          { PT _ _ (TS _ 67) }
+	'as'           { PT _ _ (TS _ 68) }
+	'compute'      { PT _ _ (TS _ 69) }
+	'eliminate'    { PT _ _ (TS _ 70) }
+	'first'        { PT _ _ (TS _ 71) }
+	'flip_op'      { PT _ _ (TS _ 72) }
+	'flipᵒᵖ'       { PT _ _ (TS _ 73) }
+	'idJ'          { PT _ _ (TS _ 74) }
+	'in'           { PT _ _ (TS _ 75) }
+	'inf'          { PT _ _ (TS _ 76) }
+	'into'         { PT _ _ (TS _ 77) }
+	'inv_op'       { PT _ _ (TS _ 78) }
+	'invᵒᵖ'        { PT _ _ (TS _ 79) }
+	'let'          { PT _ _ (TS _ 80) }
+	'match'        { PT _ _ (TS _ 81) }
+	'mod'          { PT _ _ (TS _ 82) }
+	'recBOT'       { PT _ _ (TS _ 83) }
+	'recOR'        { PT _ _ (TS _ 84) }
+	'refl'         { PT _ _ (TS _ 85) }
+	'refl_{'       { PT _ _ (TS _ 86) }
+	'rzk-1'        { PT _ _ (TS _ 87) }
+	'second'       { PT _ _ (TS _ 88) }
+	'sup'          { PT _ _ (TS _ 89) }
+	'unflip_op'    { PT _ _ (TS _ 90) }
+	'unflipᵒᵖ'     { PT _ _ (TS _ 91) }
+	'uninv_op'     { PT _ _ (TS _ 92) }
+	'uninvᵒᵖ'      { PT _ _ (TS _ 93) }
+	'unit'         { PT _ _ (TS _ 94) }
+	'uses'         { PT _ _ (TS _ 95) }
+	'with'         { PT _ _ (TS _ 96) }
+	'|'            { PT _ _ (TS _ 97) }
+	'|->'          { PT _ _ (TS _ 98) }
+	'}'            { PT _ _ (TS _ 99) }
+	'×'            { PT _ _ (TS _ 100) }
+	'Σ'            { PT _ _ (TS _ 101) }
+	'π₁'           { PT _ _ (TS _ 102) }
+	'π₂'           { PT _ _ (TS _ 103) }
+	'ᵒᵖ'           { PT _ _ (TS _ 104) }
+	'→'            { PT _ _ (TS _ 105) }
+	'↦'            { PT _ _ (TS _ 106) }
+	'⇒'            { PT _ _ (TS _ 107) }
+	'∑'            { PT _ _ (TS _ 108) }
+	'∧'            { PT _ _ (TS _ 109) }
+	'∨'            { PT _ _ (TS _ 110) }
+	'≡'            { PT _ _ (TS _ 111) }
+	'≤'            { PT _ _ (TS _ 112) }
+	'⊓'            { PT _ _ (TS _ 113) }
+	'⊔'            { PT _ _ (TS _ 114) }
+	'⊤'            { PT _ _ (TS _ 115) }
+	'⊥'            { PT _ _ (TS _ 116) }
+	'♭'            { PT _ _ (TS _ 117) }
+	'♯'            { PT _ _ (TS _ 118) }
+	'𝕀'            { PT _ _ (TS _ 119) }
+	L_quoted       { PT _ _ (TL _) }
+	L_VarIdentToken{ PT _ _ (T_VarIdentToken _) }
+	L_HoleIdentToken{ PT _ _ (T_HoleIdentToken _) }
 
 -----------------------------------------------------------------------------
 Non-terminals
