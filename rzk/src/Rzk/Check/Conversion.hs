@@ -168,7 +168,7 @@ explain mterm variance expected actual = do
               Nothing    -> ctx'
               Just shape -> assumeValue scope' ctx' (appValue scope' ctx' (Foil.sink shape) x)
         inContext (ContextWithScope scope' ctx'') $
-          compareWith Nothing variance
+          convertTerms
             (evalScope scope' ctx'' (Foil.sink envE) bodyE x)
             (evalScope scope' ctx'' (Foil.sink envA) bodyA x)
     -- identity types: the carriers, then the endpoints

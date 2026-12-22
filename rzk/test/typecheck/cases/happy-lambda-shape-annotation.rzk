@@ -8,3 +8,8 @@
 #def inline : (t : zero) → Unit := \ (t : 2 | t ≡ 0₂) → unit
 #def unrestricted : (t : 2) → Unit := \ (t : all) → unit
 #def inferred : (t : zero) → Unit := let f := \ (t : zero) → unit in f
+
+-- The cube annotation leaves the restriction to the expected type.
+#def use-domain (A : U) (f : (t : zero) → A)
+  : (t : zero) → A
+  := \ (t : 2) → f t
