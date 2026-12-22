@@ -197,31 +197,10 @@ Fixture comments and `regression_for` use stable prose (which judgment fails, wh
 
 # Test schema
 
-## Paired file case
+See [Typecheck fixtures](SCHEMA.md) for the file layout, diagnostic ranges,
+and checker-specific expectations.
 
-- `something.rzk` — Rzk source (must parse).
-- `something.expect.yaml` — expectations for typechecking that file alone with `typecheckModulesWithLocation`.
-
-## Directory case (multiple modules)
-
-- `my-case/expect.yaml` — same fields as below, plus **`modules`** (non-empty list of filenames relative to that directory, typechecked in order).
-- `*.rzk` files in that directory.
-
-## YAML fields
-
-| Field | Required | Description |
-|--------|----------|-------------|
-| `status` | yes | `ok` if typechecking must succeed; `error` if it must fail with a type error. |
-| `error_tag` | if `status: error` | Name of the `TypeError` constructor after stripping `ScopedTypeError` wrappers, e.g. `TypeErrorUnify`, `TypeErrorUndefined`. |
-| `message_contains` | no | Substrings that must all appear in the rendered error (`ppTypeErrorInScopedContext'`). |
-| `line` | no | 1-based line number in the Rzk file where the error is reported: the start of the sub-term the error is about, not of the declaration around it. |
-| `column` | no | 1-based column on that line, likewise the start of the sub-term. |
-| `error_count` | no | With `api: collect`, the exact number of errors the run must report. |
-| `regression_for` | no | Traceability strings (PR numbers, issue ids, commit themes). |
-| `modules` | no | If set (directory case), ordered list of module files for one `typecheckModulesWithLocation` run. |
-| `api` | no | Omit or `strict` (default): `typecheckModulesWithLocation` (throws on first error). `collect`: `typecheckModulesWithLocation'` — returns a list of errors without using `throwError`; note that the typechecker still stops per-module chaining when a module reports errors (see implementation in `Rzk.TypeCheck`). |
-
-Parse failures are always test failures; they are not expressed in this schema.
+# Further cases
 
 Structured overhang diagnostics: `happy-set-option-warn-overhang` covers restriction faces; `warn-overhang-controls` covers recOR guards, containment, silent verbosity, disabling and resetting the option.
 
