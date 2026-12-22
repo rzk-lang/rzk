@@ -98,9 +98,10 @@ commandParser :: O.ParserInfo Command
 commandParser = O.info (versionFlag <|> parseRecord) (O.fullDesc <> O.header description)
   where
     description = "rzk: an experimental proof assistant for synthetic ∞-categories"
-    -- Parse the flag as a complete command so it cannot bypass typechecking.
-    versionFlag = O.flag' (Version bareVersion) (O.long "version" <> O.help "Show version")
-    bareVersion = VersionOptions {versionFull = False, versionJson = False}
+    -- Parse --version as an alternative to the subcommands, with the same
+    -- options as version, so it cannot bypass typechecking.
+    versionFlag = O.flag' Version (O.long "version" <> O.help "Show version")
+      <*> parseFields Nothing Nothing Nothing Nothing
 
 main :: IO ()
 main = do
