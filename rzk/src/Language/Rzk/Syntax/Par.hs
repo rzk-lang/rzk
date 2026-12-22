@@ -666,21 +666,21 @@ happyReduce_44 = happySpecReduce_1  0# happyReduction_44
 happyReduction_44 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn48
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), (Data.Text.unpack ((\(PT _ (TL s)) -> s) happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1), (Data.Text.unpack ((\(PT _ _ (TL s)) -> s) happy_var_1)))
         )}
 
 happyReduce_45 = happySpecReduce_1  1# happyReduction_45
 happyReduction_45 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn49
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.VarIdentToken (tokenText happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1), Language.Rzk.Syntax.Abs.VarIdentToken (tokenText happy_var_1))
         )}
 
 happyReduce_46 = happySpecReduce_1  2# happyReduction_46
 happyReduction_46 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn50
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.HoleIdentToken (tokenText happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1), Language.Rzk.Syntax.Abs.HoleIdentToken (tokenText happy_var_1))
         )}
 
 happyReduce_47 = happySpecReduce_2  3# happyReduction_47
@@ -689,28 +689,28 @@ happyReduction_47 happy_x_2
          =  case happyOut55 happy_x_1 of { (HappyWrap55 happy_var_1) -> 
         case happyOut58 happy_x_2 of { (HappyWrap58 happy_var_2) -> 
         happyIn51
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.Module (fst happy_var_1) (snd happy_var_1) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2), Language.Rzk.Syntax.Abs.Module (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2)) (snd happy_var_1) (snd happy_var_2))
         )}}
 
 happyReduce_48 = happySpecReduce_1  4# happyReduction_48
 happyReduction_48 happy_x_1
          =  case happyOut50 happy_x_1 of { (HappyWrap50 happy_var_1) -> 
         happyIn52
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.HoleIdent (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.HoleIdent (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_49 = happySpecReduce_1  5# happyReduction_49
 happyReduction_49 happy_x_1
          =  case happyOut49 happy_x_1 of { (HappyWrap49 happy_var_1) -> 
         happyIn53
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.VarIdent (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.VarIdent (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_50 = happySpecReduce_1  6# happyReduction_50
 happyReduction_50 happy_x_1
          =  case happyOut53 happy_x_1 of { (HappyWrap53 happy_var_1) -> 
         happyIn54
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_51 = happySpecReduce_2  6# happyReduction_51
@@ -719,7 +719,7 @@ happyReduction_51 happy_x_2
          =  case happyOut53 happy_x_1 of { (HappyWrap53 happy_var_1) -> 
         case happyOut54 happy_x_2 of { (HappyWrap54 happy_var_2) -> 
         happyIn54
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2), (:) (snd happy_var_1) (snd happy_var_2))
         )}}
 
 happyReduce_52 = happySpecReduce_3  7# happyReduction_52
@@ -728,15 +728,16 @@ happyReduction_52 happy_x_3
         happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut56 happy_x_2 of { (HappyWrap56 happy_var_2) -> 
+        case happyOutTok happy_x_3 of { happy_var_3 -> 
         happyIn55
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.LanguageDecl (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
-        )}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_3) (tokenLineColEnd happy_var_3)), Language.Rzk.Syntax.Abs.LanguageDecl (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_3) (tokenLineColEnd happy_var_3))) (snd happy_var_2))
+        )}}}
 
 happyReduce_53 = happySpecReduce_1  8# happyReduction_53
 happyReduction_53 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn56
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Rzk1 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Rzk1 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_54 = happyReduce 4# 9# happyReduction_54
@@ -749,7 +750,7 @@ happyReduction_54 (happy_x_4 `HappyStk`
         case happyOut48 happy_x_2 of { (HappyWrap48 happy_var_2) -> 
         case happyOut48 happy_x_4 of { (HappyWrap48 happy_var_4) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandSetOption (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4), Language.Rzk.Syntax.Abs.CommandSetOption (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4)) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_55 = happySpecReduce_2  9# happyReduction_55
@@ -758,7 +759,7 @@ happyReduction_55 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut48 happy_x_2 of { (HappyWrap48 happy_var_2) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandUnsetOption (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.CommandUnsetOption (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_56 = happyReduce 4# 9# happyReduction_56
@@ -771,7 +772,7 @@ happyReduction_56 (happy_x_4 `HappyStk`
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandCheck (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4), Language.Rzk.Syntax.Abs.CommandCheck (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4)) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_57 = happySpecReduce_2  9# happyReduction_57
@@ -780,7 +781,7 @@ happyReduction_57 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandCompute (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.CommandCompute (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_58 = happySpecReduce_2  9# happyReduction_58
@@ -789,7 +790,7 @@ happyReduction_58 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandComputeWHNF (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.CommandComputeWHNF (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_59 = happySpecReduce_2  9# happyReduction_59
@@ -798,7 +799,7 @@ happyReduction_59 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandComputeNF (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.CommandComputeNF (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_60 = happyReduce 6# 9# happyReduction_60
@@ -815,7 +816,7 @@ happyReduction_60 (happy_x_6 `HappyStk`
         case happyOut75 happy_x_4 of { (HappyWrap75 happy_var_4) -> 
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandPostulate (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_6), Language.Rzk.Syntax.Abs.CommandPostulate (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_6)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6))
         ) `HappyStk` happyRest}}}}}
 
 happyReduce_61 = happyReduce 5# 9# happyReduction_61
@@ -830,7 +831,7 @@ happyReduction_61 (happy_x_5 `HappyStk`
         case happyOut59 happy_x_3 of { (HappyWrap59 happy_var_3) -> 
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.commandPostulateNoParams (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_5), Language.Rzk.Syntax.Abs.commandPostulateNoParams (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_5)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5))
         ) `HappyStk` happyRest}}}}
 
 happyReduce_62 = happyReduce 4# 9# happyReduction_62
@@ -843,7 +844,7 @@ happyReduction_62 (happy_x_4 `HappyStk`
         case happyOut54 happy_x_2 of { (HappyWrap54 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandAssume (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4), Language.Rzk.Syntax.Abs.CommandAssume (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4)) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_63 = happyReduce 4# 9# happyReduction_63
@@ -856,7 +857,7 @@ happyReduction_63 (happy_x_4 `HappyStk`
         case happyOut53 happy_x_2 of { (HappyWrap53 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.commandVariable (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4), Language.Rzk.Syntax.Abs.commandVariable (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4)) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_64 = happyReduce 4# 9# happyReduction_64
@@ -869,7 +870,7 @@ happyReduction_64 (happy_x_4 `HappyStk`
         case happyOut54 happy_x_2 of { (HappyWrap54 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.commandVariables (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4), Language.Rzk.Syntax.Abs.commandVariables (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4)) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_65 = happySpecReduce_2  9# happyReduction_65
@@ -878,7 +879,7 @@ happyReduction_65 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut60 happy_x_2 of { (HappyWrap60 happy_var_2) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandSection (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.CommandSection (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_66 = happySpecReduce_2  9# happyReduction_66
@@ -887,7 +888,7 @@ happyReduction_66 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut60 happy_x_2 of { (HappyWrap60 happy_var_2) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandSectionEnd (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.CommandSectionEnd (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_67 = happyReduce 8# 9# happyReduction_67
@@ -907,7 +908,7 @@ happyReduction_67 (happy_x_8 `HappyStk`
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
         case happyOut93 happy_x_8 of { (HappyWrap93 happy_var_8) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandDefine (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.CommandDefine (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}}}
 
 happyReduce_68 = happyReduce 7# 9# happyReduction_68
@@ -925,7 +926,7 @@ happyReduction_68 (happy_x_7 `HappyStk`
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         case happyOut93 happy_x_7 of { (HappyWrap93 happy_var_7) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.commandDefineNoParams (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_7), Language.Rzk.Syntax.Abs.commandDefineNoParams (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_7)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7))
         ) `HappyStk` happyRest}}}}}
 
 happyReduce_69 = happyReduce 8# 9# happyReduction_69
@@ -945,7 +946,7 @@ happyReduction_69 (happy_x_8 `HappyStk`
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
         case happyOut93 happy_x_8 of { (HappyWrap93 happy_var_8) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.commandDef (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.commandDef (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}}}
 
 happyReduce_70 = happyReduce 7# 9# happyReduction_70
@@ -963,7 +964,7 @@ happyReduction_70 (happy_x_7 `HappyStk`
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         case happyOut93 happy_x_7 of { (HappyWrap93 happy_var_7) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.commandDefNoParams (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_7), Language.Rzk.Syntax.Abs.commandDefNoParams (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_7)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7))
         ) `HappyStk` happyRest}}}}}
 
 happyReduce_71 = happyReduce 6# 9# happyReduction_71
@@ -981,7 +982,7 @@ happyReduction_71 (happy_x_6 `HappyStk`
         case happyOut61 happy_x_5 of { (HappyWrap61 happy_var_5) -> 
         case happyOut62 happy_x_6 of { (HappyWrap62 happy_var_6) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CommandData (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_5) (snd happy_var_6))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_6), Language.Rzk.Syntax.Abs.CommandData (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_6)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_5) (snd happy_var_6))
         ) `HappyStk` happyRest}}}}}}
 
 happyReduce_72 = happyReduce 5# 9# happyReduction_72
@@ -997,7 +998,7 @@ happyReduction_72 (happy_x_5 `HappyStk`
         case happyOut61 happy_x_4 of { (HappyWrap61 happy_var_4) -> 
         case happyOut62 happy_x_5 of { (HappyWrap62 happy_var_5) -> 
         happyIn57
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.commandDataNoParams (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_5))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_5), Language.Rzk.Syntax.Abs.commandDataNoParams (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_5)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_5))
         ) `HappyStk` happyRest}}}}}
 
 happyReduce_73 = happySpecReduce_0  10# happyReduction_73
@@ -1012,7 +1013,7 @@ happyReduction_74 happy_x_3
          =  case happyOut57 happy_x_1 of { (HappyWrap57 happy_var_1) -> 
         case happyOut58 happy_x_3 of { (HappyWrap58 happy_var_3) -> 
         happyIn58
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), (:) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_75 = happyReduce 4# 11# happyReduction_75
@@ -1023,9 +1024,10 @@ happyReduction_75 (happy_x_4 `HappyStk`
         happyRest)
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut54 happy_x_3 of { (HappyWrap54 happy_var_3) -> 
+        case happyOutTok happy_x_4 of { happy_var_4 -> 
         happyIn59
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.DeclUsedVars (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3))
-        ) `HappyStk` happyRest}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_4) (tokenLineColEnd happy_var_4)), Language.Rzk.Syntax.Abs.DeclUsedVars (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_4) (tokenLineColEnd happy_var_4))) (snd happy_var_3))
+        ) `HappyStk` happyRest}}}
 
 happyReduce_76 = happySpecReduce_0  11# happyReduction_76
 happyReduction_76  =  happyIn59
@@ -1041,7 +1043,7 @@ happyReduce_78 = happySpecReduce_1  12# happyReduction_78
 happyReduction_78 happy_x_1
          =  case happyOut53 happy_x_1 of { (HappyWrap53 happy_var_1) -> 
         happyIn60
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.SomeSectionName (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.SomeSectionName (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_79 = happySpecReduce_2  13# happyReduction_79
@@ -1050,7 +1052,7 @@ happyReduction_79 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         happyIn61
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.SomeDataSort (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.SomeDataSort (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_80 = happySpecReduce_0  13# happyReduction_80
@@ -1066,7 +1068,7 @@ happyReduction_81 happy_x_3
         case happyOut64 happy_x_2 of { (HappyWrap64 happy_var_2) -> 
         case happyOut67 happy_x_3 of { (HappyWrap67 happy_var_3) -> 
         happyIn62
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.SomeDataBody (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3), Language.Rzk.Syntax.Abs.SomeDataBody (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3)) (snd happy_var_2) (snd happy_var_3))
         )}}}
 
 happyReduce_82 = happySpecReduce_0  14# happyReduction_82
@@ -1082,7 +1084,7 @@ happyReduction_83 happy_x_3
         case happyOut75 happy_x_2 of { (HappyWrap75 happy_var_2) -> 
         case happyOut65 happy_x_3 of { (HappyWrap65 happy_var_3) -> 
         happyIn63
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.Constructor (fst happy_var_1) (snd happy_var_1) (snd happy_var_2) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.Constructor (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_2) (snd happy_var_3))
         )}}}
 
 happyReduce_84 = happySpecReduce_2  15# happyReduction_84
@@ -1091,14 +1093,14 @@ happyReduction_84 happy_x_2
          =  case happyOut53 happy_x_1 of { (HappyWrap53 happy_var_1) -> 
         case happyOut65 happy_x_2 of { (HappyWrap65 happy_var_2) -> 
         happyIn63
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.constructorNoParams (fst happy_var_1) (snd happy_var_1) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2), Language.Rzk.Syntax.Abs.constructorNoParams (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2)) (snd happy_var_1) (snd happy_var_2))
         )}}
 
 happyReduce_85 = happySpecReduce_1  16# happyReduction_85
 happyReduction_85 happy_x_1
          =  case happyOut63 happy_x_1 of { (HappyWrap63 happy_var_1) -> 
         happyIn64
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_86 = happySpecReduce_3  16# happyReduction_86
@@ -1108,7 +1110,7 @@ happyReduction_86 happy_x_3
          =  case happyOut63 happy_x_1 of { (HappyWrap63 happy_var_1) -> 
         case happyOut64 happy_x_3 of { (HappyWrap64 happy_var_3) -> 
         happyIn64
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), (:) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_87 = happySpecReduce_2  17# happyReduction_87
@@ -1117,7 +1119,7 @@ happyReduction_87 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         happyIn65
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.SomeConstructorType (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.SomeConstructorType (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_88 = happySpecReduce_0  17# happyReduction_88
@@ -1136,7 +1138,7 @@ happyReduction_89 (happy_x_5 `HappyStk`
         case happyOut53 happy_x_3 of { (HappyWrap53 happy_var_3) -> 
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         happyIn66
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.DataElim (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_5), Language.Rzk.Syntax.Abs.DataElim (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_5)) (snd happy_var_3) (snd happy_var_5))
         ) `HappyStk` happyRest}}}
 
 happyReduce_90 = happyReduce 5# 18# happyReduction_90
@@ -1150,7 +1152,7 @@ happyReduction_90 (happy_x_5 `HappyStk`
         case happyOut53 happy_x_3 of { (HappyWrap53 happy_var_3) -> 
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         happyIn66
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.DataCompute (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_5), Language.Rzk.Syntax.Abs.DataCompute (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_5)) (snd happy_var_3) (snd happy_var_5))
         ) `HappyStk` happyRest}}}
 
 happyReduce_91 = happySpecReduce_0  19# happyReduction_91
@@ -1164,7 +1166,7 @@ happyReduction_92 happy_x_2
          =  case happyOut66 happy_x_1 of { (HappyWrap66 happy_var_1) -> 
         case happyOut67 happy_x_2 of { (HappyWrap67 happy_var_2) -> 
         happyIn67
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2), (:) (snd happy_var_1) (snd happy_var_2))
         )}}
 
 happyReduce_93 = happyReduce 4# 20# happyReduction_93
@@ -1177,7 +1179,7 @@ happyReduction_93 (happy_x_4 `HappyStk`
         case happyOut71 happy_x_2 of { (HappyWrap71 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         happyIn68
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.MatchBranch (fst happy_var_1) (snd happy_var_1) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_4), Language.Rzk.Syntax.Abs.MatchBranch (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_4)) (snd happy_var_1) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_94 = happySpecReduce_3  20# happyReduction_94
@@ -1187,7 +1189,7 @@ happyReduction_94 happy_x_3
          =  case happyOut53 happy_x_1 of { (HappyWrap53 happy_var_1) -> 
         case happyOut93 happy_x_3 of { (HappyWrap93 happy_var_3) -> 
         happyIn68
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.matchBranchNoParams (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.matchBranchNoParams (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_95 = happyReduce 4# 20# happyReduction_95
@@ -1200,7 +1202,7 @@ happyReduction_95 (happy_x_4 `HappyStk`
         case happyOut71 happy_x_2 of { (HappyWrap71 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         happyIn68
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ascii_MatchBranch (fst happy_var_1) (snd happy_var_1) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_4), Language.Rzk.Syntax.Abs.ascii_MatchBranch (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_4)) (snd happy_var_1) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_96 = happySpecReduce_3  20# happyReduction_96
@@ -1210,14 +1212,14 @@ happyReduction_96 happy_x_3
          =  case happyOut53 happy_x_1 of { (HappyWrap53 happy_var_1) -> 
         case happyOut93 happy_x_3 of { (HappyWrap93 happy_var_3) -> 
         happyIn68
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ascii_matchBranchNoParams (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.ascii_matchBranchNoParams (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_97 = happySpecReduce_1  21# happyReduction_97
 happyReduction_97 happy_x_1
          =  case happyOut68 happy_x_1 of { (HappyWrap68 happy_var_1) -> 
         happyIn69
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_98 = happySpecReduce_3  21# happyReduction_98
@@ -1227,21 +1229,21 @@ happyReduction_98 happy_x_3
          =  case happyOut68 happy_x_1 of { (HappyWrap68 happy_var_1) -> 
         case happyOut69 happy_x_3 of { (HappyWrap69 happy_var_3) -> 
         happyIn69
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), (:) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_99 = happySpecReduce_1  22# happyReduction_99
 happyReduction_99 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn70
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.PatternUnit (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.PatternUnit (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_100 = happySpecReduce_1  22# happyReduction_100
 happyReduction_100 happy_x_1
          =  case happyOut53 happy_x_1 of { (HappyWrap53 happy_var_1) -> 
         happyIn70
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.PatternVar (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.PatternVar (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_101 = happyReduce 5# 22# happyReduction_101
@@ -1254,9 +1256,10 @@ happyReduction_101 (happy_x_5 `HappyStk`
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut70 happy_x_2 of { (HappyWrap70 happy_var_2) -> 
         case happyOut70 happy_x_4 of { (HappyWrap70 happy_var_4) -> 
+        case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn70
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.PatternPair (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
-        ) `HappyStk` happyRest}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5)), Language.Rzk.Syntax.Abs.PatternPair (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5))) (snd happy_var_2) (snd happy_var_4))
+        ) `HappyStk` happyRest}}}}
 
 happyReduce_102 = happyReduce 7# 22# happyReduction_102
 happyReduction_102 (happy_x_7 `HappyStk`
@@ -1271,15 +1274,16 @@ happyReduction_102 (happy_x_7 `HappyStk`
         case happyOut70 happy_x_2 of { (HappyWrap70 happy_var_2) -> 
         case happyOut70 happy_x_4 of { (HappyWrap70 happy_var_4) -> 
         case happyOut73 happy_x_6 of { (HappyWrap73 happy_var_6) -> 
+        case happyOutTok happy_x_7 of { happy_var_7 -> 
         happyIn70
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.PatternTuple (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
-        ) `HappyStk` happyRest}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7)), Language.Rzk.Syntax.Abs.PatternTuple (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7))) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
+        ) `HappyStk` happyRest}}}}}
 
 happyReduce_103 = happySpecReduce_1  23# happyReduction_103
 happyReduction_103 happy_x_1
          =  case happyOut70 happy_x_1 of { (HappyWrap70 happy_var_1) -> 
         happyIn71
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_104 = happySpecReduce_2  23# happyReduction_104
@@ -1288,21 +1292,21 @@ happyReduction_104 happy_x_2
          =  case happyOut70 happy_x_1 of { (HappyWrap70 happy_var_1) -> 
         case happyOut71 happy_x_2 of { (HappyWrap71 happy_var_2) -> 
         happyIn71
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2), (:) (snd happy_var_1) (snd happy_var_2))
         )}}
 
 happyReduce_105 = happySpecReduce_1  24# happyReduction_105
 happyReduction_105 happy_x_1
          =  case happyOut70 happy_x_1 of { (HappyWrap70 happy_var_1) -> 
         happyIn72
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_106 = happySpecReduce_1  25# happyReduction_106
 happyReduction_106 happy_x_1
          =  case happyOut72 happy_x_1 of { (HappyWrap72 happy_var_1) -> 
         happyIn73
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_107 = happySpecReduce_3  25# happyReduction_107
@@ -1312,14 +1316,14 @@ happyReduction_107 happy_x_3
          =  case happyOut72 happy_x_1 of { (HappyWrap72 happy_var_1) -> 
         case happyOut73 happy_x_3 of { (HappyWrap73 happy_var_3) -> 
         happyIn73
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), (:) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_108 = happySpecReduce_1  26# happyReduction_108
 happyReduction_108 happy_x_1
          =  case happyOut70 happy_x_1 of { (HappyWrap70 happy_var_1) -> 
         happyIn74
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ParamPattern (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.ParamPattern (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_109 = happyReduce 5# 26# happyReduction_109
@@ -1332,9 +1336,10 @@ happyReduction_109 (happy_x_5 `HappyStk`
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut71 happy_x_2 of { (HappyWrap71 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
+        case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn74
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ParamPatternType (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
-        ) `HappyStk` happyRest}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5)), Language.Rzk.Syntax.Abs.ParamPatternType (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5))) (snd happy_var_2) (snd happy_var_4))
+        ) `HappyStk` happyRest}}}}
 
 happyReduce_110 = happyReduce 7# 26# happyReduction_110
 happyReduction_110 (happy_x_7 `HappyStk`
@@ -1349,9 +1354,10 @@ happyReduction_110 (happy_x_7 `HappyStk`
         case happyOut71 happy_x_2 of { (HappyWrap71 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
+        case happyOutTok happy_x_7 of { happy_var_7 -> 
         happyIn74
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ParamPatternShape (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
-        ) `HappyStk` happyRest}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7)), Language.Rzk.Syntax.Abs.ParamPatternShape (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7))) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
+        ) `HappyStk` happyRest}}}}}
 
 happyReduce_111 = happyReduce 5# 26# happyReduction_111
 happyReduction_111 (happy_x_5 `HappyStk`
@@ -1364,9 +1370,10 @@ happyReduction_111 (happy_x_5 `HappyStk`
         case happyOut71 happy_x_2 of { (HappyWrap71 happy_var_2) -> 
         case happyOut84 happy_x_3 of { (HappyWrap84 happy_var_3) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
+        case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn74
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ParamPatternModalType (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4))
-        ) `HappyStk` happyRest}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5)), Language.Rzk.Syntax.Abs.ParamPatternModalType (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5))) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4))
+        ) `HappyStk` happyRest}}}}}
 
 happyReduce_112 = happyReduce 7# 26# happyReduction_112
 happyReduction_112 (happy_x_7 `HappyStk`
@@ -1382,15 +1389,16 @@ happyReduction_112 (happy_x_7 `HappyStk`
         case happyOut84 happy_x_3 of { (HappyWrap84 happy_var_3) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
+        case happyOutTok happy_x_7 of { happy_var_7 -> 
         happyIn74
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ParamPatternModalShape (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6))
-        ) `HappyStk` happyRest}}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7)), Language.Rzk.Syntax.Abs.ParamPatternModalShape (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7))) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6))
+        ) `HappyStk` happyRest}}}}}}
 
 happyReduce_113 = happySpecReduce_1  27# happyReduction_113
 happyReduction_113 happy_x_1
          =  case happyOut74 happy_x_1 of { (HappyWrap74 happy_var_1) -> 
         happyIn75
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_114 = happySpecReduce_2  27# happyReduction_114
@@ -1399,14 +1407,14 @@ happyReduction_114 happy_x_2
          =  case happyOut74 happy_x_1 of { (HappyWrap74 happy_var_1) -> 
         case happyOut75 happy_x_2 of { (HappyWrap75 happy_var_2) -> 
         happyIn75
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2), (:) (snd happy_var_1) (snd happy_var_2))
         )}}
 
 happyReduce_115 = happySpecReduce_1  28# happyReduction_115
 happyReduction_115 happy_x_1
          =  case happyOut70 happy_x_1 of { (HappyWrap70 happy_var_1) -> 
         happyIn76
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.BindPattern (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.BindPattern (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_116 = happySpecReduce_3  28# happyReduction_116
@@ -1416,14 +1424,14 @@ happyReduction_116 happy_x_3
          =  case happyOut70 happy_x_1 of { (HappyWrap70 happy_var_1) -> 
         case happyOut93 happy_x_3 of { (HappyWrap93 happy_var_3) -> 
         happyIn76
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.BindPatternType (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.BindPatternType (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_117 = happySpecReduce_1  29# happyReduction_117
 happyReduction_117 happy_x_1
          =  case happyOut90 happy_x_1 of { (HappyWrap90 happy_var_1) -> 
         happyIn77
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ParamType (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.ParamType (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_118 = happyReduce 5# 29# happyReduction_118
@@ -1436,9 +1444,10 @@ happyReduction_118 (happy_x_5 `HappyStk`
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
+        case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn77
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ParamTermType (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
-        ) `HappyStk` happyRest}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5)), Language.Rzk.Syntax.Abs.ParamTermType (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5))) (snd happy_var_2) (snd happy_var_4))
+        ) `HappyStk` happyRest}}}}
 
 happyReduce_119 = happyReduce 7# 29# happyReduction_119
 happyReduction_119 (happy_x_7 `HappyStk`
@@ -1453,9 +1462,10 @@ happyReduction_119 (happy_x_7 `HappyStk`
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
+        case happyOutTok happy_x_7 of { happy_var_7 -> 
         happyIn77
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ParamTermShape (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
-        ) `HappyStk` happyRest}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7)), Language.Rzk.Syntax.Abs.ParamTermShape (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7))) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
+        ) `HappyStk` happyRest}}}}}
 
 happyReduce_120 = happyReduce 5# 29# happyReduction_120
 happyReduction_120 (happy_x_5 `HappyStk`
@@ -1468,9 +1478,10 @@ happyReduction_120 (happy_x_5 `HappyStk`
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         case happyOut84 happy_x_3 of { (HappyWrap84 happy_var_3) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
+        case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn77
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ParamTermModalType (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4))
-        ) `HappyStk` happyRest}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5)), Language.Rzk.Syntax.Abs.ParamTermModalType (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5))) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4))
+        ) `HappyStk` happyRest}}}}}
 
 happyReduce_121 = happyReduce 7# 29# happyReduction_121
 happyReduction_121 (happy_x_7 `HappyStk`
@@ -1486,9 +1497,10 @@ happyReduction_121 (happy_x_7 `HappyStk`
         case happyOut84 happy_x_3 of { (HappyWrap84 happy_var_3) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
+        case happyOutTok happy_x_7 of { happy_var_7 -> 
         happyIn77
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ParamTermModalShape (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6))
-        ) `HappyStk` happyRest}}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7)), Language.Rzk.Syntax.Abs.ParamTermModalShape (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7))) (snd happy_var_2) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6))
+        ) `HappyStk` happyRest}}}}}}
 
 happyReduce_122 = happySpecReduce_3  30# happyReduction_122
 happyReduction_122 happy_x_3
@@ -1497,7 +1509,7 @@ happyReduction_122 happy_x_3
          =  case happyOut70 happy_x_1 of { (HappyWrap70 happy_var_1) -> 
         case happyOut93 happy_x_3 of { (HappyWrap93 happy_var_3) -> 
         happyIn78
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.SigmaParam (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.SigmaParam (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_123 = happySpecReduce_3  30# happyReduction_123
@@ -1508,14 +1520,14 @@ happyReduction_123 happy_x_3
         case happyOut84 happy_x_2 of { (HappyWrap84 happy_var_2) -> 
         case happyOut93 happy_x_3 of { (HappyWrap93 happy_var_3) -> 
         happyIn78
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.SigmaParamModal (fst happy_var_1) (snd happy_var_1) (snd happy_var_2) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.SigmaParamModal (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_2) (snd happy_var_3))
         )}}}
 
 happyReduce_124 = happySpecReduce_1  31# happyReduction_124
 happyReduction_124 happy_x_1
          =  case happyOut78 happy_x_1 of { (HappyWrap78 happy_var_1) -> 
         happyIn79
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_125 = happySpecReduce_3  31# happyReduction_125
@@ -1525,7 +1537,7 @@ happyReduction_125 happy_x_3
          =  case happyOut78 happy_x_1 of { (HappyWrap78 happy_var_1) -> 
         case happyOut79 happy_x_3 of { (HappyWrap79 happy_var_3) -> 
         happyIn79
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), (:) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_126 = happySpecReduce_3  32# happyReduction_126
@@ -1535,7 +1547,7 @@ happyReduction_126 happy_x_3
          =  case happyOut93 happy_x_1 of { (HappyWrap93 happy_var_1) -> 
         case happyOut93 happy_x_3 of { (HappyWrap93 happy_var_3) -> 
         happyIn80
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.Restriction (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.Restriction (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_127 = happySpecReduce_3  32# happyReduction_127
@@ -1545,14 +1557,14 @@ happyReduction_127 happy_x_3
          =  case happyOut93 happy_x_1 of { (HappyWrap93 happy_var_1) -> 
         case happyOut93 happy_x_3 of { (HappyWrap93 happy_var_3) -> 
         happyIn80
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ASCII_Restriction (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.ASCII_Restriction (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_128 = happySpecReduce_1  33# happyReduction_128
 happyReduction_128 happy_x_1
          =  case happyOut80 happy_x_1 of { (HappyWrap80 happy_var_1) -> 
         happyIn81
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_129 = happySpecReduce_3  33# happyReduction_129
@@ -1562,63 +1574,63 @@ happyReduction_129 happy_x_3
          =  case happyOut80 happy_x_1 of { (HappyWrap80 happy_var_1) -> 
         case happyOut81 happy_x_3 of { (HappyWrap81 happy_var_3) -> 
         happyIn81
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), (:) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_130 = happySpecReduce_1  34# happyReduction_130
 happyReduction_130 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn82
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Flat (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Flat (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_131 = happySpecReduce_1  34# happyReduction_131
 happyReduction_131 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn82
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_Flat (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_Flat (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_132 = happySpecReduce_1  34# happyReduction_132
 happyReduction_132 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn82
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Sharp (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Sharp (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_133 = happySpecReduce_1  34# happyReduction_133
 happyReduction_133 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn82
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_Sharp (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_Sharp (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_134 = happySpecReduce_1  34# happyReduction_134
 happyReduction_134 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn82
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Op (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Op (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_135 = happySpecReduce_1  34# happyReduction_135
 happyReduction_135 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn82
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_Op (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_Op (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_136 = happySpecReduce_1  34# happyReduction_136
 happyReduction_136 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn82
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Id (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Id (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_137 = happySpecReduce_1  35# happyReduction_137
 happyReduction_137 happy_x_1
          =  case happyOut82 happy_x_1 of { (HappyWrap82 happy_var_1) -> 
         happyIn83
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.Single (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.Single (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_138 = happySpecReduce_3  35# happyReduction_138
@@ -1628,154 +1640,154 @@ happyReduction_138 happy_x_3
          =  case happyOut82 happy_x_1 of { (HappyWrap82 happy_var_1) -> 
         case happyOut82 happy_x_3 of { (HappyWrap82 happy_var_3) -> 
         happyIn83
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.Comp (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.Comp (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_139 = happySpecReduce_1  36# happyReduction_139
 happyReduction_139 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn84
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ModalColonFlat (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ModalColonFlat (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_140 = happySpecReduce_1  36# happyReduction_140
 happyReduction_140 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn84
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ModalColonSharp (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ModalColonSharp (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_141 = happySpecReduce_1  36# happyReduction_141
 happyReduction_141 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn84
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ModalColonOp (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ModalColonOp (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_142 = happySpecReduce_1  36# happyReduction_142
 happyReduction_142 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn84
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ModalColonId (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ModalColonId (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_143 = happySpecReduce_1  36# happyReduction_143
 happyReduction_143 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn84
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_ModalColonFlat (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_ModalColonFlat (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_144 = happySpecReduce_1  36# happyReduction_144
 happyReduction_144 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn84
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_ModalColonSharp (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_ModalColonSharp (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_145 = happySpecReduce_1  36# happyReduction_145
 happyReduction_145 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn84
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_ModalColonOp (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_ModalColonOp (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_146 = happySpecReduce_1  37# happyReduction_146
 happyReduction_146 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Universe (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Universe (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_147 = happySpecReduce_1  37# happyReduction_147
 happyReduction_147 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.UniverseCube (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.UniverseCube (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_148 = happySpecReduce_1  37# happyReduction_148
 happyReduction_148 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.UniverseTope (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.UniverseTope (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_149 = happySpecReduce_1  37# happyReduction_149
 happyReduction_149 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CubeUnit (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.CubeUnit (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_150 = happySpecReduce_1  37# happyReduction_150
 happyReduction_150 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CubeUnitStar (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.CubeUnitStar (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_151 = happySpecReduce_1  37# happyReduction_151
 happyReduction_151 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Cube2 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Cube2 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_152 = happySpecReduce_1  37# happyReduction_152
 happyReduction_152 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Cube2_0 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Cube2_0 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_153 = happySpecReduce_1  37# happyReduction_153
 happyReduction_153 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Cube2_1 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Cube2_1 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_154 = happySpecReduce_1  37# happyReduction_154
 happyReduction_154 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CubeI (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.CubeI (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_155 = happySpecReduce_1  37# happyReduction_155
 happyReduction_155 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CubeI_0 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.CubeI_0 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_156 = happySpecReduce_1  37# happyReduction_156
 happyReduction_156 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CubeI_1 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.CubeI_1 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_157 = happySpecReduce_1  37# happyReduction_157
 happyReduction_157 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.TopeTop (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.TopeTop (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_158 = happySpecReduce_1  37# happyReduction_158
 happyReduction_158 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.TopeBottom (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.TopeBottom (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_159 = happySpecReduce_1  37# happyReduction_159
 happyReduction_159 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.RecBottom (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.RecBottom (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_160 = happyReduce 4# 37# happyReduction_160
@@ -1786,15 +1798,16 @@ happyReduction_160 (happy_x_4 `HappyStk`
         happyRest)
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut81 happy_x_3 of { (HappyWrap81 happy_var_3) -> 
+        case happyOutTok happy_x_4 of { happy_var_4 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.RecOr (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3))
-        ) `HappyStk` happyRest}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_4) (tokenLineColEnd happy_var_4)), Language.Rzk.Syntax.Abs.RecOr (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_4) (tokenLineColEnd happy_var_4))) (snd happy_var_3))
+        ) `HappyStk` happyRest}}}
 
 happyReduce_161 = happySpecReduce_1  37# happyReduction_161
 happyReduction_161 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.TypeUnit (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.TypeUnit (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_162 = happyReduce 5# 37# happyReduction_162
@@ -1807,9 +1820,10 @@ happyReduction_162 (happy_x_5 `HappyStk`
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
+        case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Pair (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
-        ) `HappyStk` happyRest}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5)), Language.Rzk.Syntax.Abs.Pair (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5))) (snd happy_var_2) (snd happy_var_4))
+        ) `HappyStk` happyRest}}}}
 
 happyReduce_163 = happyReduce 7# 37# happyReduction_163
 happyReduction_163 (happy_x_7 `HappyStk`
@@ -1824,22 +1838,23 @@ happyReduction_163 (happy_x_7 `HappyStk`
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         case happyOut94 happy_x_6 of { (HappyWrap94 happy_var_6) -> 
+        case happyOutTok happy_x_7 of { happy_var_7 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Tuple (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
-        ) `HappyStk` happyRest}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7)), Language.Rzk.Syntax.Abs.Tuple (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7))) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
+        ) `HappyStk` happyRest}}}}}
 
 happyReduce_164 = happySpecReduce_1  37# happyReduction_164
 happyReduction_164 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Unit (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Unit (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_165 = happySpecReduce_1  37# happyReduction_165
 happyReduction_165 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Refl (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.Refl (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_166 = happySpecReduce_3  37# happyReduction_166
@@ -1848,9 +1863,10 @@ happyReduction_166 happy_x_3
         happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
+        case happyOutTok happy_x_3 of { happy_var_3 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ReflTerm (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
-        )}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_3) (tokenLineColEnd happy_var_3)), Language.Rzk.Syntax.Abs.ReflTerm (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_3) (tokenLineColEnd happy_var_3))) (snd happy_var_2))
+        )}}}
 
 happyReduce_167 = happyReduce 5# 37# happyReduction_167
 happyReduction_167 (happy_x_5 `HappyStk`
@@ -1862,9 +1878,10 @@ happyReduction_167 (happy_x_5 `HappyStk`
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
+        case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ReflTermType (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
-        ) `HappyStk` happyRest}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5)), Language.Rzk.Syntax.Abs.ReflTermType (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5))) (snd happy_var_2) (snd happy_var_4))
+        ) `HappyStk` happyRest}}}}
 
 happyReduce_168 = happyReduce 14# 37# happyReduction_168
 happyReduction_168 (happy_x_14 `HappyStk`
@@ -1889,22 +1906,23 @@ happyReduction_168 (happy_x_14 `HappyStk`
         case happyOut93 happy_x_9 of { (HappyWrap93 happy_var_9) -> 
         case happyOut93 happy_x_11 of { (HappyWrap93 happy_var_11) -> 
         case happyOut93 happy_x_13 of { (HappyWrap93 happy_var_13) -> 
+        case happyOutTok happy_x_14 of { happy_var_14 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.IdJ (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7) (snd happy_var_9) (snd happy_var_11) (snd happy_var_13))
-        ) `HappyStk` happyRest}}}}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_14) (tokenLineColEnd happy_var_14)), Language.Rzk.Syntax.Abs.IdJ (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_14) (tokenLineColEnd happy_var_14))) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7) (snd happy_var_9) (snd happy_var_11) (snd happy_var_13))
+        ) `HappyStk` happyRest}}}}}}}}
 
 happyReduce_169 = happySpecReduce_1  37# happyReduction_169
 happyReduction_169 happy_x_1
          =  case happyOut52 happy_x_1 of { (HappyWrap52 happy_var_1) -> 
         happyIn85
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.Hole (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.Hole (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_170 = happySpecReduce_1  37# happyReduction_170
 happyReduction_170 happy_x_1
          =  case happyOut53 happy_x_1 of { (HappyWrap53 happy_var_1) -> 
         happyIn85
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.Var (fst happy_var_1) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), Language.Rzk.Syntax.Abs.Var (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1)) (snd happy_var_1))
         )}
 
 happyReduce_171 = happySpecReduce_3  37# happyReduction_171
@@ -1913,64 +1931,65 @@ happyReduction_171 happy_x_3
         happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut93 happy_x_2 of { (HappyWrap93 happy_var_2) -> 
+        case happyOutTok happy_x_3 of { happy_var_3 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), (snd happy_var_2))
-        )}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_3) (tokenLineColEnd happy_var_3)), (snd happy_var_2))
+        )}}}
 
 happyReduce_172 = happySpecReduce_1  37# happyReduction_172
 happyReduction_172 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_CubeUnitStar (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_CubeUnitStar (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_173 = happySpecReduce_1  37# happyReduction_173
 happyReduction_173 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_Cube2_0 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_Cube2_0 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_174 = happySpecReduce_1  37# happyReduction_174
 happyReduction_174 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_Cube2_1 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_Cube2_1 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_175 = happySpecReduce_1  37# happyReduction_175
 happyReduction_175 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_CubeI (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_CubeI (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_176 = happySpecReduce_1  37# happyReduction_176
 happyReduction_176 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_CubeI_0 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_CubeI_0 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_177 = happySpecReduce_1  37# happyReduction_177
 happyReduction_177 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_CubeI_1 (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_CubeI_1 (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_178 = happySpecReduce_1  37# happyReduction_178
 happyReduction_178 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_TopeTop (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_TopeTop (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_179 = happySpecReduce_1  37# happyReduction_179
 happyReduction_179 happy_x_1
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         happyIn85
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_TopeBottom (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)), Language.Rzk.Syntax.Abs.ASCII_TopeBottom (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1))))
         )}
 
 happyReduce_180 = happySpecReduce_3  38# happyReduction_180
@@ -1980,7 +1999,7 @@ happyReduction_180 happy_x_3
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         case happyOut90 happy_x_3 of { (HappyWrap90 happy_var_3) -> 
         happyIn86
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.CubeProduct (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.CubeProduct (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_181 = happySpecReduce_3  38# happyReduction_181
@@ -1990,7 +2009,7 @@ happyReduction_181 happy_x_3
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         case happyOut90 happy_x_3 of { (HappyWrap90 happy_var_3) -> 
         happyIn86
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.CubeSup (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.CubeSup (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_182 = happySpecReduce_3  38# happyReduction_182
@@ -2000,14 +2019,14 @@ happyReduction_182 happy_x_3
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         case happyOut90 happy_x_3 of { (HappyWrap90 happy_var_3) -> 
         happyIn86
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.CubeInf (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.CubeInf (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_183 = happySpecReduce_1  38# happyReduction_183
 happyReduction_183 happy_x_1
          =  case happyOut90 happy_x_1 of { (HappyWrap90 happy_var_1) -> 
         happyIn86
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_184 = happySpecReduce_3  38# happyReduction_184
@@ -2017,7 +2036,7 @@ happyReduction_184 happy_x_3
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         case happyOut90 happy_x_3 of { (HappyWrap90 happy_var_3) -> 
         happyIn86
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ascii_CubeProduct (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.ascii_CubeProduct (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_185 = happySpecReduce_3  39# happyReduction_185
@@ -2027,7 +2046,7 @@ happyReduction_185 happy_x_3
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         case happyOut86 happy_x_3 of { (HappyWrap86 happy_var_3) -> 
         happyIn87
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TopeEQ (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.TopeEQ (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_186 = happySpecReduce_3  39# happyReduction_186
@@ -2037,14 +2056,14 @@ happyReduction_186 happy_x_3
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         case happyOut86 happy_x_3 of { (HappyWrap86 happy_var_3) -> 
         happyIn87
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TopeLEQ (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.TopeLEQ (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_187 = happySpecReduce_1  39# happyReduction_187
 happyReduction_187 happy_x_1
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         happyIn87
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_188 = happySpecReduce_3  39# happyReduction_188
@@ -2054,7 +2073,7 @@ happyReduction_188 happy_x_3
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         case happyOut86 happy_x_3 of { (HappyWrap86 happy_var_3) -> 
         happyIn87
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ASCII_TopeEQ (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.ASCII_TopeEQ (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_189 = happySpecReduce_3  39# happyReduction_189
@@ -2064,7 +2083,7 @@ happyReduction_189 happy_x_3
          =  case happyOut86 happy_x_1 of { (HappyWrap86 happy_var_1) -> 
         case happyOut86 happy_x_3 of { (HappyWrap86 happy_var_3) -> 
         happyIn87
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ASCII_TopeLEQ (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.ASCII_TopeLEQ (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_190 = happySpecReduce_3  40# happyReduction_190
@@ -2074,14 +2093,14 @@ happyReduction_190 happy_x_3
          =  case happyOut87 happy_x_1 of { (HappyWrap87 happy_var_1) -> 
         case happyOut88 happy_x_3 of { (HappyWrap88 happy_var_3) -> 
         happyIn88
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TopeAnd (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.TopeAnd (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_191 = happySpecReduce_1  40# happyReduction_191
 happyReduction_191 happy_x_1
          =  case happyOut87 happy_x_1 of { (HappyWrap87 happy_var_1) -> 
         happyIn88
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_192 = happySpecReduce_3  40# happyReduction_192
@@ -2091,7 +2110,7 @@ happyReduction_192 happy_x_3
          =  case happyOut87 happy_x_1 of { (HappyWrap87 happy_var_1) -> 
         case happyOut88 happy_x_3 of { (HappyWrap88 happy_var_3) -> 
         happyIn88
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ASCII_TopeAnd (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.ASCII_TopeAnd (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_193 = happySpecReduce_3  41# happyReduction_193
@@ -2101,14 +2120,14 @@ happyReduction_193 happy_x_3
          =  case happyOut88 happy_x_1 of { (HappyWrap88 happy_var_1) -> 
         case happyOut89 happy_x_3 of { (HappyWrap89 happy_var_3) -> 
         happyIn89
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TopeOr (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.TopeOr (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_194 = happySpecReduce_1  41# happyReduction_194
 happyReduction_194 happy_x_1
          =  case happyOut88 happy_x_1 of { (HappyWrap88 happy_var_1) -> 
         happyIn89
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_195 = happySpecReduce_3  41# happyReduction_195
@@ -2118,7 +2137,7 @@ happyReduction_195 happy_x_3
          =  case happyOut88 happy_x_1 of { (HappyWrap88 happy_var_1) -> 
         case happyOut89 happy_x_3 of { (HappyWrap89 happy_var_3) -> 
         happyIn89
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ASCII_TopeOr (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.ASCII_TopeOr (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_196 = happySpecReduce_2  42# happyReduction_196
@@ -2127,7 +2146,7 @@ happyReduction_196 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.TopeInv (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.TopeInv (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_197 = happySpecReduce_2  42# happyReduction_197
@@ -2136,7 +2155,7 @@ happyReduction_197 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ascii_TopeInv (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.ascii_TopeInv (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_198 = happySpecReduce_2  42# happyReduction_198
@@ -2145,7 +2164,7 @@ happyReduction_198 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.TopeUninv (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.TopeUninv (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_199 = happySpecReduce_2  42# happyReduction_199
@@ -2154,7 +2173,7 @@ happyReduction_199 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ascii_TopeUninv (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.ascii_TopeUninv (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_200 = happySpecReduce_2  42# happyReduction_200
@@ -2163,7 +2182,7 @@ happyReduction_200 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CubeFlip (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.CubeFlip (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_201 = happySpecReduce_2  42# happyReduction_201
@@ -2172,7 +2191,7 @@ happyReduction_201 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ascii_CubeFlip (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.ascii_CubeFlip (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_202 = happySpecReduce_2  42# happyReduction_202
@@ -2181,7 +2200,7 @@ happyReduction_202 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.CubeUnflip (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.CubeUnflip (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_203 = happySpecReduce_2  42# happyReduction_203
@@ -2190,7 +2209,7 @@ happyReduction_203 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ascii_CubeUnflip (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.ascii_CubeUnflip (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_204 = happyReduce 4# 42# happyReduction_204
@@ -2201,9 +2220,10 @@ happyReduction_204 (happy_x_4 `HappyStk`
         happyRest)
          = case happyOut90 happy_x_1 of { (HappyWrap90 happy_var_1) -> 
         case happyOut81 happy_x_3 of { (HappyWrap81 happy_var_3) -> 
+        case happyOutTok happy_x_4 of { happy_var_4 -> 
         happyIn90
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TypeRestricted (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
-        ) `HappyStk` happyRest}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_4) (tokenLineColEnd happy_var_4)), Language.Rzk.Syntax.Abs.TypeRestricted (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_4) (tokenLineColEnd happy_var_4))) (snd happy_var_1) (snd happy_var_3))
+        ) `HappyStk` happyRest}}}
 
 happyReduce_205 = happySpecReduce_2  42# happyReduction_205
 happyReduction_205 happy_x_2
@@ -2211,7 +2231,7 @@ happyReduction_205 happy_x_2
          =  case happyOut90 happy_x_1 of { (HappyWrap90 happy_var_1) -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.App (fst happy_var_1) (snd happy_var_1) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2), Language.Rzk.Syntax.Abs.App (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2)) (snd happy_var_1) (snd happy_var_2))
         )}}
 
 happyReduce_206 = happySpecReduce_3  42# happyReduction_206
@@ -2222,7 +2242,7 @@ happyReduction_206 happy_x_3
         case happyOut83 happy_x_2 of { (HappyWrap83 happy_var_2) -> 
         case happyOut92 happy_x_3 of { (HappyWrap92 happy_var_3) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ModExtract (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3), Language.Rzk.Syntax.Abs.ModExtract (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3)) (snd happy_var_2) (snd happy_var_3))
         )}}}
 
 happyReduce_207 = happySpecReduce_2  42# happyReduction_207
@@ -2231,7 +2251,7 @@ happyReduction_207 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.First (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.First (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_208 = happySpecReduce_2  42# happyReduction_208
@@ -2240,14 +2260,14 @@ happyReduction_208 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Second (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.Second (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_209 = happySpecReduce_1  42# happyReduction_209
 happyReduction_209 happy_x_1
          =  case happyOut92 happy_x_1 of { (HappyWrap92 happy_var_1) -> 
         happyIn90
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_210 = happySpecReduce_3  42# happyReduction_210
@@ -2258,7 +2278,7 @@ happyReduction_210 happy_x_3
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         case happyOut92 happy_x_3 of { (HappyWrap92 happy_var_3) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ascii_CubeSup (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3), Language.Rzk.Syntax.Abs.ascii_CubeSup (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3)) (snd happy_var_2) (snd happy_var_3))
         )}}}
 
 happyReduce_211 = happySpecReduce_3  42# happyReduction_211
@@ -2269,7 +2289,7 @@ happyReduction_211 happy_x_3
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         case happyOut92 happy_x_3 of { (HappyWrap92 happy_var_3) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ascii_CubeInf (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3), Language.Rzk.Syntax.Abs.ascii_CubeInf (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3)) (snd happy_var_2) (snd happy_var_3))
         )}}}
 
 happyReduce_212 = happySpecReduce_2  42# happyReduction_212
@@ -2278,7 +2298,7 @@ happyReduction_212 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_First (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.ASCII_First (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_213 = happySpecReduce_2  42# happyReduction_213
@@ -2287,7 +2307,7 @@ happyReduction_213 happy_x_2
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn90
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_Second (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2), Language.Rzk.Syntax.Abs.ASCII_Second (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_2)) (snd happy_var_2))
         )}}
 
 happyReduce_214 = happySpecReduce_3  43# happyReduction_214
@@ -2297,7 +2317,7 @@ happyReduction_214 happy_x_3
          =  case happyOut77 happy_x_1 of { (HappyWrap77 happy_var_1) -> 
         case happyOut91 happy_x_3 of { (HappyWrap91 happy_var_3) -> 
         happyIn91
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TypeFun (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.TypeFun (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_215 = happyReduce 8# 43# happyReduction_215
@@ -2315,7 +2335,7 @@ happyReduction_215 (happy_x_8 `HappyStk`
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         case happyOut91 happy_x_8 of { (HappyWrap91 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.TypeSigma (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.TypeSigma (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}
 
 happyReduce_216 = happyReduce 8# 43# happyReduction_216
@@ -2334,7 +2354,7 @@ happyReduction_216 (happy_x_8 `HappyStk`
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         case happyOut91 happy_x_8 of { (HappyWrap91 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.TypeSigmaModal (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_4) (snd happy_var_5) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.TypeSigmaModal (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_4) (snd happy_var_5) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}}
 
 happyReduce_217 = happyReduce 8# 43# happyReduction_217
@@ -2352,7 +2372,7 @@ happyReduction_217 (happy_x_8 `HappyStk`
         case happyOut79 happy_x_5 of { (HappyWrap79 happy_var_5) -> 
         case happyOut91 happy_x_8 of { (HappyWrap91 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.TypeSigmaTuple (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.TypeSigmaTuple (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}
 
 happyReduce_218 = happyReduce 5# 43# happyReduction_218
@@ -2366,7 +2386,7 @@ happyReduction_218 (happy_x_5 `HappyStk`
         case happyOut93 happy_x_3 of { (HappyWrap93 happy_var_3) -> 
         case happyOut89 happy_x_5 of { (HappyWrap89 happy_var_5) -> 
         happyIn91
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TypeId (fst happy_var_1) (snd happy_var_1) (snd happy_var_3) (snd happy_var_5))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_5), Language.Rzk.Syntax.Abs.TypeId (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_5)) (snd happy_var_1) (snd happy_var_3) (snd happy_var_5))
         ) `HappyStk` happyRest}}}
 
 happyReduce_219 = happySpecReduce_3  43# happyReduction_219
@@ -2376,7 +2396,7 @@ happyReduction_219 happy_x_3
          =  case happyOut89 happy_x_1 of { (HappyWrap89 happy_var_1) -> 
         case happyOut89 happy_x_3 of { (HappyWrap89 happy_var_3) -> 
         happyIn91
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TypeIdSimple (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.TypeIdSimple (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_220 = happyReduce 6# 43# happyReduction_220
@@ -2392,7 +2412,7 @@ happyReduction_220 (happy_x_6 `HappyStk`
         case happyOut93 happy_x_4 of { (HappyWrap93 happy_var_4) -> 
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Let (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_6), Language.Rzk.Syntax.Abs.Let (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_6)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
         ) `HappyStk` happyRest}}}}
 
 happyReduce_221 = happyReduce 4# 43# happyReduction_221
@@ -2405,7 +2425,7 @@ happyReduction_221 (happy_x_4 `HappyStk`
         case happyOut75 happy_x_2 of { (HappyWrap75 happy_var_2) -> 
         case happyOut91 happy_x_4 of { (HappyWrap91 happy_var_4) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Lambda (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4), Language.Rzk.Syntax.Abs.Lambda (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4)) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_222 = happyReduce 7# 43# happyReduction_222
@@ -2423,7 +2443,7 @@ happyReduction_222 (happy_x_7 `HappyStk`
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         case happyOut93 happy_x_7 of { (HappyWrap93 happy_var_7) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.LetModBind (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_7), Language.Rzk.Syntax.Abs.LetModBind (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_7)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7))
         ) `HappyStk` happyRest}}}}}
 
 happyReduce_223 = happyReduce 8# 43# happyReduction_223
@@ -2442,7 +2462,7 @@ happyReduction_223 (happy_x_8 `HappyStk`
         case happyOut93 happy_x_6 of { (HappyWrap93 happy_var_6) -> 
         case happyOut93 happy_x_8 of { (HappyWrap93 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.LetMod (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.LetMod (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}}
 
 happyReduce_224 = happyReduce 9# 43# happyReduction_224
@@ -2463,7 +2483,7 @@ happyReduction_224 (happy_x_9 `HappyStk`
         case happyOut93 happy_x_7 of { (HappyWrap93 happy_var_7) -> 
         case happyOut93 happy_x_9 of { (HappyWrap93 happy_var_9) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.LetModFramed (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_5) (snd happy_var_7) (snd happy_var_9))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_9), Language.Rzk.Syntax.Abs.LetModFramed (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_9)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_5) (snd happy_var_7) (snd happy_var_9))
         ) `HappyStk` happyRest}}}}}}
 
 happyReduce_225 = happyReduce 9# 43# happyReduction_225
@@ -2484,7 +2504,7 @@ happyReduction_225 (happy_x_9 `HappyStk`
         case happyOut93 happy_x_7 of { (HappyWrap93 happy_var_7) -> 
         case happyOut93 happy_x_9 of { (HappyWrap93 happy_var_9) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.LetModBindInto (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7) (snd happy_var_9))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_9), Language.Rzk.Syntax.Abs.LetModBindInto (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_9)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7) (snd happy_var_9))
         ) `HappyStk` happyRest}}}}}}
 
 happyReduce_226 = happyReduce 10# 43# happyReduction_226
@@ -2506,7 +2526,7 @@ happyReduction_226 (happy_x_10 `HappyStk`
         case happyOut93 happy_x_8 of { (HappyWrap93 happy_var_8) -> 
         case happyOut93 happy_x_10 of { (HappyWrap93 happy_var_10) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.LetModInto (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6) (snd happy_var_8) (snd happy_var_10))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_10), Language.Rzk.Syntax.Abs.LetModInto (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_10)) (snd happy_var_3) (snd happy_var_4) (snd happy_var_6) (snd happy_var_8) (snd happy_var_10))
         ) `HappyStk` happyRest}}}}}}
 
 happyReduce_227 = happyReduce 11# 43# happyReduction_227
@@ -2530,14 +2550,14 @@ happyReduction_227 (happy_x_11 `HappyStk`
         case happyOut93 happy_x_9 of { (HappyWrap93 happy_var_9) -> 
         case happyOut93 happy_x_11 of { (HappyWrap93 happy_var_11) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.LetModFramedInto (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_5) (snd happy_var_7) (snd happy_var_9) (snd happy_var_11))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_11), Language.Rzk.Syntax.Abs.LetModFramedInto (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_11)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_5) (snd happy_var_7) (snd happy_var_9) (snd happy_var_11))
         ) `HappyStk` happyRest}}}}}}}
 
 happyReduce_228 = happySpecReduce_1  43# happyReduction_228
 happyReduction_228 happy_x_1
          =  case happyOut89 happy_x_1 of { (HappyWrap89 happy_var_1) -> 
         happyIn91
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_229 = happySpecReduce_3  43# happyReduction_229
@@ -2547,7 +2567,7 @@ happyReduction_229 happy_x_3
          =  case happyOut77 happy_x_1 of { (HappyWrap77 happy_var_1) -> 
         case happyOut91 happy_x_3 of { (HappyWrap91 happy_var_3) -> 
         happyIn91
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ASCII_TypeFun (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.ASCII_TypeFun (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_230 = happyReduce 8# 43# happyReduction_230
@@ -2565,7 +2585,7 @@ happyReduction_230 (happy_x_8 `HappyStk`
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         case happyOut91 happy_x_8 of { (HappyWrap91 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_TypeSigma (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.ASCII_TypeSigma (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}
 
 happyReduce_231 = happyReduce 8# 43# happyReduction_231
@@ -2584,7 +2604,7 @@ happyReduction_231 (happy_x_8 `HappyStk`
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         case happyOut91 happy_x_8 of { (HappyWrap91 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ascii_TypeSigmaModal (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_4) (snd happy_var_5) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.ascii_TypeSigmaModal (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_4) (snd happy_var_5) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}}
 
 happyReduce_232 = happyReduce 8# 43# happyReduction_232
@@ -2602,7 +2622,7 @@ happyReduction_232 (happy_x_8 `HappyStk`
         case happyOut79 happy_x_5 of { (HappyWrap79 happy_var_5) -> 
         case happyOut91 happy_x_8 of { (HappyWrap91 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_TypeSigmaTuple (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.ASCII_TypeSigmaTuple (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}
 
 happyReduce_233 = happyReduce 4# 43# happyReduction_233
@@ -2615,7 +2635,7 @@ happyReduction_233 (happy_x_4 `HappyStk`
         case happyOut75 happy_x_2 of { (HappyWrap75 happy_var_2) -> 
         case happyOut91 happy_x_4 of { (HappyWrap91 happy_var_4) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ASCII_Lambda (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4), Language.Rzk.Syntax.Abs.ASCII_Lambda (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_4)) (snd happy_var_2) (snd happy_var_4))
         ) `HappyStk` happyRest}}}
 
 happyReduce_234 = happyReduce 8# 43# happyReduction_234
@@ -2633,7 +2653,7 @@ happyReduction_234 (happy_x_8 `HappyStk`
         case happyOut93 happy_x_5 of { (HappyWrap93 happy_var_5) -> 
         case happyOut91 happy_x_8 of { (HappyWrap91 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.unicode_TypeSigmaAlt (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.unicode_TypeSigmaAlt (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}
 
 happyReduce_235 = happyReduce 8# 43# happyReduction_235
@@ -2651,7 +2671,7 @@ happyReduction_235 (happy_x_8 `HappyStk`
         case happyOut79 happy_x_5 of { (HappyWrap79 happy_var_5) -> 
         case happyOut91 happy_x_8 of { (HappyWrap91 happy_var_8) -> 
         happyIn91
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.unicode_TypeSigmaTupleAlt (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8), Language.Rzk.Syntax.Abs.unicode_TypeSigmaTupleAlt (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_8)) (snd happy_var_3) (snd happy_var_5) (snd happy_var_8))
         ) `HappyStk` happyRest}}}}
 
 happyReduce_236 = happySpecReduce_3  44# happyReduction_236
@@ -2662,7 +2682,7 @@ happyReduction_236 happy_x_3
         case happyOut82 happy_x_2 of { (HappyWrap82 happy_var_2) -> 
         case happyOut92 happy_x_3 of { (HappyWrap92 happy_var_3) -> 
         happyIn92
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.ModApp (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3), Language.Rzk.Syntax.Abs.ModApp (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (fst happy_var_3)) (snd happy_var_2) (snd happy_var_3))
         )}}}
 
 happyReduce_237 = happySpecReduce_2  44# happyReduction_237
@@ -2671,7 +2691,7 @@ happyReduction_237 happy_x_2
          =  case happyOut82 happy_x_1 of { (HappyWrap82 happy_var_1) -> 
         case happyOut92 happy_x_2 of { (HappyWrap92 happy_var_2) -> 
         happyIn92
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.ModType (fst happy_var_1) (snd happy_var_1) (snd happy_var_2))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2), Language.Rzk.Syntax.Abs.ModType (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_2)) (snd happy_var_1) (snd happy_var_2))
         )}}
 
 happyReduce_238 = happyReduce 5# 44# happyReduction_238
@@ -2684,9 +2704,10 @@ happyReduction_238 (happy_x_5 `HappyStk`
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOut85 happy_x_2 of { (HappyWrap85 happy_var_2) -> 
         case happyOut69 happy_x_4 of { (HappyWrap69 happy_var_4) -> 
+        case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn92
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.Match (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4))
-        ) `HappyStk` happyRest}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5)), Language.Rzk.Syntax.Abs.Match (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_5) (tokenLineColEnd happy_var_5))) (snd happy_var_2) (snd happy_var_4))
+        ) `HappyStk` happyRest}}}}
 
 happyReduce_239 = happyReduce 7# 44# happyReduction_239
 happyReduction_239 (happy_x_7 `HappyStk`
@@ -2701,9 +2722,10 @@ happyReduction_239 (happy_x_7 `HappyStk`
         case happyOut85 happy_x_2 of { (HappyWrap85 happy_var_2) -> 
         case happyOut85 happy_x_4 of { (HappyWrap85 happy_var_4) -> 
         case happyOut69 happy_x_6 of { (HappyWrap69 happy_var_6) -> 
+        case happyOutTok happy_x_7 of { happy_var_7 -> 
         happyIn92
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.MatchInto (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
-        ) `HappyStk` happyRest}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7)), Language.Rzk.Syntax.Abs.MatchInto (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_7) (tokenLineColEnd happy_var_7))) (snd happy_var_2) (snd happy_var_4) (snd happy_var_6))
+        ) `HappyStk` happyRest}}}}}
 
 happyReduce_240 = happyReduce 6# 44# happyReduction_240
 happyReduction_240 (happy_x_6 `HappyStk`
@@ -2717,9 +2739,10 @@ happyReduction_240 (happy_x_6 `HappyStk`
         case happyOut82 happy_x_2 of { (HappyWrap82 happy_var_2) -> 
         case happyOut85 happy_x_3 of { (HappyWrap85 happy_var_3) -> 
         case happyOut69 happy_x_5 of { (HappyWrap69 happy_var_5) -> 
+        case happyOutTok happy_x_6 of { happy_var_6 -> 
         happyIn92
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.MatchModal (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5))
-        ) `HappyStk` happyRest}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_6) (tokenLineColEnd happy_var_6)), Language.Rzk.Syntax.Abs.MatchModal (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_6) (tokenLineColEnd happy_var_6))) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5))
+        ) `HappyStk` happyRest}}}}}
 
 happyReduce_241 = happyReduce 8# 44# happyReduction_241
 happyReduction_241 (happy_x_8 `HappyStk`
@@ -2736,15 +2759,16 @@ happyReduction_241 (happy_x_8 `HappyStk`
         case happyOut85 happy_x_3 of { (HappyWrap85 happy_var_3) -> 
         case happyOut85 happy_x_5 of { (HappyWrap85 happy_var_5) -> 
         case happyOut69 happy_x_7 of { (HappyWrap69 happy_var_7) -> 
+        case happyOutTok happy_x_8 of { happy_var_8 -> 
         happyIn92
-                 ((uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1), Language.Rzk.Syntax.Abs.MatchModalInto (uncurry Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1)) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7))
-        ) `HappyStk` happyRest}}}}}
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_8) (tokenLineColEnd happy_var_8)), Language.Rzk.Syntax.Abs.MatchModalInto (Language.Rzk.Syntax.Abs.spanBNFC'Position (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_1) (tokenLineColEnd happy_var_1)) (Language.Rzk.Syntax.Abs.BNFC'Position (tokenLineCol happy_var_8) (tokenLineColEnd happy_var_8))) (snd happy_var_2) (snd happy_var_3) (snd happy_var_5) (snd happy_var_7))
+        ) `HappyStk` happyRest}}}}}}
 
 happyReduce_242 = happySpecReduce_1  44# happyReduction_242
 happyReduction_242 happy_x_1
          =  case happyOut85 happy_x_1 of { (HappyWrap85 happy_var_1) -> 
         happyIn92
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_243 = happySpecReduce_3  45# happyReduction_243
@@ -2754,21 +2778,21 @@ happyReduction_243 happy_x_3
          =  case happyOut89 happy_x_1 of { (HappyWrap89 happy_var_1) -> 
         case happyOut91 happy_x_3 of { (HappyWrap91 happy_var_3) -> 
         happyIn93
-                 ((fst happy_var_1, Language.Rzk.Syntax.Abs.TypeAsc (fst happy_var_1) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), Language.Rzk.Syntax.Abs.TypeAsc (Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3)) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyReduce_244 = happySpecReduce_1  45# happyReduction_244
 happyReduction_244 happy_x_1
          =  case happyOut91 happy_x_1 of { (HappyWrap91 happy_var_1) -> 
         happyIn93
-                 ((fst happy_var_1, (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (snd happy_var_1))
         )}
 
 happyReduce_245 = happySpecReduce_1  46# happyReduction_245
 happyReduction_245 happy_x_1
          =  case happyOut93 happy_x_1 of { (HappyWrap93 happy_var_1) -> 
         happyIn94
-                 ((fst happy_var_1, (:[]) (snd happy_var_1))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_1), (:[]) (snd happy_var_1))
         )}
 
 happyReduce_246 = happySpecReduce_3  46# happyReduction_246
@@ -2778,132 +2802,132 @@ happyReduction_246 happy_x_3
          =  case happyOut93 happy_x_1 of { (HappyWrap93 happy_var_1) -> 
         case happyOut94 happy_x_3 of { (HappyWrap94 happy_var_3) -> 
         happyIn94
-                 ((fst happy_var_1, (:) (snd happy_var_1) (snd happy_var_3))
+                 ((Language.Rzk.Syntax.Abs.spanBNFC'Position (fst happy_var_1) (fst happy_var_3), (:) (snd happy_var_1) (snd happy_var_3))
         )}}
 
 happyTerminalToTok term = case term of {
-        PT _ (TS _ 1) -> 2#;
-        PT _ (TS _ 2) -> 3#;
-        PT _ (TS _ 3) -> 4#;
-        PT _ (TS _ 4) -> 5#;
-        PT _ (TS _ 5) -> 6#;
-        PT _ (TS _ 6) -> 7#;
-        PT _ (TS _ 7) -> 8#;
-        PT _ (TS _ 8) -> 9#;
-        PT _ (TS _ 9) -> 10#;
-        PT _ (TS _ 10) -> 11#;
-        PT _ (TS _ 11) -> 12#;
-        PT _ (TS _ 12) -> 13#;
-        PT _ (TS _ 13) -> 14#;
-        PT _ (TS _ 14) -> 15#;
-        PT _ (TS _ 15) -> 16#;
-        PT _ (TS _ 16) -> 17#;
-        PT _ (TS _ 17) -> 18#;
-        PT _ (TS _ 18) -> 19#;
-        PT _ (TS _ 19) -> 20#;
-        PT _ (TS _ 20) -> 21#;
-        PT _ (TS _ 21) -> 22#;
-        PT _ (TS _ 22) -> 23#;
-        PT _ (TS _ 23) -> 24#;
-        PT _ (TS _ 24) -> 25#;
-        PT _ (TS _ 25) -> 26#;
-        PT _ (TS _ 26) -> 27#;
-        PT _ (TS _ 27) -> 28#;
-        PT _ (TS _ 28) -> 29#;
-        PT _ (TS _ 29) -> 30#;
-        PT _ (TS _ 30) -> 31#;
-        PT _ (TS _ 31) -> 32#;
-        PT _ (TS _ 32) -> 33#;
-        PT _ (TS _ 33) -> 34#;
-        PT _ (TS _ 34) -> 35#;
-        PT _ (TS _ 35) -> 36#;
-        PT _ (TS _ 36) -> 37#;
-        PT _ (TS _ 37) -> 38#;
-        PT _ (TS _ 38) -> 39#;
-        PT _ (TS _ 39) -> 40#;
-        PT _ (TS _ 40) -> 41#;
-        PT _ (TS _ 41) -> 42#;
-        PT _ (TS _ 42) -> 43#;
-        PT _ (TS _ 43) -> 44#;
-        PT _ (TS _ 44) -> 45#;
-        PT _ (TS _ 45) -> 46#;
-        PT _ (TS _ 46) -> 47#;
-        PT _ (TS _ 47) -> 48#;
-        PT _ (TS _ 48) -> 49#;
-        PT _ (TS _ 49) -> 50#;
-        PT _ (TS _ 50) -> 51#;
-        PT _ (TS _ 51) -> 52#;
-        PT _ (TS _ 52) -> 53#;
-        PT _ (TS _ 53) -> 54#;
-        PT _ (TS _ 54) -> 55#;
-        PT _ (TS _ 55) -> 56#;
-        PT _ (TS _ 56) -> 57#;
-        PT _ (TS _ 57) -> 58#;
-        PT _ (TS _ 58) -> 59#;
-        PT _ (TS _ 59) -> 60#;
-        PT _ (TS _ 60) -> 61#;
-        PT _ (TS _ 61) -> 62#;
-        PT _ (TS _ 62) -> 63#;
-        PT _ (TS _ 63) -> 64#;
-        PT _ (TS _ 64) -> 65#;
-        PT _ (TS _ 65) -> 66#;
-        PT _ (TS _ 66) -> 67#;
-        PT _ (TS _ 67) -> 68#;
-        PT _ (TS _ 68) -> 69#;
-        PT _ (TS _ 69) -> 70#;
-        PT _ (TS _ 70) -> 71#;
-        PT _ (TS _ 71) -> 72#;
-        PT _ (TS _ 72) -> 73#;
-        PT _ (TS _ 73) -> 74#;
-        PT _ (TS _ 74) -> 75#;
-        PT _ (TS _ 75) -> 76#;
-        PT _ (TS _ 76) -> 77#;
-        PT _ (TS _ 77) -> 78#;
-        PT _ (TS _ 78) -> 79#;
-        PT _ (TS _ 79) -> 80#;
-        PT _ (TS _ 80) -> 81#;
-        PT _ (TS _ 81) -> 82#;
-        PT _ (TS _ 82) -> 83#;
-        PT _ (TS _ 83) -> 84#;
-        PT _ (TS _ 84) -> 85#;
-        PT _ (TS _ 85) -> 86#;
-        PT _ (TS _ 86) -> 87#;
-        PT _ (TS _ 87) -> 88#;
-        PT _ (TS _ 88) -> 89#;
-        PT _ (TS _ 89) -> 90#;
-        PT _ (TS _ 90) -> 91#;
-        PT _ (TS _ 91) -> 92#;
-        PT _ (TS _ 92) -> 93#;
-        PT _ (TS _ 93) -> 94#;
-        PT _ (TS _ 94) -> 95#;
-        PT _ (TS _ 95) -> 96#;
-        PT _ (TS _ 96) -> 97#;
-        PT _ (TS _ 97) -> 98#;
-        PT _ (TS _ 98) -> 99#;
-        PT _ (TS _ 99) -> 100#;
-        PT _ (TS _ 100) -> 101#;
-        PT _ (TS _ 101) -> 102#;
-        PT _ (TS _ 102) -> 103#;
-        PT _ (TS _ 103) -> 104#;
-        PT _ (TS _ 104) -> 105#;
-        PT _ (TS _ 105) -> 106#;
-        PT _ (TS _ 106) -> 107#;
-        PT _ (TS _ 107) -> 108#;
-        PT _ (TS _ 108) -> 109#;
-        PT _ (TS _ 109) -> 110#;
-        PT _ (TS _ 110) -> 111#;
-        PT _ (TS _ 111) -> 112#;
-        PT _ (TS _ 112) -> 113#;
-        PT _ (TS _ 113) -> 114#;
-        PT _ (TS _ 114) -> 115#;
-        PT _ (TS _ 115) -> 116#;
-        PT _ (TS _ 116) -> 117#;
-        PT _ (TS _ 117) -> 118#;
-        PT _ (TS _ 118) -> 119#;
-        PT _ (TS _ 119) -> 120#;
-        PT _ (TL _) -> 121#;
-        PT _ (T_VarIdentToken _) -> 122#;
-        PT _ (T_HoleIdentToken _) -> 123#;
+        PT _ _ (TS _ 1) -> 2#;
+        PT _ _ (TS _ 2) -> 3#;
+        PT _ _ (TS _ 3) -> 4#;
+        PT _ _ (TS _ 4) -> 5#;
+        PT _ _ (TS _ 5) -> 6#;
+        PT _ _ (TS _ 6) -> 7#;
+        PT _ _ (TS _ 7) -> 8#;
+        PT _ _ (TS _ 8) -> 9#;
+        PT _ _ (TS _ 9) -> 10#;
+        PT _ _ (TS _ 10) -> 11#;
+        PT _ _ (TS _ 11) -> 12#;
+        PT _ _ (TS _ 12) -> 13#;
+        PT _ _ (TS _ 13) -> 14#;
+        PT _ _ (TS _ 14) -> 15#;
+        PT _ _ (TS _ 15) -> 16#;
+        PT _ _ (TS _ 16) -> 17#;
+        PT _ _ (TS _ 17) -> 18#;
+        PT _ _ (TS _ 18) -> 19#;
+        PT _ _ (TS _ 19) -> 20#;
+        PT _ _ (TS _ 20) -> 21#;
+        PT _ _ (TS _ 21) -> 22#;
+        PT _ _ (TS _ 22) -> 23#;
+        PT _ _ (TS _ 23) -> 24#;
+        PT _ _ (TS _ 24) -> 25#;
+        PT _ _ (TS _ 25) -> 26#;
+        PT _ _ (TS _ 26) -> 27#;
+        PT _ _ (TS _ 27) -> 28#;
+        PT _ _ (TS _ 28) -> 29#;
+        PT _ _ (TS _ 29) -> 30#;
+        PT _ _ (TS _ 30) -> 31#;
+        PT _ _ (TS _ 31) -> 32#;
+        PT _ _ (TS _ 32) -> 33#;
+        PT _ _ (TS _ 33) -> 34#;
+        PT _ _ (TS _ 34) -> 35#;
+        PT _ _ (TS _ 35) -> 36#;
+        PT _ _ (TS _ 36) -> 37#;
+        PT _ _ (TS _ 37) -> 38#;
+        PT _ _ (TS _ 38) -> 39#;
+        PT _ _ (TS _ 39) -> 40#;
+        PT _ _ (TS _ 40) -> 41#;
+        PT _ _ (TS _ 41) -> 42#;
+        PT _ _ (TS _ 42) -> 43#;
+        PT _ _ (TS _ 43) -> 44#;
+        PT _ _ (TS _ 44) -> 45#;
+        PT _ _ (TS _ 45) -> 46#;
+        PT _ _ (TS _ 46) -> 47#;
+        PT _ _ (TS _ 47) -> 48#;
+        PT _ _ (TS _ 48) -> 49#;
+        PT _ _ (TS _ 49) -> 50#;
+        PT _ _ (TS _ 50) -> 51#;
+        PT _ _ (TS _ 51) -> 52#;
+        PT _ _ (TS _ 52) -> 53#;
+        PT _ _ (TS _ 53) -> 54#;
+        PT _ _ (TS _ 54) -> 55#;
+        PT _ _ (TS _ 55) -> 56#;
+        PT _ _ (TS _ 56) -> 57#;
+        PT _ _ (TS _ 57) -> 58#;
+        PT _ _ (TS _ 58) -> 59#;
+        PT _ _ (TS _ 59) -> 60#;
+        PT _ _ (TS _ 60) -> 61#;
+        PT _ _ (TS _ 61) -> 62#;
+        PT _ _ (TS _ 62) -> 63#;
+        PT _ _ (TS _ 63) -> 64#;
+        PT _ _ (TS _ 64) -> 65#;
+        PT _ _ (TS _ 65) -> 66#;
+        PT _ _ (TS _ 66) -> 67#;
+        PT _ _ (TS _ 67) -> 68#;
+        PT _ _ (TS _ 68) -> 69#;
+        PT _ _ (TS _ 69) -> 70#;
+        PT _ _ (TS _ 70) -> 71#;
+        PT _ _ (TS _ 71) -> 72#;
+        PT _ _ (TS _ 72) -> 73#;
+        PT _ _ (TS _ 73) -> 74#;
+        PT _ _ (TS _ 74) -> 75#;
+        PT _ _ (TS _ 75) -> 76#;
+        PT _ _ (TS _ 76) -> 77#;
+        PT _ _ (TS _ 77) -> 78#;
+        PT _ _ (TS _ 78) -> 79#;
+        PT _ _ (TS _ 79) -> 80#;
+        PT _ _ (TS _ 80) -> 81#;
+        PT _ _ (TS _ 81) -> 82#;
+        PT _ _ (TS _ 82) -> 83#;
+        PT _ _ (TS _ 83) -> 84#;
+        PT _ _ (TS _ 84) -> 85#;
+        PT _ _ (TS _ 85) -> 86#;
+        PT _ _ (TS _ 86) -> 87#;
+        PT _ _ (TS _ 87) -> 88#;
+        PT _ _ (TS _ 88) -> 89#;
+        PT _ _ (TS _ 89) -> 90#;
+        PT _ _ (TS _ 90) -> 91#;
+        PT _ _ (TS _ 91) -> 92#;
+        PT _ _ (TS _ 92) -> 93#;
+        PT _ _ (TS _ 93) -> 94#;
+        PT _ _ (TS _ 94) -> 95#;
+        PT _ _ (TS _ 95) -> 96#;
+        PT _ _ (TS _ 96) -> 97#;
+        PT _ _ (TS _ 97) -> 98#;
+        PT _ _ (TS _ 98) -> 99#;
+        PT _ _ (TS _ 99) -> 100#;
+        PT _ _ (TS _ 100) -> 101#;
+        PT _ _ (TS _ 101) -> 102#;
+        PT _ _ (TS _ 102) -> 103#;
+        PT _ _ (TS _ 103) -> 104#;
+        PT _ _ (TS _ 104) -> 105#;
+        PT _ _ (TS _ 105) -> 106#;
+        PT _ _ (TS _ 106) -> 107#;
+        PT _ _ (TS _ 107) -> 108#;
+        PT _ _ (TS _ 108) -> 109#;
+        PT _ _ (TS _ 109) -> 110#;
+        PT _ _ (TS _ 110) -> 111#;
+        PT _ _ (TS _ 111) -> 112#;
+        PT _ _ (TS _ 112) -> 113#;
+        PT _ _ (TS _ 113) -> 114#;
+        PT _ _ (TS _ 114) -> 115#;
+        PT _ _ (TS _ 115) -> 116#;
+        PT _ _ (TS _ 116) -> 117#;
+        PT _ _ (TS _ 117) -> 118#;
+        PT _ _ (TS _ 118) -> 119#;
+        PT _ _ (TS _ 119) -> 120#;
+        PT _ _ (TL _) -> 121#;
+        PT _ _ (T_VarIdentToken _) -> 122#;
+        PT _ _ (T_HoleIdentToken _) -> 123#;
         _ -> -1#;
         }
 {-# NOINLINE happyTerminalToTok #-}
