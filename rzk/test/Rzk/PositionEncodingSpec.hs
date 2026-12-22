@@ -33,7 +33,7 @@ spec = do
       mark "\t𝕀\tf x" (1, 17) (1, 20) `shouldBe`
         Range (Position 0 4) (Position 0 7)
     it "marks a single token for a point location" $
-      diagnosticRange "f missing x" (Just (LocationInfo Nothing (Just 1) (Just 3))) `shouldBe`
+      diagnosticRange "f missing x" (Just file { locationLine = Just 1, locationColumn = Just 3 }) `shouldBe`
         Range (Position 0 2) (Position 0 9)
 
   describe "column conversion" $ do

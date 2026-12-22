@@ -33,8 +33,11 @@ runDetails override sources =
           )
 
 warningAt :: Int -> Int -> Int -> Maybe LocationInfo
-warningAt line start end =
-  Just ((LocationInfo (Just "1") (Just line) (Just start)) { locationEnd = Just (line, end) })
+warningAt line start end = Just (fileLocation "1")
+  { locationLine = Just line
+  , locationColumn = Just start
+  , locationEnd = Just (line, end)
+  }
 
 nested :: T.Text
 nested = "#def nested (A : U) (a : A) : A := (\\ (B : U) (b : B) → b) A a\n"

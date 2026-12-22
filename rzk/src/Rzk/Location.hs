@@ -3,6 +3,7 @@
 -- | Source locations shared by the two checkers.
 module Rzk.Location
   ( LocationInfo (LocationInfo, locationFilePath, locationLine, locationColumn, locationEnd)
+  , fileLocation
   , atCommandRange
   , atPosition
   , atRange
@@ -26,6 +27,15 @@ pattern LocationInfo path line column <- SourceLocation path line column _
   where LocationInfo path line column = SourceLocation path line column Nothing
 {-# COMPLETE LocationInfo #-}
 
+-- | The initial location before checking the first command in a file.
+fileLocation :: FilePath -> LocationInfo
+fileLocation path = SourceLocation
+  { locationFilePath = Just path
+  , locationLine = Nothing
+  , locationColumn = Nothing
+  , locationEnd = Nothing
+  }
+
 atPosition :: RzkPosition -> LocationInfo -> LocationInfo
 atPosition = atRange . rzkRange
 
@@ -33,7 +43,10 @@ atPosition = atRange . rzkRange
 atRange :: Rzk.BNFC'Position -> LocationInfo -> LocationInfo
 atRange Nothing loc = loc
 atRange (Just ((line, col), end)) loc =
-  SourceLocation (locationFilePath loc) (Just line) (Just col) (Just end)
+  loc { locationLine = Just line
+      , locationColumn = Just col
+      , locationEnd = Just end
+      }
 
 -- | BNFC combines the first and last symbols of a production. A @#data@
 -- declaration can end in several empty productions (e.g. no eliminators

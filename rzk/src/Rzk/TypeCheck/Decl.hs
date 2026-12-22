@@ -1445,7 +1445,7 @@ checkModuleWithLocation
   -> TypeCheck n r
 checkModuleWithLocation (path, module_) k =
   traceTypeCheck Normal ("Checking module from " <> path) $
-    withLocation (LocationInfo (Just path) Nothing Nothing) $
+    withLocation (fileLocation path) $
       checkModule (Just path) module_ k
 
 -- | Check a list of modules, one after another, in a scope that grows as it goes.

@@ -1102,7 +1102,7 @@ checkModules
 checkModules [] k = k [] []
 checkModules ((path, m) : ms) k =
   traceNormal ("Checking module from " <> path) $
-    withLocation (LocationInfo (Just path) Nothing Nothing) $
+    withLocation (fileLocation path) $
       checkModule (Just path) m $ \decls errs ->
         case errs of
           _ : _ -> k [(path, decls)] errs
