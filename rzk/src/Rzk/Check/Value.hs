@@ -534,16 +534,14 @@ instance Eval Context Pattern Sig where
       -- under each face of the supertype, the subtype's topes cover the
       -- context, and the boundary terms agree under each overlap. An equal
       -- tope gives coverage immediately and, by coherence, makes comparisons
-      -- with the other faces unnecessary. The sides of the comparison are
-      -- kept whichever side is the supertype.
+      -- with the other faces unnecessary. Variance determines coverage.
+      -- Boundary values are terms, even when they are types (see #420).
       facesCovered superRs subRs =
         let superRs' = [ (topeOf scope ctx tope, (tope, term0)) | (tope, term0) <- superRs ]
             subRs' = [ (topeOf scope ctx tope, (tope, term')) | (tope, term') <- subRs ]
-            sided term0 term' ctx' = case ctxVariance ctx of
-              Contravariant -> term term' term0 ctx'
-              _             -> term term0 term' ctx'
+            agree term0 term' overlap = term term0 term' (withVariance Invariant overlap)
         in fmap mconcat $ sequence $ compareRestrictionsWith
-          (\_ (tope, term0) (_, term') -> Just (underOverlap tope (sided term0 term')))
+          (\_ (tope, term0) (_, term') -> Just (underOverlap tope (agree term0 term')))
           (\_ (tope, term0) allActual ->
             let face = assumeValue scope ctx tope
             in if entailsBottom (ctxTopes face) then Just mempty
@@ -551,7 +549,7 @@ instance Eval Context Pattern Sig where
                  [ topeOf scope face tope' | (_, (tope', _)) <- allActual ]
                  then Just $ mconcat
                    [ let overlap = assumeValue scope face tope'
-                     in if entailsBottom (ctxTopes overlap) then mempty else sided term0 term' overlap
+                     in if entailsBottom (ctxTopes overlap) then mempty else agree term0 term' overlap
                    | (_, (tope', term')) <- allActual ]
                  else Nothing)
           superRs' subRs'

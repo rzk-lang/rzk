@@ -1,0 +1,12 @@
+#lang rzk-1
+
+-- Adapted from Vasilii Nesterov's #421. The annotation must agree
+-- with the expected domain even when the body ignores its argument.
+#def empty : 2 → TOPE := \ t → BOT
+#def zero : 2 → TOPE := \ t → t ≡ 0₂
+
+#def named : (t : 2) → Unit := \ (t : empty) → unit
+#def inline : (t : 2) → Unit := \ (t : 2 | empty t) → unit
+#def narrower : (t : 2) → Unit := \ (t : zero) → unit
+#def different : (t : 2 | t ≡ 1₂) → Unit := \ (t : zero) → unit
+#def wider : (t : empty) → Unit := \ (t : zero) → unit
