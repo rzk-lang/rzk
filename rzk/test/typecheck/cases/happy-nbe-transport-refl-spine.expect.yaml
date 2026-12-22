@@ -1,4 +1,22 @@
 status: ok
+warnings:
+  - tag: MetaPrefixWarning
+    range: {start: [50, 1], end: [54, 10]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [50, 1], end: [54, 10]}
+  - tag: MetaPrefixWarning
+    range: {start: [58, 1], end: [62, 10]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [58, 1], end: [62, 10]}
+nbe_warnings:
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [53, 5], end: [53, 40]}
+  - tag: MetaPrefixWarning
+    range: {start: [53, 5], end: [53, 46]}
+  - tag: MetaPrefixWarning
+    range: {start: [61, 5], end: [61, 46]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [61, 11], end: [61, 46]}
 regression_for:
   - nbe-glued-spines
   - https://github.com/BennoLossin/sHoTT/commit/84fdfe3160cd785eec36f75590fad1b5d32e5cd5

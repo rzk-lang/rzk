@@ -1,3 +1,9 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
 range: {start: [7, 21], end: [7, 27]}
+warnings: []
+nbe_warnings:
+  - tag: ShadowingWarning
+    range: {start: [6, 5], end: [6, 33]}
+  - tag: ShadowingWarning
+    range: {start: [6, 14], end: [6, 23]}

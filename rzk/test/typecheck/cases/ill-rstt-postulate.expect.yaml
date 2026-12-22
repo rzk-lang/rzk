@@ -4,5 +4,11 @@ range: {start: [3, 1], end: [3, 52]}
 nbe_range: {start: [3, 41], end: [3, 52]}
 message_contains:
   - free-standing restriction
+warnings:
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [3, 1], end: [3, 52]}
+nbe_warnings:
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [3, 41], end: [3, 52]}
 regression_for:
   - rstt-postulate-is-an-assumption

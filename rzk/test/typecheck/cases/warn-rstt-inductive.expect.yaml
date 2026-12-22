@@ -1,6 +1,13 @@
 status: ok
 warnings:
-  - RSTTInductiveWarning
-  - RSTTInductiveWarning
+  - tag: RSTTInductiveWarning
+    range: {start: [5, 1], end: [5, 27]}
+  - tag: RSTTInductiveWarning
+    range: {start: [6, 34], end: [6, 71]}
+nbe_warnings:
+  - tag: RSTTInductiveWarning
+    range: {start: [5, 1], end: [5, 27]}
+  - tag: RSTTInductiveWarning
+    range: {start: [6, 26], end: [6, 30]}
 regression_for:
   - rstt-safe-mode

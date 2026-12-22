@@ -1,5 +1,9 @@
 status: ok
 warnings:
-  - MetaPrefixWarning
+  - tag: MetaPrefixWarning
+    range: {start: [15, 1], end: [15, 63]}
+nbe_warnings:
+  - tag: MetaPrefixWarning
+    range: {start: [15, 50], end: [15, 63]}
 regression_for:
   - meta-parameter-layer-check sensitivity option

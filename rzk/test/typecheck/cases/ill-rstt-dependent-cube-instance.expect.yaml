@@ -4,5 +4,11 @@ range: {start: [5, 1], end: [6, 39]}
 nbe_range: {start: [6, 8], end: [6, 23]}
 message_contains:
   - cube domain
+warnings:
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [5, 1], end: [6, 39]}
+nbe_warnings:
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [6, 8], end: [6, 23]}
 regression_for:
   - rstt-safe-mode

@@ -1,7 +1,17 @@
 status: ok
 warnings:
-  - MetaBinderWarning
-  - MetaBinderWarning
-  - MetaBinderWarning
+  - tag: MetaBinderWarning
+    range: {start: [17, 1], end: [18, 37]}
+  - tag: MetaBinderWarning
+    range: {start: [20, 1], end: [21, 26]}
+  - tag: MetaBinderWarning
+    range: {start: [23, 1], end: [24, 40]}
+nbe_warnings:
+  - tag: MetaBinderWarning
+    range: {start: [18, 7], end: [18, 32]}
+  - tag: MetaBinderWarning
+    range: {start: [21, 7], end: [21, 23]}
+  - tag: MetaBinderWarning
+    range: {start: [24, 7], end: [24, 27]}
 regression_for:
   - meta-binder-warning

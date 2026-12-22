@@ -1,4 +1,28 @@
 status: ok
+warnings:
+  - tag: MetaPrefixWarning
+    range: {start: [42, 1], end: [42, 56]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [42, 1], end: [42, 56]}
+  - tag: MetaPrefixWarning
+    range: {start: [45, 1], end: [45, 55]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [45, 1], end: [45, 55]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [48, 1], end: [48, 64]}
+nbe_warnings:
+  - tag: MetaPrefixWarning
+    range: {start: [42, 30], end: [42, 48]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [42, 36], end: [42, 48]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [45, 29], end: [45, 41]}
+  - tag: MetaPrefixWarning
+    range: {start: [45, 29], end: [45, 47]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [48, 29], end: [48, 41]}
+  - tag: MetaPrefixWarningStrictOnly
+    range: {start: [48, 44], end: [48, 56]}
 regression_for:
   - nbe-glued-spines
   - nbe-shared-head-alignment

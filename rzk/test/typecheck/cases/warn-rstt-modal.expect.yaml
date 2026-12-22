@@ -1,8 +1,12 @@
 status: ok
 warnings:
-  - RSTTModalWarning
-  - RSTTModalWarning
-  - RSTTModalWarning
-  - RSTTModalWarning
+  - tag: RSTTModalWarning
+    range: {start: [5, 35], end: [5, 39]}
+  - tag: RSTTModalWarning
+    range: {start: [5, 43], end: [5, 51]}
+  - tag: RSTTModalWarning
+    range: {start: [6, 1], end: [6, 40]}
+  - tag: RSTTModalWarning
+    range: {start: [6, 1], end: [6, 40]}
 regression_for:
   - rstt-safe-mode

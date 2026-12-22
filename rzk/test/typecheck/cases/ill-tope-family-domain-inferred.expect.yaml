@@ -1,5 +1,8 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
 range: {start: [15, 6], end: [15, 50]}
+warnings:
+  - tag: TopeFamilyDomainWarning
+    range: {start: [14, 17], end: [14, 38]}
 regression_for:
   - https://github.com/rzk-lang/rzk/issues/397

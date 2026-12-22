@@ -1,13 +1,41 @@
 status: ok
 warnings:
-  - FreeStandingRestrictionWarning
-  - FreeStandingRestrictionWarning
-  - FreeStandingRestrictionWarning
-  - FreeStandingRestrictionWarning
-  - FreeStandingRestrictionWarning
-  - FreeStandingRestrictionWarning
-  - FreeStandingRestrictionWarning
-  - FreeStandingRestrictionWarning
-  - FreeStandingRestrictionWarning
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [12, 1], end: [13, 9]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [16, 1], end: [17, 53]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [25, 1], end: [26, 47]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [25, 1], end: [26, 47]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [29, 1], end: [30, 17]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [34, 1], end: [35, 25]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [34, 1], end: [35, 25]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [40, 1], end: [41, 40]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [40, 1], end: [41, 40]}
+nbe_warnings:
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [12, 38], end: [12, 49]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [17, 28], end: [17, 39]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [26, 6], end: [26, 43]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [26, 29], end: [26, 40]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [30, 6], end: [30, 17]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [34, 39], end: [34, 50]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [34, 39], end: [34, 50]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [41, 6], end: [41, 36]}
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [41, 22], end: [41, 33]}
 regression_for:
   - free-standing-restriction-warning

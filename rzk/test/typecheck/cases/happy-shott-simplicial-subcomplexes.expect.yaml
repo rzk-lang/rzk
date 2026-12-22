@@ -1,3 +1,8 @@
 status: ok
+warnings:
+  - tag: TopeFamilyDomainWarning
+    range: {start: [38, 6], end: [38, 64]}
+  - tag: TopeFamilyDomainWarning
+    range: {start: [42, 6], end: [42, 64]}
 regression_for:
   - shott-02-simplicial-type-theory-simplices-horns-shape-prod

@@ -34,7 +34,7 @@ import           Rzk.TypeCheck            (Context (..),
                                            OutputDirection (..),
                                            Verbosity (..), checkedErrors,
                                            checkedModules, checkedWarnings,
-                                           emptyContext, fileLocation,
+                                           emptyContext, fileLocation, warningLocation,
                                            ppTypeErrorInScopedContext)
 
 import           Test.Hspec
@@ -70,6 +70,12 @@ instance FromJSON ExpectedError where
       <$> o .:? "nbe_error_tag" .!= tag
       <*> o .:? "nbe_range" .!= range
 
+data ExpectedWarning = ExpectedWarning String Range
+
+instance FromJSON ExpectedWarning where
+  parseJSON = withObject "warning" $ \o ->
+    ExpectedWarning <$> o .: "tag" <*> o .: "range"
+
 data Outcome = Success | FirstError ExpectedError | Collect [ExpectedError]
 
 data Expect = Expect
@@ -77,8 +83,8 @@ data Expect = Expect
   , expectMessageContains :: [String]
   , expectRegressionFor   :: Maybe [String]
   , expectModules         :: Maybe [FilePath]
-  , expectWarnings        :: Maybe [String]
-  , expectNbeWarnings     :: Maybe [String]
+  , expectWarnings        :: [ExpectedWarning]
+  , expectNbeWarnings     :: [ExpectedWarning]
   }
 
 instance FromJSON Expect where
@@ -94,11 +100,12 @@ instance FromJSON Expect where
         when (null errors) $ fail "expected at least one collected error"
         pure (Collect errors)
       _ -> fail "expected status ok or error and api strict or collect"
+    warnings <- o .:? "warnings" .!= []
     Expect outcome <$> o .:? "message_contains" .!= []
                    <*> o .:? "regression_for"
                    <*> o .:? "modules"
-                   <*> o .:? "warnings"
-                   <*> o .:? "nbe_warnings"
+                   <*> pure warnings
+                   <*> o .:? "nbe_warnings" .!= warnings
   parseJSON _ = fail "expected a fixture mapping"
 
 casesRoot :: FilePath
@@ -163,6 +170,14 @@ assertErrors checker paths Expect{..} errors = do
   case (checker, actual) of
     (Classic, (_, msg) : _) -> mapM_ (shouldContain msg) expectMessageContains
     _ -> pure ()
+
+-- | Match tags together with their ranges, including repeated warnings.
+assertWarnings :: [FilePath] -> [ExpectedWarning] -> [Reported] -> Expectation
+assertWarnings paths expected actual = do
+  want <- forM expected $ \(ExpectedWarning tag range) -> do
+    loc <- expectedLocation paths range
+    pure (tag, Just loc)
+  actual `shouldMatchList` want
 
 data CaseKind
   = PairedCase
@@ -237,16 +252,18 @@ runCase checker fixture = do
     Classic -> case checkedModules mods (emptyContext { ctxVerbosity = Silent }) of
       Left err -> case expectOutcome of
         Collect _ -> expectationFailure (ppTypeErrorInScopedContext BottomUp err)
-        _         -> check [classicError err]
+        _         -> do
+          check [classicError err]
+          assertWarnings paths expectWarnings []
       Right (checked, _) -> do
         check (map classicError (checkedErrors checked))
-        forM_ expectWarnings $ \want ->
-          map checkWarningTag (checkedWarnings checked) `shouldMatchList` want
+        assertWarnings paths expectWarnings
+          [ (checkWarningTag w, warningLocation w) | w <- checkedWarnings checked ]
     NbE -> do
       let (errors, warnings) = runNew mods
       check [ ((Check.errorTag e, Check.errorLocation e), Check.ppErrorInContext e) | e <- errors ]
-      forM_ (maybe expectWarnings Just expectNbeWarnings) $ \want ->
-        map Check.warningTag warnings `shouldMatchList` want
+      assertWarnings paths expectNbeWarnings
+        [ (Check.warningTag w, Check.warningLocation w) | w <- warnings ]
 
 spec :: Spec
 spec = describe "Typecheck fixtures" $ do

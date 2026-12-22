@@ -1,1 +1,31 @@
 status: ok
+warnings: []
+nbe_warnings:
+  - tag: ShadowingWarning
+    range: {start: [138, 5], end: [138, 66]}
+  - tag: ShadowingWarning
+    range: {start: [138, 16], end: [138, 40]}
+  - tag: ShadowingWarning
+    range: {start: [160, 5], end: [160, 79]}
+  - tag: ShadowingWarning
+    range: {start: [160, 16], end: [160, 31]}
+  - tag: ShadowingWarning
+    range: {start: [168, 5], end: [168, 44]}
+  - tag: ShadowingWarning
+    range: {start: [168, 18], end: [168, 33]}
+  - tag: ShadowingWarning
+    range: {start: [204, 5], end: [204, 61]}
+  - tag: ShadowingWarning
+    range: {start: [204, 16], end: [204, 25]}
+  - tag: ShadowingWarning
+    range: {start: [213, 5], end: [213, 48]}
+  - tag: ShadowingWarning
+    range: {start: [213, 16], end: [213, 42]}
+  - tag: ShadowingWarning
+    range: {start: [219, 5], end: [219, 75]}
+  - tag: ShadowingWarning
+    range: {start: [219, 16], end: [219, 25]}
+  - tag: ShadowingWarning
+    range: {start: [225, 5], end: [225, 39]}
+  - tag: ShadowingWarning
+    range: {start: [225, 16], end: [225, 25]}

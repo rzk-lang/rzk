@@ -1,4 +1,30 @@
 status: ok
+warnings:
+  - tag: MetaPrefixWarning
+    range: {start: [34, 1], end: [34, 44]}
+  - tag: MetaPrefixWarning
+    range: {start: [34, 1], end: [34, 44]}
+  - tag: MetaPrefixWarning
+    range: {start: [37, 1], end: [37, 44]}
+  - tag: MetaPrefixWarning
+    range: {start: [37, 1], end: [37, 44]}
+  - tag: MetaPrefixWarning
+    range: {start: [41, 1], end: [41, 54]}
+  - tag: MetaPrefixWarning
+    range: {start: [41, 1], end: [41, 54]}
+nbe_warnings:
+  - tag: MetaPrefixWarning
+    range: {start: [34, 20], end: [34, 27]}
+  - tag: MetaPrefixWarning
+    range: {start: [34, 20], end: [34, 36]}
+  - tag: MetaPrefixWarning
+    range: {start: [37, 20], end: [37, 27]}
+  - tag: MetaPrefixWarning
+    range: {start: [37, 20], end: [37, 36]}
+  - tag: MetaPrefixWarning
+    range: {start: [41, 23], end: [41, 30]}
+  - tag: MetaPrefixWarning
+    range: {start: [41, 36], end: [41, 43]}
 regression_for:
   - nbe-conversion-fastpath
   - unifyViaDecompose-false-subgoals

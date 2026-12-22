@@ -1,5 +1,8 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
 range: {start: [14, 6], end: [14, 58]}
+warnings:
+  - tag: TopeFamilyDomainWarning
+    range: {start: [14, 28], end: [14, 37]}
 regression_for:
   - tope-family-domain-conjunct-elaboration

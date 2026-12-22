@@ -1,3 +1,8 @@
 status: ok
+warnings:
+  - tag: TopeFamilyDomainWarning
+    range: {start: [47, 6], end: [47, 90]}
+  - tag: TopeFamilyDomainWarning
+    range: {start: [51, 6], end: [51, 97]}
 regression_for:
   - tope-high-dim-cubes-4d-5d-shape-prod-boundaries
