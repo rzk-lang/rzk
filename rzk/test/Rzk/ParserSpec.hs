@@ -22,6 +22,23 @@ parses t = Rzk.parseTerm t `shouldSatisfy` isRight
 
 spec :: Spec
 spec = do
+  describe "source ranges" $ do
+    it "includes parentheses in the application and preserves the inner ranges" $
+      case Rzk.parseTerm "(f t) ≥ (g s)" of
+        Right term@(Rzk.App _ (Rzk.App _ lhs op) rhs) ->
+          map Rzk.hasPosition [term, lhs, op, rhs] `shouldBe`
+            [ Just ((1, 1), (1, 14)), Just ((1, 2), (1, 5))
+            , Just ((1, 7), (1, 8)), Just ((1, 10), (1, 13)) ]
+        other -> expectationFailure (show other)
+
+    it "ends before a comment and the layout separator" $ do
+      let src = "#lang rzk-1\n#define f (t s : 2) : TOPE := t ≥ s -- comment\n#check unit : Unit\n"
+      case Rzk.parseModule src of
+        Right (Rzk.Module _ _ [cmd@(Rzk.CommandDefine _ _ _ _ _ body), _]) -> do
+          Rzk.hasPosition cmd `shouldBe` Just ((2, 1), (2, 36))
+          Rzk.hasPosition body `shouldBe` Just ((2, 31), (2, 36))
+        other -> expectationFailure (show other)
+
   describe "removed deprecated forms are parse errors" $ do
     it "4-argument recOR" $
       rejects "recOR(psi, phi, a, b)"
