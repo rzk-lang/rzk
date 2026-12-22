@@ -1,0 +1,10 @@
+#lang rzk-1
+
+-- Equivalent named and inline annotations agree with the domain (#421).
+#def zero : 2 → TOPE := \ t → t ≡ 0₂
+#def all : 2 → TOPE := \ _ → TOP
+
+#def named : (t : 2 | t ≡ 0₂) → Unit := \ (t : zero) → unit
+#def inline : (t : zero) → Unit := \ (t : 2 | t ≡ 0₂) → unit
+#def unrestricted : (t : 2) → Unit := \ (t : all) → unit
+#def inferred : (t : zero) → Unit := let f := \ (t : zero) → unit in f

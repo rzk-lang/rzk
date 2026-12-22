@@ -1,0 +1,7 @@
+status: error
+api: collect
+error_count: 3
+error_tag: TypeErrorTopeNotSatisfied
+nbe_error_tag: TypeErrorUnify
+regression_for:
+  - https://github.com/rzk-lang/rzk/issues/420

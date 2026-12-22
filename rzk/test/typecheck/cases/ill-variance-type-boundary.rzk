@@ -1,0 +1,24 @@
+#lang rzk-1
+
+-- Adapted from Vasilii Nesterov's #420. The boundary values are
+-- related by subtyping, but a restriction requires equality.
+#def full (A : U) : U := (s : 2) → A
+#def at-zero (A : U) : U := (s : 2 | s ≡ 0₂) → A
+
+#def constant (A : U) : (t : 2) → U := \ t → full A
+
+-- The candidate has no declared boundary.
+#def unrestricted (A : U)
+  : (t : 2) → U [t ≡ 0₂ ↦ at-zero A]
+  := constant A
+
+-- Both families have the same guard.
+#def matching-guards (A : U) (f : (t : 2) → U [t ≡ 0₂ ↦ full A])
+  : (t : 2) → U [t ≡ 0₂ ↦ at-zero A]
+  := f
+
+-- Passing a function reverses the direction of face coverage.
+#def negative-position (A : U)
+  (k : ((t : 2) → U [t ≡ 0₂ ↦ at-zero A]) → Unit)
+  : ((t : 2) → U [TOP ↦ full A]) → Unit
+  := k

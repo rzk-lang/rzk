@@ -1,0 +1,13 @@
+#lang rzk-1
+
+-- Coverage may be strict when the boundary values agree (#420).
+#def family (A : U) : U := (s : 2) → A
+
+#def forget-face (A : U) (f : (t : 2) → U [TOP ↦ family A])
+  : (t : 2) → U [t ≡ 0₂ ↦ ((s : 2) → A)]
+  := f
+
+#def negative-position (A : U)
+  (k : ((t : 2) → U [t ≡ 0₂ ↦ family A]) → Unit)
+  : ((t : 2) → U [TOP ↦ ((s : 2) → A)]) → Unit
+  := k
