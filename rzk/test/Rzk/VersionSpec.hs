@@ -5,16 +5,42 @@ Description : Tests for the reported build description
 {-# LANGUAGE OverloadedStrings #-}
 module Rzk.VersionSpec where
 
+import           Control.Monad              (forM_)
 import           Data.Aeson                 (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import           Data.List                  (isPrefixOf)
 import           Data.Version               (showVersion)
+import           System.Exit                (ExitCode (..))
+import           System.Process             (readProcessWithExitCode)
 import           Test.Hspec
 
 import           Rzk.Version
 
 spec :: Spec
 spec = do
+  describe "version CLI" $ do
+    let rzk args = readProcessWithExitCode "rzk" args ""
+        success output = (ExitSuccess, output ++ "\n", "")
+
+    it "prints the bare version for both spellings" $ do
+      rzk ["version"] `shouldReturn` success versionString
+      rzk ["--version"] `shouldReturn` success versionString
+
+    it "keeps the detailed formats on the version command" $ do
+      rzk ["version", "--full"] `shouldReturn` (ExitSuccess, ppVersionInfo versionInfo, "")
+      rzk ["version", "--json"] `shouldReturn` success (BL8.unpack (encode versionInfo))
+
+    forM_ [ ["--version", "--json"]
+          , ["--version", "--full"]
+          , ["--version", "typecheck"]
+          , ["typecheck", "bad.rzk", "--version"]
+          ] $ \args ->
+      it ("rejects rzk " ++ unwords args) $ do
+        (code, out, err) <- rzk args
+        code `shouldNotBe` ExitSuccess
+        out `shouldBe` ""
+        err `shouldContain` "Usage:"
+
   describe "versionString" $ do
     -- Tools scrape `rzk version` for the version and nothing else: the VS Code
     -- extension takes the whole of stdout, trims it, and passes it to semver.

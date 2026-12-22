@@ -954,6 +954,7 @@ test-suite rzk-test
   ghc-options: -Wall -Wcompat -Widentities -Werror=missing-fields -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -optP-Wno-nonportable-include-path -threaded -rtsopts -with-rtsopts=-N
   build-tool-depends:
       hspec-discover:hspec-discover >=2.7 && <3
+    , rzk:rzk
   build-depends:
       Glob >=0.9.3 && <1
     , aeson >=1.4 && <3
@@ -972,6 +973,7 @@ test-suite rzk-test
     , kind-generics >=0.5 && <1
     , kind-generics-th >=0.2 && <1
     , mtl >=2.2.2 && <3
+    , process >=1.6 && <2
     , rzk
     , template-haskell >=2.14.0.0 && <3
     , text >=1.2.3.1 && <3

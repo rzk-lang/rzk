@@ -164,11 +164,13 @@ tests:
       - -with-rtsopts=-N
     build-tools:
       hspec-discover:hspec-discover: ">= 2.7 && < 3"
+      rzk:rzk: {}
     # aeson and yaml come from the top-level dependencies (with bounds); listing
     # them here too would shadow those with an unbounded entry.
     dependencies:
       - filepath >= 1.4 && < 2
       - rzk
+      - process >= 1.6 && < 2
       - hspec >= 2.7 && < 3
       - hspec-discover >= 2.7 && < 3
     when:
