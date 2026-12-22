@@ -12,6 +12,7 @@ module Main (main) where
 import           Main.Utf8               (withUtf8)
 #endif
 
+import           Control.Applicative     ((<|>))
 import           Control.Monad           (forM, forM_, unless, when, (>=>))
 import           Data.Maybe              (isJust)
 
@@ -21,8 +22,8 @@ import           Language.Rzk.VSCode.Checker (EditorChecker (..))
 import           Language.Rzk.VSCode.Lsp (runLspWithChecker)
 #endif
 
-import           Options.Generic
 import qualified Options.Applicative     as O
+import           Options.Generic
 import           System.Exit             (exitFailure, exitSuccess)
 import           System.IO               (hPutStrLn, stderr)
 
@@ -93,16 +94,20 @@ data Command
   | Version VersionOptions
   deriving (Generic, Show, ParseRecord)
 
--- | Top-level @rzk --version@, printing the same string as @rzk version@.
-versionFlag :: O.Parser (a -> a)
-versionFlag = O.infoOption versionString (O.long "version" <> O.help "Show version")
+commandParser :: O.ParserInfo Command
+commandParser = O.info (versionFlag <|> parseRecord) (O.fullDesc <> O.header description)
+  where
+    description = "rzk: an experimental proof assistant for synthetic ∞-categories"
+    -- Parse the flag as a complete command so it cannot bypass typechecking.
+    versionFlag = O.flag' (Version bareVersion) (O.long "version" <> O.help "Show version")
+    bareVersion = VersionOptions {versionFull = False, versionJson = False}
 
 main :: IO ()
 main = do
 #ifndef __GHCJS__
   withUtf8 $
 #endif
-    O.customExecParser (O.prefs (O.multiSuffix "...")) (O.info (versionFlag <*> parseRecord) (O.fullDesc <> O.header "rzk: an experimental proof assistant for synthetic ∞-categories")) >>= \case
+    O.customExecParser (O.prefs (O.multiSuffix "...")) commandParser >>= \case
     Typecheck options paths -> do
       nbeRequested <- case typecheckChecker options of
         Just "nbe"     -> pure True
