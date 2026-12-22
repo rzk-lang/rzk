@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [22, 6], end: [22, 9]}
 regression_for:
   - subtype-variance-direction

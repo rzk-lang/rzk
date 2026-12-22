@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [5, 1], end: [5, 20]}
 message_contains:
   - "an index of a #data sort must be a type, got the cube universe: CUBE"
 regression_for:

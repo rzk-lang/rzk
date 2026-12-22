@@ -1,8 +1,8 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [17, 6], end: [17, 58]}
 message_contains:
   - "local context"
   - "entails"
-line: 17
 regression_for:
   - tope-family-domain-conjunct-elaboration

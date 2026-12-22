@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [6, 34], end: [6, 54]}
 regression_for:
   - data-modal-kind-parameter

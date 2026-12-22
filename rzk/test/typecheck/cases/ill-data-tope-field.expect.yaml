@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [4, 1], end: [4, 32]}
 message_contains:
   - "a field of constructor box must be a type, a cube point, or a shape, got the tope universe"
 regression_for:

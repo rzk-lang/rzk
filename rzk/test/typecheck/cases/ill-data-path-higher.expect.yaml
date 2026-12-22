@@ -1,7 +1,7 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [5, 1], end: [5, 59]}
 message_contains:
   - "declares a path between paths; higher path constructors are not supported yet"
-line: 5
 regression_for:
   - data-stage3-path-constructors

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorRSTT
+range: {start: [4, 35], end: [4, 39]}
 message_contains:
   - modal type
 regression_for:

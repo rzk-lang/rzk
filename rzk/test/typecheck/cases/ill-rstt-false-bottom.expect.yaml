@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [4, 33], end: [4, 39]}
 regression_for:
   - rstt-safe-mode

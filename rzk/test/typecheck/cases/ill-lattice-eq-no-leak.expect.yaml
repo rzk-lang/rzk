@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [13, 6], end: [13, 9]}
 message_contains:
   - does not entail
 regression_for:

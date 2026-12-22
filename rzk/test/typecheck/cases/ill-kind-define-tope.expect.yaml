@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [5, 1], end: [5, 22]}
 message_contains:
   - "a definition at type U must be a type, got the tope universe"
 regression_for:

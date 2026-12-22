@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorImplicitAssumption
+range: {start: [9, 1], end: [11, 13]}
 message_contains:
   - "implicit assumption"
 regression_for:

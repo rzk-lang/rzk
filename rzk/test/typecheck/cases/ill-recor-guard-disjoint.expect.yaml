@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorTopeContextDisjoint
+range: {start: [9, 6], end: [9, 47]}
 regression_for:
   - recOR-branch-guard-disjoint-from-context

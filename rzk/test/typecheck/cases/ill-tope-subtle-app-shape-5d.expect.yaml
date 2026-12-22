@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [17, 12], end: [17, 17]}
 message_contains:
   - "is included in (entails) the tope"
   - "Δ⁵"

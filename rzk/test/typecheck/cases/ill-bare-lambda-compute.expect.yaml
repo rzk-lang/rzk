@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorCannotInferBareLambda
+range: {start: [3, 10], end: [3, 18]}
 message_contains:
   - "cannot infer the type of the argument"
 regression_for:

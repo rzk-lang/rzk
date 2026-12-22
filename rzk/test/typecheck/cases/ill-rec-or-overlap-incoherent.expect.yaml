@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnifyTerms
+range: {start: [9, 6], end: [9, 50]}
 message_contains:
   - "coherence"
 regression_for:

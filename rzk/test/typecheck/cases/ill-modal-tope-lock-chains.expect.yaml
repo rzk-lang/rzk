@@ -1,7 +1,36 @@
 status: error
 api: collect
-error_tag: TypeErrorTopeNotSatisfied
-error_count: 15
+errors:
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [10, 5], end: [10, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [18, 5], end: [18, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [27, 5], end: [27, 36]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [35, 5], end: [35, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [43, 5], end: [43, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [51, 5], end: [51, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [56, 5], end: [56, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [61, 5], end: [61, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [66, 5], end: [66, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [71, 5], end: [71, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [76, 5], end: [76, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [81, 5], end: [81, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [86, 5], end: [86, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [91, 5], end: [91, 35]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [96, 5], end: [96, 35]}
 regression_for:
   - modal-tope-long-lock-chains-all-source-modalities
   - modal-tope-retained-cases-do-not-expose-hidden-atoms

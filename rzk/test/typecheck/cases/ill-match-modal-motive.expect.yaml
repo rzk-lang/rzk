@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorModalityMismatch
+range: {start: [8, 23], end: [8, 40]}
 message_contains:
   - "modality mismatch"
 regression_for:

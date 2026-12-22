@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUndefined
+range: {start: [6, 6], end: [6, 17]}
 regression_for:
   - recBOT-term-must-be-well-typed

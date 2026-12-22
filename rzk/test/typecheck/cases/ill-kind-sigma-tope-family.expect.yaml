@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [4, 18], end: [4, 44]}
 message_contains:
   - "a Σ component must be a type, got a tope family"
 regression_for:

@@ -1,8 +1,8 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [5, 1], end: [7, 78]}
 message_contains:
   - "has a field of an identity type over the declared type"
   - "higher paths are not supported yet"
-line: 5
 regression_for:
   - data-stage3-path-constructors

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
 nbe_error_tag: TypeErrorUnify
+range: {start: [8, 6], end: [8, 7]}
 regression_for:
   - pi-shape-entailment

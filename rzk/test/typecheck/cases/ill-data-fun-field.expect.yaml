@@ -1,7 +1,7 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [7, 1], end: [7, 30]}
 message_contains:
   - "function-typed recursive field"
-line: 7
 regression_for:
   - data-stage2-function-recursive-fields-deferred

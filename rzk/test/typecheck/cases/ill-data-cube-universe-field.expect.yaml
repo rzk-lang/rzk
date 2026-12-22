@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [6, 1], end: [6, 24]}
 message_contains:
   - "a field of constructor c must be a type, a cube point, or a shape, got the cube universe: CUBE"
 regression_for:

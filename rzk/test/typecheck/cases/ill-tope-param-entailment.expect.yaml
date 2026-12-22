@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [7, 13], end: [7, 16]}
 regression_for:
   - bare-tope-parameter

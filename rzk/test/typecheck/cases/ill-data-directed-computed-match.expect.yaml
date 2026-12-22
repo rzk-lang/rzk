@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUnifyTerms
+range: {start: [12, 42], end: [12, 46]}
 regression_for:
   - directed-data-computed-match

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUndefined
+range: {start: [11, 18], end: [11, 29]}
 message_contains:
   - "Local tope context:"
   - "Δ² (t, s)"

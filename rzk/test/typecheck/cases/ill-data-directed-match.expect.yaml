@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUnifyTerms
+range: {start: [12, 6], end: [12, 54]}
 regression_for:
   - directed-data-match-faces

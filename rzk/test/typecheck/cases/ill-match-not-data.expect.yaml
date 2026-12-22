@@ -1,9 +1,8 @@
 status: error
 error_tag: TypeErrorMatchScrutineeNotData
+range: {start: [4, 6], end: [4, 28]}
 message_contains:
   - "match scrutinee"
   - "is not of a #data type"
-line: 4
-column: 6
 regression_for:
   - match-scrutinee-data-former

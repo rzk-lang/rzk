@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorInvalidArgumentType
+range: {start: [3, 25], end: [3, 26]}
 message_contains:
   - "invalid function parameter type"
 regression_for:

@@ -1,8 +1,7 @@
 status: error
 error_tag: TypeErrorMatchMissingBranch
+range: {start: [6, 6], end: [6, 24]}
 message_contains:
   - "no branch for constructor suc"
-line: 6
-column: 6
 regression_for:
   - match-branch-bijection

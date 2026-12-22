@@ -1,9 +1,9 @@
 status: error
 error_tag: TypeErrorReascribedTypeMismatch
+range: {start: [5, 1], end: [6, 53]}
 message_contains:
   - "the re-ascribed type of ind-d"
   - "is not definitionally equal to its canonical type"
   - "(C : d → U) → C c → (x : d) → C x"
-line: 5
 regression_for:
   - data-eliminator-reascription-clause

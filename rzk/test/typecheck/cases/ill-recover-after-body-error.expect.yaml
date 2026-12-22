@@ -1,11 +1,12 @@
 status: error
 api: collect
-error_tag: TypeErrorUnify
+errors:
+  - error_tag: TypeErrorUnify
+    range: {start: [7, 6], end: [7, 7]}
+  - error_tag: TypeErrorUnify
+    range: {start: [13, 6], end: [13, 7]}
 message_contains:
   - "cannot unify expected type"
-line: 7
-column: 6
-error_count: 2
 regression_for:
   - "continue-checking-after-a-failed-definition-body"
   - "https://github.com/rzk-lang/rzk/issues/81"

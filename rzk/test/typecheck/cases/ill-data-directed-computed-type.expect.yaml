@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [5, 1], end: [7, 59]}
 message_contains:
   - "declared type or its constructors"
 regression_for:

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnifyTerms
 nbe_error_tag: TypeErrorUnify
+range: {start: [13, 6], end: [13, 16]}
 regression_for:
   - modal-application-requires-a-face

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [4, 18], end: [4, 43]}
 message_contains:
   - "the carrier of an identity type must be a type, got the tope universe"
 regression_for:

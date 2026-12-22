@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [5, 1], end: [5, 19]}
 message_contains:
   - "latex"
   - "not yet supported"

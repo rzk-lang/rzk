@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUndefined
+range: {start: [10, 8], end: [10, 23]}
 regression_for:
   - directed-data-no-sharp

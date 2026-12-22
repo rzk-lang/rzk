@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorCannotInferHole
+range: {start: [8, 25], end: [8, 26]}
 message_contains:
   - "cannot infer the type of a hole"
 regression_for:
