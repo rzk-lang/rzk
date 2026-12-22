@@ -1008,6 +1008,7 @@ test-suite rzk-test
   main-is: Spec.hs
   other-modules:
       Rzk.BinderTypesSpec
+      Rzk.CliSpec
       Rzk.DiagnosticSpec
       Rzk.FoilCoreSpec
       Rzk.FormatSpec
