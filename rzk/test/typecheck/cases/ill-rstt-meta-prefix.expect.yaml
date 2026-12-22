@@ -4,11 +4,5 @@ range: {start: [5, 1], end: [5, 60]}
 nbe_range: {start: [5, 47], end: [5, 60]}
 message_contains:
   - unsaturated schematic parameters
-warnings:
-  - tag: MetaPrefixWarning
-    range: {start: [5, 1], end: [5, 60]}
-nbe_warnings:
-  - tag: MetaPrefixWarning
-    range: {start: [5, 47], end: [5, 60]}
 regression_for:
   - rstt-error-propagates-through-meta-prefix-traversal

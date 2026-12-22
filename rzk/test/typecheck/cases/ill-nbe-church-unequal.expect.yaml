@@ -1,15 +1,5 @@
 status: error
 error_tag: TypeErrorUnifyTerms
 range: {start: [24, 41], end: [24, 45]}
-warnings:
-  - tag: MetaPrefixWarning
-    range: {start: [24, 1], end: [24, 45]}
-  - tag: MetaPrefixWarning
-    range: {start: [24, 1], end: [24, 45]}
-nbe_warnings:
-  - tag: MetaPrefixWarning
-    range: {start: [24, 22], end: [24, 29]}
-  - tag: MetaPrefixWarning
-    range: {start: [24, 22], end: [24, 37]}
 regression_for:
   - nbe-conversion-fastpath

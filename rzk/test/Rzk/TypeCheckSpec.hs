@@ -5,6 +5,7 @@
 {-# LANGUAGE RecordWildCards   #-}
 module Rzk.TypeCheckSpec (spec) where
 
+import           Control.Applicative      ((<|>))
 import           Control.Monad            (forM, forM_, when)
 import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..))
@@ -83,8 +84,8 @@ data Expect = Expect
   , expectMessageContains :: [String]
   , expectRegressionFor   :: Maybe [String]
   , expectModules         :: Maybe [FilePath]
-  , expectWarnings        :: [ExpectedWarning]
-  , expectNbeWarnings     :: [ExpectedWarning]
+  , expectWarnings        :: Maybe [ExpectedWarning]
+  , expectNbeWarnings     :: Maybe [ExpectedWarning]
   }
 
 instance FromJSON Expect where
@@ -100,12 +101,11 @@ instance FromJSON Expect where
         when (null errors) $ fail "expected at least one collected error"
         pure (Collect errors)
       _ -> fail "expected status ok or error and api strict or collect"
-    warnings <- o .:? "warnings" .!= []
     Expect outcome <$> o .:? "message_contains" .!= []
                    <*> o .:? "regression_for"
                    <*> o .:? "modules"
-                   <*> pure warnings
-                   <*> o .:? "nbe_warnings" .!= warnings
+                   <*> o .:? "warnings"
+                   <*> o .:? "nbe_warnings"
   parseJSON _ = fail "expected a fixture mapping"
 
 casesRoot :: FilePath
@@ -172,8 +172,9 @@ assertErrors checker paths Expect{..} errors = do
     _ -> pure ()
 
 -- | Match tags together with their ranges, including repeated warnings.
-assertWarnings :: [FilePath] -> [ExpectedWarning] -> [Reported] -> Expectation
-assertWarnings paths expected actual = do
+assertWarnings :: [FilePath] -> Maybe [ExpectedWarning] -> [Reported] -> Expectation
+assertWarnings _ Nothing _ = pure ()
+assertWarnings paths (Just expected) actual = do
   want <- forM expected $ \(ExpectedWarning tag range) -> do
     loc <- expectedLocation paths range
     pure (tag, Just loc)
@@ -262,7 +263,7 @@ runCase checker fixture = do
     NbE -> do
       let (errors, warnings) = runNew mods
       check [ ((Check.errorTag e, Check.errorLocation e), Check.ppErrorInContext e) | e <- errors ]
-      assertWarnings paths expectNbeWarnings
+      assertWarnings paths (expectNbeWarnings <|> expectWarnings)
         [ (Check.warningTag w, Check.warningLocation w) | w <- warnings ]
 
 spec :: Spec

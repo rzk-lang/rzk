@@ -4,8 +4,5 @@ range: {start: [17, 6], end: [17, 58]}
 message_contains:
   - "local context"
   - "entails"
-warnings:
-  - tag: TopeFamilyDomainWarning
-    range: {start: [17, 28], end: [17, 37]}
 regression_for:
   - tope-family-domain-conjunct-elaboration

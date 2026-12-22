@@ -43,9 +43,10 @@ of the first classic error message.
 
 ## Warnings
 
-Use `status: ok` when typechecking should succeed. Both successful and failing
-fixtures check all warnings. Each warning must match its tag and range together.
-Order is immaterial, but repeated warnings count.
+Use `status: ok` when typechecking should succeed. Omit `warnings` when the
+test is independent of warnings. Use `warnings: []` to require a warning-free
+run, or list the expected warnings with their tags and ranges. Order is
+immaterial, but repeated warnings count.
 
 ```yaml
 status: ok
@@ -54,8 +55,8 @@ warnings:
     range: {start: [9, 1], end: [9, 27]}
 ```
 
-Omitting `warnings` means `warnings: []`. Set `nbe_warnings` to replace the
-whole list for NbE when the checkers differ.
+Set `nbe_warnings` to override `warnings` for NbE. Both fields also work in
+fixtures that expect an error.
 
 Use the optional `regression_for` list for issue or PR links and short names of
 the rules the fixture exercises.

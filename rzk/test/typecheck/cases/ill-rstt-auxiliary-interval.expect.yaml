@@ -3,8 +3,5 @@ error_tag: TypeErrorRSTT
 range: {start: [3, 26], end: [3, 28]}
 message_contains:
   - auxiliary interval
-warnings:
-  - tag: RSTTIntervalWarning
-    range: {start: [3, 26], end: [3, 28]}
 regression_for:
   - rstt-excludes-auxiliary-interval

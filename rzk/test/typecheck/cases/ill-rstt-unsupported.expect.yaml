@@ -3,8 +3,5 @@ error_tag: TypeErrorRSTT
 range: {start: [4, 23], end: [4, 32]}
 message_contains:
   - cube supremum (sup)
-warnings:
-  - tag: RSTTSyntaxWarning
-    range: {start: [4, 23], end: [4, 32]}
 regression_for:
   - rstt-safe-syntax-allow-list

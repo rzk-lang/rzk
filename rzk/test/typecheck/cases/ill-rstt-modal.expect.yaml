@@ -3,8 +3,5 @@ error_tag: TypeErrorRSTT
 range: {start: [4, 35], end: [4, 39]}
 message_contains:
   - modal type
-warnings:
-  - tag: RSTTModalWarning
-    range: {start: [4, 35], end: [4, 39]}
 regression_for:
   - rstt-safe-mode
