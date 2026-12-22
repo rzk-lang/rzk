@@ -10,16 +10,31 @@ import           Data.Aeson                 (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import           Data.List                  (isPrefixOf)
 import           Data.Version               (showVersion)
+import           System.Directory           (doesFileExist)
+import           System.Environment         (getExecutablePath)
 import           System.Exit                (ExitCode (..))
+import           System.FilePath            (takeDirectory, takeExtension,
+                                             (<.>), (</>))
 import           System.Process             (readProcessWithExitCode)
 import           Test.Hspec
 
 import           Rzk.Version
 
+-- Cabal puts build tools on PATH. With a targeted Stack test, PATH can
+-- still point to an older installation even though Stack built the tool.
+rzkExecutable :: IO FilePath
+rzkExecutable = do
+  testExe <- getExecutablePath
+  let buildDir = takeDirectory (takeDirectory testExe)
+      local = buildDir </> "rzk" </> "rzk" <.> takeExtension testExe
+  built <- doesFileExist local
+  pure (if built then local else "rzk")
+
 spec :: Spec
 spec = do
   describe "version CLI" $ do
-    let rzk args = readProcessWithExitCode "rzk" args ""
+    exe <- runIO rzkExecutable
+    let rzk args = readProcessWithExitCode exe args ""
         success output = (ExitSuccess, output ++ "\n", "")
 
     it "prints the bare version for both spellings" $ do
