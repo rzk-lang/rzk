@@ -71,13 +71,22 @@ spec = do
         , "  := \\ t -> square (t, t)"
         ]) ["TypeErrorUnifyTerms", "hole"]
 
+  describe "diagnostic ranges" $ do
+    let src = "#lang rzk-1\n#define bad : Unit :=\n  Unit →\n  Unit -- comment\n"
+        loc = (LocationInfo (Just "<test>") (Just 3) (Just 3)) { locationEnd = Just (4, 7) }
+    it "marks a multiline type mismatch in the classic checker" $
+      map diagnosticLocation (diagnose src) `shouldBe` [Just loc]
+    it "marks a multiline type mismatch in the NbE checker" $
+      map diagnosticLocation (diagnoseWithNbE src) `shouldBe` [Just loc]
+
   describe "diagnoseNbE" $ do
     it "uses the shared severity, code, and location fields" $ do
       case diagnoseWithNbE "#lang rzk-1\n#define bad : Unit := missing\n" of
         [d] -> do
           diagnosticSeverity d `shouldBe` SeverityError
           diagnosticCode d `shouldBe` "TypeErrorUndefined"
-          diagnosticLocation d `shouldBe` Just (LocationInfo (Just "<test>") (Just 2) (Just 23))
+          diagnosticLocation d `shouldBe`
+            Just ((LocationInfo (Just "<test>") (Just 2) (Just 23)) { locationEnd = Just (2, 30) })
           diagnosticHole d `shouldBe` Nothing
         ds -> expectationFailure ("expected one NbE error, got " <> show ds)
 

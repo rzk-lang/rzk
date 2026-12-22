@@ -856,6 +856,7 @@ library
       Rzk.Data.Role
       Rzk.Diagnostic
       Rzk.Format
+      Rzk.Location
       Rzk.Main
       Rzk.Project.Config
       Rzk.Render.Geometry

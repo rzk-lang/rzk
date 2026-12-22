@@ -1069,13 +1069,8 @@ withCommand command k action =
       []                  -> action
     atCommand ctx = ctx
       { ctxCurrentCommand = Just command
-      , ctxLocation = updatePosition (Rzk.hasPosition command) <$> ctxLocation ctx
+      , ctxLocation = atCommandRange command <$> ctxLocation ctx
       }
-    -- Where the command starts. A judgement made inside it narrows this to the
-    -- sub-term it is about (see @narrowLocation@); this is what an error with
-    -- no sub-term of its own falls back to.
-    updatePosition pos loc =
-      loc { locationLine = fst <$> pos, locationColumn = snd <$> pos }
 
 -- | The binder leaves repeated within one binder /group/ of a surface
 -- command: the parameter list of a λ, of a declaration, or of a constructor
@@ -1170,12 +1165,7 @@ tryCheck action = (Right <$> action) `catchError` (pure . Left)
 -- at the declaration above it.
 atSurface :: Rzk.HasPosition a => a -> TypeCheck n b -> TypeCheck n b
 atSurface x = local $ \ctx ->
-  ctx { ctxLocation = narrow <$> ctxLocation ctx }
-  where
-    narrow loc = case Rzk.hasPosition x of
-      Nothing          -> loc
-      Just (line, col) ->
-        loc { locationLine = Just line, locationColumn = Just col }
+  ctx { ctxLocation = atRange (Rzk.hasPosition x) <$> ctxLocation ctx }
 
 -- | Elaborate a surface term in the current top-level scope: a free identifier
 -- resolves to the top-level entry it names.
@@ -1455,10 +1445,7 @@ checkModuleWithLocation
   -> TypeCheck n r
 checkModuleWithLocation (path, module_) k =
   traceTypeCheck Normal ("Checking module from " <> path) $
-    withLocation (LocationInfo
-      { locationFilePath = Just path
-      , locationLine = Nothing
-      , locationColumn = Nothing }) $
+    withLocation (LocationInfo (Just path) Nothing Nothing) $
       checkModule (Just path) module_ k
 
 -- | Check a list of modules, one after another, in a scope that grows as it goes.
