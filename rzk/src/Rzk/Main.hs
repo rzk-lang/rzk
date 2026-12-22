@@ -5,12 +5,16 @@
 
 module Rzk.Main where
 
+import           Control.Exception    (ErrorCall (..), catchJust, evaluate)
 import           Control.Monad        (forM, when)
-import           Data.List            (sort)
+import           Control.Monad.Except (ExceptT, runExceptT, throwError)
+import           Control.Monad.IO.Class (liftIO)
+import           Data.List            (isPrefixOf, sort)
 import qualified Data.Text            as T
 import qualified Data.Text.IO         as T
 import qualified Data.Yaml            as Yaml
 import           System.Directory     (doesPathExist)
+import           System.Exit          (die)
 import           System.FilePath.Glob (glob)
 import           System.IO            (hPutStrLn, stderr)
 
@@ -18,16 +22,30 @@ import qualified Language.Rzk.Syntax  as Rzk
 import           Rzk.Project.Config
 import           Rzk.TypeCheck
 
+-- | A source rejected before typechecking.
+data ParseError = ParseError FilePath String
+  deriving (Eq, Show)
 
+parseInput :: FilePath -> IO T.Text -> ExceptT ParseError IO Rzk.Module
+parseInput path readSource = do
+  source <- liftIO readSource
+  result <- liftIO $ catchJust layoutError (evaluate (Rzk.parseModule source)) (pure . Left)
+  either (throwError . ParseError path . T.unpack) pure result
+  where
+    -- BNFC's layout resolver throws before Happy can return a parse error.
+    -- Only catch layout errors and keep the original message.
+    layoutError (ErrorCall msg)
+      | "Layout error" `isPrefixOf` msg = Just (T.pack msg)
+      | otherwise = Nothing
+
+reportParseError :: ParseError -> IO a
+reportParseError (ParseError path message) =
+  die ("An error occurred when parsing " <> source <> "\n" <> message)
+  where
+    source = if path == "<stdin>" then "stdin" else "file " <> path
 
 parseStdin :: IO Rzk.Module
-parseStdin = do
-  result <- Rzk.parseModule <$> T.getContents
-  case result of
-    Left err -> do
-      putStrLn "An error occurred when parsing stdin"
-      error (T.unpack err)
-    Right rzkModule -> return rzkModule
+parseStdin = runExceptT (parseInput "<stdin>" T.getContents) >>= either reportParseError pure
 
 -- | Finds matches to the given pattern in the current working directory.
 -- **NOTE:** throws exception when 'glob' returns an empty list.
@@ -63,32 +81,30 @@ expandRzkPathsOrYaml = \case
     paths -> foldMap globNonEmpty paths
 
 parseRzkFilesOrStdin :: [FilePath] -> IO [(FilePath, Rzk.Module)]
-parseRzkFilesOrStdin = \case
-  -- if no paths are given — read from stdin
-  -- TODO: reuse the `expandRzkPathsOrYaml` function
+parseRzkFilesOrStdin paths =
+  runExceptT (parseInputs paths) >>= either reportParseError pure
+
+-- | Stop at the first parse error, retaining the file name for diagnostics.
+parseInputs :: [FilePath] -> ExceptT ParseError IO [(FilePath, Rzk.Module)]
+parseInputs = \case
   [] -> do
     let rzkYamlPath = "rzk.yaml"
-    rzkYamlExists <- doesPathExist rzkYamlPath
+    rzkYamlExists <- liftIO (doesPathExist rzkYamlPath)
     if rzkYamlExists
       then do
-        hPutStrLn stderr ("Using Rzk project stucture specified in " <> rzkYamlPath)
-        paths <- extractFilesFromRzkYaml rzkYamlPath
+        liftIO $ hPutStrLn stderr ("Using Rzk project stucture specified in " <> rzkYamlPath)
+        paths <- liftIO (extractFilesFromRzkYaml rzkYamlPath)
         when (null paths) (error $ "No Rzk files specified in the config file at " <> rzkYamlPath)
-        parseRzkFilesOrStdin paths
+        parseInputs paths
       else do
-        rzkModule <- parseStdin
-        return [("<stdin>", rzkModule)]
-  -- otherwise — parse all given files in given order
+        rzkModule <- parseInput "<stdin>" T.getContents
+        pure [("<stdin>", rzkModule)]
   paths -> do
-    expandedPaths <- foldMap globNonEmpty paths
+    expandedPaths <- liftIO (foldMap globNonEmpty paths)
     forM expandedPaths $ \path -> do
-      hPutStrLn stderr ("Loading file " <> path)
-      result <- Rzk.parseModule <$> T.readFile path
-      case result of
-        Left err -> do
-          putStrLn ("An error occurred when parsing file " <> path)
-          error (T.unpack err)
-        Right rzkModule -> return (path, rzkModule)
+      liftIO $ hPutStrLn stderr ("Loading file " <> path)
+      rzkModule <- parseInput path (T.readFile path)
+      pure (path, rzkModule)
 
 typecheckString :: T.Text -> Either T.Text T.Text
 typecheckString moduleString = do

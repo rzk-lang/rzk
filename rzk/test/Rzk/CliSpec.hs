@@ -1,0 +1,95 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+-- | End-to-end tests for the rzk executable.
+module Rzk.CliSpec (spec) where
+
+import           Control.Monad              (forM_)
+import           Data.Aeson                 (Value (Null), eitherDecodeStrict',
+                                             encode, object, (.=))
+import qualified Data.ByteString.Lazy.Char8 as BL8
+import qualified Data.Text                  as T
+import qualified Data.Text.Encoding         as T
+import           System.Directory           (doesFileExist, makeAbsolute)
+import           System.Environment         (getExecutablePath)
+import           System.Exit                (ExitCode (..))
+import           System.FilePath            (takeDirectory, takeExtension,
+                                             (<.>), (</>))
+import           System.Process             (readProcessWithExitCode)
+import           Test.Hspec
+
+import           Rzk.Version
+
+-- Cabal puts build tools on PATH. With a targeted Stack test, PATH can
+-- still point to an older installation even though Stack built the tool.
+rzkExecutable :: IO FilePath
+rzkExecutable = do
+  testExe <- getExecutablePath
+  let buildDir = takeDirectory (takeDirectory testExe)
+      local = buildDir </> "rzk" </> "rzk" <.> takeExtension testExe
+  built <- doesFileExist local
+  pure (if built then local else "rzk")
+
+spec :: Spec
+spec = do
+  exe <- runIO rzkExecutable
+
+  describe "version CLI" $ do
+    let rzk args = readProcessWithExitCode exe args ""
+        success output = (ExitSuccess, output ++ "\n", "")
+
+    forM_ ["version", "--version"] $ \command -> do
+      it ("prints the bare version for rzk " ++ command) $
+        rzk [command] `shouldReturn` success versionString
+      forM_ ["--full", "-f"] $ \option ->
+        it ("prints build details for rzk " ++ command ++ " " ++ option) $
+          rzk [command, option] `shouldReturn` (ExitSuccess, ppVersionInfo versionInfo, "")
+      forM_ ["--json", "-j"] $ \option ->
+        it ("prints JSON for rzk " ++ command ++ " " ++ option) $
+          rzk [command, option] `shouldReturn` success (BL8.unpack (encode versionInfo))
+
+    forM_ [ ["--version", "typecheck"]
+          , ["--version", "--json", "typecheck"]
+          , ["typecheck", "bad.rzk", "--version"]
+          , ["--version", "--checker", "classic"]
+          ] $ \args ->
+      it ("rejects rzk " ++ unwords args) $ do
+        (code, out, err) <- rzk args
+        code `shouldNotBe` ExitSuccess
+        out `shouldBe` ""
+        err `shouldContain` "Usage:"
+
+  describe "typecheck --json" $ do
+    let unfinished = "syntax error at line 2, column 30 before `;'"
+        checkError :: [FilePath] -> String -> FilePath -> Maybe (Int, Int) -> String -> Expectation
+        checkError paths input file position message = do
+          (code, out, err) <- readProcessWithExitCode exe ("typecheck" : "--json" : paths) input
+          code `shouldBe` ExitFailure 1
+          eitherDecodeStrict' (T.encodeUtf8 (T.pack out)) `shouldBe` Right
+            [ object
+                [ "code" .= ("parse-error" :: String)
+                , "severity" .= ("error" :: String)
+                , "message" .= message
+                , "location" .= object
+                    [ "file" .= file
+                    , "line" .= (fst <$> position)
+                    , "column" .= (snd <$> position)
+                    ]
+                , "hole" .= Null
+                ]
+            ]
+          err `shouldNotContain` "CallStack"
+
+    it "reports the failing file" $ do
+      path <- makeAbsolute "test/files/unfinished.rzk"
+      checkError [path] "" path (Just (2, 30)) unfinished
+
+    it "reports a syntax error on stdin" $ do
+      input <- readFile "test/files/unfinished.rzk"
+      checkError [] input "<stdin>" (Just (2, 30)) unfinished
+
+    it "reports an unmatched closing parenthesis without a backtrace" $
+      checkError [] "#lang rzk-1\n)\n" "<stdin>" (Just (2, 1))
+        "Layout error: found ) at line 2, column 1 without an explicit layout block."
+
+    it "keeps the source name when the parser has no position" $
+      checkError [] "" "<stdin>" Nothing "syntax error at end of file"

@@ -14,6 +14,7 @@ import           Main.Utf8               (withUtf8)
 
 import           Control.Applicative     ((<|>))
 import           Control.Monad           (forM, forM_, unless, when, (>=>))
+import           Control.Monad.Except    (runExceptT)
 
 #ifdef LSP_ENABLED
 import           Data.Functor            (void)
@@ -33,8 +34,8 @@ import qualified Data.Text.IO            as T
 import qualified Language.Rzk.Syntax    as Syntax
 import           Rzk.Diagnostic          (Diagnostic (..), Severity (..),
                                           diagnoseCheckWarning, diagnoseHole, diagnoseNbE,
-                                          diagnoseTypeError, ppCheckWarning,
-                                          ppHoleInfo)
+                                          diagnoseParseError, diagnoseTypeError,
+                                          ppCheckWarning, ppHoleInfo)
 import           Rzk.Format              (formatFile, formatFileWrite,
                                           isWellFormattedFile)
 import qualified Rzk.Check               as Check
@@ -64,7 +65,7 @@ data TypecheckOptions = TypecheckOptions
 instance ParseFields TypecheckOptions where
   parseFields _ _ _ _ = TypecheckOptions
     <$> parseFields (Just "Allow unsolved holes: report each hole's goal and local context instead of failing") (Just "allow-holes") (Just 'H') Nothing
-    <*> parseFields (Just "Output diagnostics (type errors and holes) as JSON on stdout") (Just "json") (Just 'j') Nothing
+    <*> parseFields (Just "Output diagnostics as JSON on stdout") (Just "json") (Just 'j') Nothing
     <*> parseFields (Just "Enforce RSTT fragment checks throughout the run: warn, error, or off") (Just "rstt-safe") Nothing Nothing
     <*> parseFields (Just "The checker to run: nbe (the default) or classic") (Just "checker") Nothing Nothing
 
@@ -116,10 +117,13 @@ main = do
       safeOverride <- forM (typecheckRSTTSafe options) $
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
           . parseRSTTSafeMode
-      modules <- parseRzkFilesOrStdin paths
-      if nbeRequested
-        then typecheckNbE options safeOverride modules
-        else typecheckClassic options safeOverride modules
+      runExceptT (parseInputs paths) >>= \case
+        Left err@(ParseError path message)
+          | typecheckJson options -> emitDiagnostics [diagnoseParseError path message]
+          | otherwise -> reportParseError err
+        Right modules
+          | nbeRequested -> typecheckNbE options safeOverride modules
+          | otherwise -> typecheckClassic options safeOverride modules
 
 #ifdef LSP_ENABLED
     Lsp (LspOptions checker) ->

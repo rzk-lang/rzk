@@ -2,18 +2,19 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards   #-}
 
--- | Structured diagnostics for rzk: type errors and holes as data (severity,
--- a stable code, a source location, and a message) rather than a single
--- pre-formatted string. The core library produces these; the LSP maps them to
--- LSP diagnostics, and the CLI can emit them as JSON (@rzk typecheck --json@).
+-- | Structured diagnostics for parse errors, type errors, warnings, and holes.
+-- The language server maps checker diagnostics to LSP diagnostics. The CLI
+-- emits diagnostics as JSON with @rzk typecheck --json@.
 --
 -- Locations give the source node's line and column when available, otherwise
 -- the nearest enclosing position retained by the checker.
 module Rzk.Diagnostic where
 
-import           Data.List                (intercalate)
 import           Data.Aeson           (ToJSON (..), Value (String), object,
                                        (.=))
+import           Data.Char            (isDigit)
+import           Data.List            (intercalate)
+import           Text.Read            (readMaybe)
 
 import           Language.Rzk.Foil.Names (TModality (Id))
 import qualified Rzk.Check             as NbE
@@ -36,7 +37,7 @@ data Severity
 -- to. Each diagnostic is an object:
 --
 -- > { "severity": "error" | "warning" | "information" | "hint"
--- > , "code":     <string>           -- "hole", or a TypeError tag (e.g. "TypeErrorUnify")
+-- > , "code":     <string>           -- e.g. "parse-error", "hole", "TypeErrorUnify"
 -- > , "location": { "file": <string|null>, "line": <int|null>, "column": <int|null> } | null
 -- > , "message":  <string>           -- human-facing prose (the CLI/LSP display text)
 -- > , "hole":     <HoleData> | null  -- present only for hole diagnostics (see 'HoleData')
@@ -211,6 +212,29 @@ typeErrorTagInScopedContext (TypeErrorInScopedContext _ctx err) = typeErrorTag e
 -- | The source location of a type error (the enclosing command's line).
 locationOfTypeError :: TypeErrorInScopedContext -> Maybe LocationInfo
 locationOfTypeError (TypeErrorInScopedContext ctx _err) = ctxLocation ctx
+
+-- | Keep the source name even when the parser reports only end of file.
+diagnoseParseError :: FilePath -> String -> Diagnostic
+diagnoseParseError path message = Diagnostic
+  { diagnosticSeverity = SeverityError
+  , diagnosticCode     = "parse-error"
+  , diagnosticLocation = Just (LocationInfo (Just path) (fst <$> position) (snd <$> position))
+  , diagnosticMessage  = message
+  , diagnosticHole     = Nothing
+  }
+  where
+    -- Happy and BNFC give positions as text. The layout header can point
+    -- to the next token, so use the position after "found" as in the LSP.
+    position = case words message of
+      "syntax" : "error" : rest -> readPosition rest
+      "Layout" : details -> case dropWhile (/= "found") details of
+        "found" : _ : rest -> readPosition rest
+        _ -> Nothing
+      _ -> Nothing
+    readPosition :: [String] -> Maybe (Int, Int)
+    readPosition ("at" : "line" : line : "column" : column : _) =
+      (,) <$> readMaybe (takeWhile isDigit line) <*> readMaybe (takeWhile isDigit column)
+    readPosition _ = Nothing
 
 -- | A structured diagnostic for a type error. The message is the usual
 -- formatted error text; severity is always 'SeverityError'.
