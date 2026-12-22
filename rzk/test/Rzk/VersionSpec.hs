@@ -37,18 +37,20 @@ spec = do
     let rzk args = readProcessWithExitCode exe args ""
         success output = (ExitSuccess, output ++ "\n", "")
 
-    it "prints the bare version for both spellings" $ do
-      rzk ["version"] `shouldReturn` success versionString
-      rzk ["--version"] `shouldReturn` success versionString
+    forM_ ["version", "--version"] $ \command -> do
+      it ("prints the bare version for rzk " ++ command) $
+        rzk [command] `shouldReturn` success versionString
+      forM_ ["--full", "-f"] $ \option ->
+        it ("prints build details for rzk " ++ command ++ " " ++ option) $
+          rzk [command, option] `shouldReturn` (ExitSuccess, ppVersionInfo versionInfo, "")
+      forM_ ["--json", "-j"] $ \option ->
+        it ("prints JSON for rzk " ++ command ++ " " ++ option) $
+          rzk [command, option] `shouldReturn` success (BL8.unpack (encode versionInfo))
 
-    it "keeps the detailed formats on the version command" $ do
-      rzk ["version", "--full"] `shouldReturn` (ExitSuccess, ppVersionInfo versionInfo, "")
-      rzk ["version", "--json"] `shouldReturn` success (BL8.unpack (encode versionInfo))
-
-    forM_ [ ["--version", "--json"]
-          , ["--version", "--full"]
-          , ["--version", "typecheck"]
+    forM_ [ ["--version", "typecheck"]
+          , ["--version", "--json", "typecheck"]
           , ["typecheck", "bad.rzk", "--version"]
+          , ["--version", "--checker", "classic"]
           ] $ \args ->
       it ("rejects rzk " ++ unwords args) $ do
         (code, out, err) <- rzk args
