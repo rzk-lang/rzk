@@ -60,8 +60,8 @@ spec = do
 
   describe "typecheck --json" $ do
     let unfinished = "syntax error at line 2, column 30 before `;'"
-        checkError :: [FilePath] -> String -> FilePath -> Int -> String -> Expectation
-        checkError paths input file column message = do
+        checkError :: [FilePath] -> String -> FilePath -> Maybe (Int, Int) -> String -> Expectation
+        checkError paths input file position message = do
           (code, out, err) <- readProcessWithExitCode exe ("typecheck" : "--json" : paths) input
           code `shouldBe` ExitFailure 1
           eitherDecodeStrict' (T.encodeUtf8 (T.pack out)) `shouldBe` Right
@@ -71,8 +71,8 @@ spec = do
                 , "message" .= message
                 , "location" .= object
                     [ "file" .= file
-                    , "line" .= (2 :: Int)
-                    , "column" .= column
+                    , "line" .= (fst <$> position)
+                    , "column" .= (snd <$> position)
                     ]
                 , "hole" .= Null
                 ]
@@ -81,12 +81,15 @@ spec = do
 
     it "reports the failing file" $ do
       path <- makeAbsolute "test/files/unfinished.rzk"
-      checkError [path] "" path 30 unfinished
+      checkError [path] "" path (Just (2, 30)) unfinished
 
     it "reports a syntax error on stdin" $ do
       input <- readFile "test/files/unfinished.rzk"
-      checkError [] input "<stdin>" 30 unfinished
+      checkError [] input "<stdin>" (Just (2, 30)) unfinished
 
     it "reports an unmatched closing parenthesis without a backtrace" $
-      checkError [] "#lang rzk-1\n)\n" "<stdin>" 1
+      checkError [] "#lang rzk-1\n)\n" "<stdin>" (Just (2, 1))
         "Layout error: found ) at line 2, column 1 without an explicit layout block."
+
+    it "keeps the source name when the parser has no position" $
+      checkError [] "" "<stdin>" Nothing "syntax error at end of file"
