@@ -10,6 +10,7 @@
 
 module Language.Rzk.VSCode.Handlers (
   typecheckFromConfigFile,
+  diagnosticRange,
   provideCompletions,
   provideSymbols,
   provideWorkspaceSymbols,
@@ -65,6 +66,7 @@ import           Language.Rzk.Syntax           (Module, Term,
                                                 VarIdent' (VarIdent),
                                                 parseModuleFile,
                                                 parseModuleSafe, printTree)
+import qualified Language.Rzk.Syntax.Lex       as Lex
 import           Language.Rzk.VSCode.Checker
 import qualified Language.Rzk.VSCode.Config    as RzkConfig
 import           Language.Rzk.VSCode.Env
@@ -148,17 +150,39 @@ sourceOfFile path = do
         Left _    -> ""
         Right src -> T.filter (/= '\r') (T.pack src)
 
--- | The lines of a document, by 0-based line number, for reading the token a
--- diagnostic marks.
-newtype SourceLines = SourceLines (Map.Map Int T.Text)
+-- | Prepare the line index and UTF-16 conversion once per document.
+-- A point diagnostic marks its first token when no extent is available.
+diagnosticRange :: T.Text -> Maybe LocationInfo -> Range
+diagnosticRange src = Enc.rangeToUtf16 als . rangeOf
+  where
+    als = Enc.astralLines src
+    sourceLines = Map.fromDistinctAscList (zip [0 :: Int ..] (T.lines src))
+    lineOf line = Map.findWithDefault "" line sourceLines
+    rangeOf (Just loc@(LocationInfo _ (Just line) (Just col))) =
+      let start@(Position l c) = point (line, col)
+          end = case locationEnd loc of
+            Just stop | stop > (line, col) -> point stop
+            _ -> Position l (c + tokenWidth (T.drop (fromIntegral c) (lineOf (line - 1))))
+      in Range start end
+    rangeOf loc =
+      let line = fromIntegral (fromMaybe 1 (loc >>= locationLine) - 1)
+      in Range (Position line 0) (Position line 99)
 
-sourceLinesOf :: T.Text -> SourceLines
-sourceLinesOf src = SourceLines (Map.fromDistinctAscList (zip [0 ..] (T.lines src)))
+    point (line, col) =
+      let l = line - 1
+          c = if hasTabs then sourceColumn col (lineOf l) else col - 1
+      in Position (fromIntegral l) (fromIntegral c)
 
--- | A line outside the document is empty, as is one in a file that could not be
--- read; a marking there falls back to a single character.
-lineOf :: SourceLines -> Int -> T.Text
-lineOf (SourceLines ls) line = Map.findWithDefault "" line ls
+    -- Alex advances to a tab stop. In the document a tab is one character.
+    hasTabs = T.any (== '\t') src
+    sourceColumn target = go Lex.alexStartPos
+      where
+        go pos@(Lex.Pn offset _ col) text
+          | col < target, Just (ch, rest) <- T.uncons text = go (Lex.alexMove pos ch) rest
+          | otherwise = offset + max 0 (target - col)
+
+    tokenWidth = max 1 . fromIntegral . T.length . T.takeWhile (not . isDelimiter)
+    isDelimiter c = c `elem` (" \t()[]{},;" :: String)
 
 fromLspPosition :: Enc.AstralLines -> LSP.Position -> RefInd.Position
 fromLspPosition als (LSP.Position l c) =
@@ -307,17 +331,12 @@ typecheckFromConfigFile = do
       let fileOf d = fromMaybe path (Diag.diagnosticLocation d >>= locationFilePath)
           diagnosticsByFile = Map.insertWith (flip (<>)) path [] $
             Map.fromListWith (flip (<>)) [ (fileOf d, [d]) | d <- diagnostics ]
-      -- The source of each file with something to report, read once: a
-      -- diagnostic marks the token it points at, and its column is converted
-      -- to the UTF-16 the client counts in.
       forM_ (Map.toList diagnosticsByFile) $ \(path', diags) -> do
         lspDiags <- case diags of
           [] -> return []
           _  -> do
             src <- sourceOfFile path'
-            let als = Enc.astralLines src
-                sourceLines = sourceLinesOf src
-            return (map (lspDiagnosticOf als sourceLines) diags)
+            return (map (lspDiagnosticOf (diagnosticRange src)) diags)
         publishDiagnostics (if null lspDiags then 0 else maxDiagnosticCount)
           (filePathToNormalizedUri path') Nothing (partitionBySource lspDiags)
 
@@ -348,9 +367,9 @@ typecheckFromConfigFile = do
 
     -- Map a structured library diagnostic to an LSP diagnostic, marking the
     -- term it is about in the given source.
-    lspDiagnosticOf :: Enc.AstralLines -> SourceLines -> Diag.Diagnostic -> Diagnostic
-    lspDiagnosticOf als sourceLines d = Diagnostic
-                      (Enc.rangeToUtf16 als (diagnosticRange sourceLines d))
+    lspDiagnosticOf :: (Maybe LocationInfo -> Range) -> Diag.Diagnostic -> Diagnostic
+    lspDiagnosticOf rangeOf d = Diagnostic
+                      (rangeOf (Diag.diagnosticLocation d))
                       (Just (lspSeverity (Diag.diagnosticSeverity d)))
                       (Just (InR (T.pack (Diag.diagnosticCode d))))
                       Nothing                   -- diagnostic description
@@ -359,42 +378,6 @@ typecheckFromConfigFile = do
                       Nothing                   -- tags
                       (Just [])                 -- related information
                       Nothing                   -- data that is preserved between different calls
-
-    -- What the diagnostic marks: the token the term it is about starts with.
-    --
-    -- The checker knows where a term begins and not where it ends (the surface
-    -- syntax records only the start of a node), so the marked span is the head
-    -- token. That puts the squiggle on the right thing without claiming an
-    -- extent that was never measured, and a hole is marked exactly, since @?@
-    -- and @?name@ are the whole term. A diagnostic that has no column is about
-    -- a whole declaration and still marks the line.
-    diagnosticRange :: SourceLines -> Diag.Diagnostic -> Range
-    diagnosticRange sourceLines d = case Diag.diagnosticLocation d of
-      Just loc
-        | Just lineNo <- locationLine loc
-        , Just col <- locationColumn loc
-        , let line = fromIntegral (lineNo - 1)  -- LSP counts lines from 0
-        , let start = fromIntegral (col - 1)    -- and columns too
-        -> Range (Position line start)
-                 (Position line (start + tokenWidth sourceLines line start))
-      Just loc
-        | Just lineNo <- locationLine loc
-        , let line = fromIntegral (lineNo - 1)
-        -> Range (Position line 0) (Position line 99) -- to the end of the line
-      _ -> Range (Position 0 0) (Position 0 99)
-
-    -- The width of the token starting at a position, in code points, and never
-    -- zero: an empty marking shows nothing at all. A token that opens with a
-    -- bracket or a separator is one character wide, since those delimit rather
-    -- than name; anything else runs to the next space or delimiter.
-    tokenWidth :: SourceLines -> UInt -> UInt -> UInt
-    tokenWidth sourceLines line start =
-      case T.drop (fromIntegral start) (lineOf sourceLines (fromIntegral line)) of
-        rest | Just (c, _) <- T.uncons rest, not (isDelimiter c)
-             -> max 1 (fromIntegral (T.length (T.takeWhile (not . isDelimiter) rest)))
-        _    -> 1
-      where
-        isDelimiter c = c `elem` (" \t()[]{},;" :: String)
 
     lspSeverity :: Diag.Severity -> DiagnosticSeverity
     lspSeverity = \case
