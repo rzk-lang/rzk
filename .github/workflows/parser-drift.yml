@@ -47,11 +47,7 @@ jobs:
         uses: haskell-actions/setup@v2
         id: setup
         with:
-          # 9.8 matches the library's floor: cabal reads the repository's
-          # cabal.project, whose `base >= 4.19` (the free-foil bound) an older
-          # GHC cannot satisfy, so installing the generators here needs base
-          # 4.19+. The GHC version does not affect the generators' output —
-          # only their pinned versions do — so any >= 9.8 would work.
+          # Match the library's GHC floor.
           ghc-version: "9.8"
           cabal-version: "latest"
           cabal-update: true
@@ -60,11 +56,23 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
-          key: parser-tools-${{ runner.os }}-bnfc2.9.6.3-alex3.5.4.0-happy2.2
+          key: parser-tools-${{ runner.os }}-bnfc2e4c906d-alex3.5.4.0-happy2.2
 
-      - name: 🧰 Install the pinned generators (BNFC, alex, happy)
+      - name: Check out BNFC with source range support
+        uses: actions/checkout@v4
+        with:
+          repository: BNFC/bnfc
+          ref: 2e4c906d99d904ba0a214ebd29ddfa95e5a74944
+          path: bnfc
+          persist-credentials: false
+
+      - name: Install BNFC
+        working-directory: bnfc
+        run: cabal install exe:bnfc --install-method=copy --installdir="$HOME/.local/bin"
+
+      - name: 🧰 Install Alex and Happy
         run: |
-          cabal install BNFC-2.9.6.3 alex-3.5.4.0 happy-2.2 \
+          cabal install --ignore-project alex-3.5.4.0 happy-2.2 \
             --overwrite-policy=always --install-method=copy \
             --installdir="$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"

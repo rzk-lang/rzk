@@ -167,20 +167,19 @@ source of truth) with [BNFC](https://bnfc.digitalgrammars.com/),
 keeps installs lightweight (Hackage included) and lets `rzk` build under the GHC
 WebAssembly backend, where a custom `Setup.hs` cannot run.
 
-The flip side is that regeneration is out of band. After editing the grammar,
-regenerate and commit the result:
+For source ranges we use [BNFC at `2e4c906d`](https://github.com/BNFC/bnfc/commit/2e4c906d99d904ba0a214ebd29ddfa95e5a74944), which supports `--positions=range`. To install the same generators as CI, run these commands outside the Rzk checkout.
 
 ```sh
-make -C rzk regen-parser
+git clone https://github.com/BNFC/bnfc.git
+git -C bnfc checkout 2e4c906d99d904ba0a214ebd29ddfa95e5a74944
+(cd bnfc && cabal install exe:bnfc)
+cabal install --ignore-project alex-3.5.4.0 happy-2.2
 ```
 
-Tool versions matter: BNFC and `happy` stamp their version into the generated
-files, so a different version shows up as a spurious diff. Use the versions the
-committed files were produced with — BNFC `2.9.6.3` and `happy` `2.2` (any recent
-`alex` is fine) — for example:
+After editing the grammar, regenerate the parser from the Rzk repository root and commit the result.
 
 ```sh
-cabal install BNFC-2.9.6.3 happy-2.2 alex
+make -C rzk regen-parser check-parser-conflicts
 ```
 
 The `Parser up-to-date` CI workflow regenerates from the grammar and fails if the
