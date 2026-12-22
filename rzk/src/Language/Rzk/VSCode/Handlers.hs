@@ -58,7 +58,7 @@ import           System.FilePath               (makeRelative, (</>))
 import           System.FilePath.Glob          (compile, globDir)
 
 import           Data.Char                     (isDigit)
-import           Language.Rzk.Foil.Names       (RzkPosition (RzkPosition),
+import           Language.Rzk.Foil.Names       (RzkPosition (RzkPosition), rzkLineCol,
                                                 VarIdent (getVarIdent))
 import           Language.Rzk.Syntax           (Module, Term,
                                                 Term' (ASCII_TypeFun, TypeFun),
@@ -476,9 +476,7 @@ provideCompletions req res = do
           ++ " in *" ++ makeRelative rootDir path ++ "*")
       where
         (VarIdent pos _) = getVarIdent name
-        (RzkPosition _path pos') = pos
-        line = maybe 0 fst pos'
-        _col = maybe 0 snd pos'
+        line = maybe 0 fst (rzkLineCol pos)
 
 -- | Full-document range for LSP (0-based line and character).
 --   End position is exclusive. Computed from the actual text so that every
@@ -699,7 +697,7 @@ provideHover req res = do
           [ ((l - 1, c - 1), t)
           | (v, t) <- binderTypes
           , let VarIdent (RzkPosition _path mpos) _ = getVarIdent v
-          , Just (l, c) <- [mpos]
+          , Just ((l, c), _) <- [mpos]
           ]
         signature = case elaboratedLocal of
           Just (TypeView t)       -> formatSignature (T.unpack name) (getRendered t)
@@ -723,8 +721,7 @@ declNameRange als (DeclView name _ _ _ _) = (T.pack (printTree ident), range)
   where
     ident = getVarIdent name
     VarIdent pos _ = ident
-    RzkPosition _path pos' = pos
-    (line, col) = fromMaybe (0, 0) pos'
+    (line, col) = fromMaybe (0, 0) (rzkLineCol pos)
     len = length (printTree ident)
     line0 = max 0 (line - 1)
     col0 = max 0 (col - 1)
@@ -869,7 +866,7 @@ useSiteTokens declsByFile refIndex path =
       , let name = T.pack (printTree ident)
       , VarIdent (RzkPosition mpath mpos) _ <- [ident]
       , Just file <- [mpath]
-      , Just (line, col) <- [mpos]
+      , Just ((line, col), _) <- [mpos]
       ]
 
 -- | Workspace-wide symbol search over every typechecked module in the cache.

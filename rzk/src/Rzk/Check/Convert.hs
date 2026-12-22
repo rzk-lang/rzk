@@ -104,7 +104,7 @@ toRaw scope env = go
       Just pos -> atPosition (RzkPosition Nothing (Just pos)) (go' term)
 
     atPosition pos t@(Node (AnnSig (SrcPos old) sig))
-      | Nothing <- rzkLineCol old = Node (AnnSig (SrcPos pos) sig)
+      | Nothing <- rzkRange old = Node (AnnSig (SrcPos pos) sig)
       | otherwise = t
     atPosition _ t = t
 

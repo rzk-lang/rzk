@@ -34,7 +34,7 @@ binderPositions entries =
   [ (pos, view ty)
   | (v, ty) <- entries
   , let VarIdent (RzkPosition _ mpos) _ = getVarIdent v
-  , Just pos <- [mpos]
+  , Just (pos, _) <- [mpos]
   ]
   where
     view (TypeView t)       = show t

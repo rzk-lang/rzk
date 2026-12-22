@@ -108,13 +108,11 @@ varText :: Rzk.VarIdent' a -> T.Text
 varText (Rzk.VarIdent _ (Rzk.VarIdentToken t)) = t
 
 identLoc :: FilePath -> Rzk.VarIdent -> Maybe Location
-identLoc file (Rzk.VarIdent pos (Rzk.VarIdentToken name)) = case pos of
-  Just (l, c) ->
-    let l0 = max 0 (l - 1)
-        c0 = max 0 (c - 1)
-        c1 = c0 + T.length name
-    in Just (Location (Uri { uriPath = file }) (Range (Position l0 c0) (Position l0 c1)))
-  Nothing -> Nothing
+identLoc file (Rzk.VarIdent pos _) = do
+  (start, end) <- pos
+  pure (Location (Uri file) (Range (zeroBased start) (zeroBased end)))
+  where
+    zeroBased (l, c) = Position (max 0 (l - 1)) (max 0 (c - 1))
 
 locationPath :: Location -> FilePath
 locationPath (Location u _) = uriPath u

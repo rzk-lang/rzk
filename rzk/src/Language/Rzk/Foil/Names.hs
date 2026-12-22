@@ -60,13 +60,17 @@ data TypeInfo term = TypeInfo
 
 data RzkPosition = RzkPosition
   { rzkFilePath :: Maybe FilePath
-  , rzkLineCol  :: Rzk.BNFC'Position
+  , rzkRange    :: Rzk.BNFC'Position
   }
+
+-- | The start position for clients that only need a point.
+rzkLineCol :: RzkPosition -> Maybe (Int, Int)
+rzkLineCol = fmap fst . rzkRange
 
 ppRzkPosition :: RzkPosition -> String
 ppRzkPosition RzkPosition{..} = intercalate ":" $ concat
   [ [fromMaybe "<stdin>" rzkFilePath]
-  , foldMap (\(row, col) -> map show [row, col]) rzkLineCol]
+  , foldMap (\(row, col) -> map show [row, col]) (fst <$> rzkRange)]
 
 newtype VarIdent = VarIdent { getVarIdent :: Rzk.VarIdent' RzkPosition }
 

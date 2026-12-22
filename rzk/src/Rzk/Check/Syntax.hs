@@ -366,7 +366,7 @@ noPosition = RzkPosition Nothing Nothing
 -- leaf and carries no position.
 positionOfRaw :: Raw n -> Maybe RzkPosition
 positionOfRaw (Var _) = Nothing
-positionOfRaw (Node (AnnSig (SrcPos pos) _)) = case rzkLineCol pos of
+positionOfRaw (Node (AnnSig (SrcPos pos) _)) = case rzkRange pos of
   Nothing -> Nothing
   Just _  -> Just pos
 
