@@ -5,7 +5,8 @@ module Rzk.CliSpec (spec) where
 
 import           Control.Monad              (forM_)
 import           Data.Aeson                 (Value (Null), eitherDecodeStrict',
-                                             encode, object, (.=))
+                                             encode, object, withObject, (.:), (.=))
+import           Data.Aeson.Types           (parseMaybe)
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import qualified Data.Text                  as T
 import qualified Data.Text.Encoding         as T
@@ -78,6 +79,18 @@ spec = do
                 ]
             ]
           err `shouldNotContain` "CallStack"
+
+    forM_ ["classic", "nbe"] $ \checker ->
+      it ("includes the replacement and range for ≥ on stdin with " ++ checker) $ do
+        let input = "#lang rzk-1\n#def le (t s : 2) : TOPE := t ≥ s\n"
+        (code, out, _) <- readProcessWithExitCode exe ["typecheck", "--json", "--checker", checker] input
+        code `shouldBe` ExitFailure 1
+        case eitherDecodeStrict' (T.encodeUtf8 (T.pack out)) of
+          Right [d] -> parseMaybe (withObject "diagnostic" (.: "fixes")) d `shouldBe` Just
+            [object [ "title" .= ("Swap operands and use ≤" :: String)
+                    , "replacement" .= ("s ≤ t" :: String)
+                    , "range" .= object ["start" .= [2, 29 :: Int], "end" .= [2, 34 :: Int]] ]]
+          _ -> expectationFailure out
 
     it "reports the failing file" $ do
       path <- makeAbsolute "test/files/unfinished.rzk"
