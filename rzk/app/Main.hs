@@ -121,9 +121,9 @@ main = do
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
           . parseRSTTSafeMode
       runExceptT (parseInputsWithDiagnostics paths) >>= \case
-        Left err
-          | typecheckJson options -> emitDiagnostics [] [err]
-          | otherwise -> reportParseError (inputError err)
+        Left (err, diagnostic)
+          | typecheckJson options -> emitDiagnostics [] [diagnostic]
+          | otherwise -> reportParseError err
         Right modules
           | nbeRequested -> typecheckNbE options safeOverride modules
           | otherwise -> typecheckClassic options safeOverride modules

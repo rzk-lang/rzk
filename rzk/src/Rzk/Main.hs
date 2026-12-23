@@ -38,8 +38,13 @@ parseInput path readSource = do
   parseSource path source
 
 parseSource :: FilePath -> T.Text -> ExceptT ParseError IO Rzk.Module
-parseSource path source =
-  withExceptT (ParseError path . diagnosticMessage) (ExceptT (parseWithDiagnostics path source))
+parseSource path = withExceptT fst . parseSourceWithDiagnostic path
+
+parseSourceWithDiagnostic :: FilePath -> T.Text -> ExceptT (ParseError, Diagnostic) IO Rzk.Module
+parseSourceWithDiagnostic path source =
+  withExceptT failure (ExceptT (parseWithDiagnostics path source))
+  where
+    failure d = (ParseError path (diagnosticMessage d), d)
 
 reportParseError :: ParseError -> IO a
 reportParseError (InputError _ message) = die message
@@ -107,15 +112,12 @@ parseInputs paths = map (fmap snd) <$> parseInputsWithSource paths
 
 -- | Keep the exact input available for diagnostic edits, including stdin.
 parseInputsWithSource :: [FilePath] -> ExceptT ParseError IO [(FilePath, (T.Text, Rzk.Module))]
-parseInputsWithSource = withExceptT inputError . parseInputsWithDiagnostics
+parseInputsWithSource = withExceptT fst . parseInputsWithDiagnostics
 
-inputError :: Diagnostic -> ParseError
-inputError d
-  | diagnosticCode d == "input-error" = InputError path (diagnosticMessage d)
-  | otherwise = ParseError path (diagnosticMessage d)
-  where path = fromMaybe "<stdin>" (diagnosticLocation d >>= locationFilePath)
-
-parseInputsWithDiagnostics :: [FilePath] -> ExceptT Diagnostic IO [(FilePath, (T.Text, Rzk.Module))]
+-- | Keep the CLI error alongside its structured diagnostic so that neither
+-- output format needs to recover information from the other.
+parseInputsWithDiagnostics
+  :: [FilePath] -> ExceptT (ParseError, Diagnostic) IO [(FilePath, (T.Text, Rzk.Module))]
 parseInputsWithDiagnostics paths = withExceptT inputDiagnostic (resolvePaths paths) >>= \case
   Nothing -> (: []) <$> load "<stdin>" T.getContents
   Just files -> do
@@ -125,11 +127,11 @@ parseInputsWithDiagnostics paths = withExceptT inputDiagnostic (resolvePaths pat
       liftIO $ hPutStrLn stderr ("Loading file " <> path)
       load path (T.readFile path)
   where
-    inputDiagnostic (InputError path msg) = diagnoseInputError path msg
-    inputDiagnostic (ParseError path msg) = diagnoseParseError path msg
+    inputDiagnostic e@(InputError path msg) = (e, diagnoseInputError path msg)
+    inputDiagnostic e@(ParseError path msg) = (e, diagnoseParseError path msg)
     load path readSource = do
       src <- withExceptT inputDiagnostic (readInput path readSource)
-      rzkModule <- ExceptT (parseWithDiagnostics path src)
+      rzkModule <- parseSourceWithDiagnostic path src
       pure (path, (src, rzkModule))
 
 typecheckString :: T.Text -> Either T.Text T.Text
