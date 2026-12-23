@@ -102,11 +102,19 @@ spec = do
     it "does not drop comments or edit a partial application" $ do
       fixes diagnose (def "t {- keep -} ≥ s") `shouldBe` []
       fixes diagnose (def "t ≥ s t") `shouldBe` []
+      fixes diagnose (def "t ⊔ s ≥ t") `shouldBe` []
     it "offers the simplification suggested by NbE" $ do
       let src = "#lang rzk-1\n#def test : (t : 2 | (\\ (s : 2) → TOP) t) → TOPE := \\ _ → TOP\n"
       case fixes diagnoseWithNbE src of
-        [fix] -> diagnoseWithNbE ("#lang rzk-1\n#def test : " <> fixReplacement fix <> " := \\ _ → TOP\n") `shouldBe` []
+        [fix] -> do
+          (fixStart fix, fixEnd fix) `shouldBe` ((2, 13), (2, 42))
+          diagnoseWithNbE ("#lang rzk-1\n#def test : " <> fixReplacement fix <> " → TOPE := \\ _ → TOP\n") `shouldBe` []
         other -> expectationFailure (show other)
+
+    it "keeps the body of a lambda and edits only its binder" $ do
+      let src = "#lang rzk-1\n#def all : 2 → TOPE := \\ _ → TOP\n"
+             <> "#def test : (t : all) → Unit := \\ (t : 2 | all t) → unit\n"
+      map fixReplacement (fixes diagnoseWithNbE src) `shouldBe` ["(t : all)"]
 
   describe "diagnostic ranges" $ do
     let src = "#lang rzk-1\n#define bad : Unit :=\n  Unit →\n  Unit -- comment\n"

@@ -17,22 +17,26 @@ import           Rzk.Location
 -- | Only offer edits for complete source ranges in the checked text.
 quickFixes :: T.Text -> Diagnostic -> [QuickFix]
 quickFixes source d = maybeToList $ do
-  suggest <- case diagnosticCode d of
-    "TypeErrorUnboundGreaterEqual" -> Just reverseInequality
-    "SimplificationHint"          -> Just simplify
-    _                             -> Nothing
   loc <- diagnosticLocation d
   start <- (,) <$> locationLine loc <*> locationColumn loc
   end <- locationEnd loc
-  (pos@(Lex.Pn a _ _), rest) <- advance start Lex.alexStartPos source
-  (Lex.Pn b _ _, suffix) <- advance end pos rest
-  let original = T.take (b - a) rest
-  guard (not (any (`T.isInfixOf` original) ["--", "{-", "```"]))
-  term <- either (const Nothing) Just (Rzk.parseTerm original)
-  (title, replacement, expected) <- suggest term original suffix
-  parsed <- either (const Nothing) Just (Rzk.parseTerm replacement)
-  guard (void parsed == void expected)
-  pure (QuickFix title start end replacement)
+  let sourceTerm = do
+        (pos@(Lex.Pn a _ _), rest) <- advance start Lex.alexStartPos source
+        (Lex.Pn b _ _, _) <- advance end pos rest
+        let original = T.take (b - a) rest
+        guard (not (any (`T.isInfixOf` original) ["--", "{-", "```"]))
+        term <- either (const Nothing) Just (Rzk.parseTerm original)
+        pure (pos, term, original)
+  case diagnosticCode d of
+    "TypeErrorUnboundGreaterEqual" -> do
+      (_, term, original) <- sourceTerm
+      guard (completeInequality start end source)
+      replacement <- reverseInequality term original
+      pure (QuickFix "Swap operands and use ≤" start end replacement)
+    "SimplificationHint" -> do
+      (pos, term, original) <- sourceTerm
+      simplify pos term original
+    _ -> Nothing
 
 -- Follow the lexer for tab stops and Unicode character offsets.
 advance :: (Int, Int) -> Lex.Posn -> T.Text -> Maybe (Lex.Posn, T.Text)
@@ -43,22 +47,47 @@ advance target pos@(Lex.Pn _ line col) src = case compare (line, col) target of
     (c, rest) <- T.uncons src
     advance target (Lex.alexMove pos c) rest
 
-type Suggestion = Rzk.Term -> T.Text -> T.Text -> Maybe (T.Text, T.Text, Rzk.Term)
+-- In @a ⊔ t ≥ s@ or @t ≥ f x@ the error can cover just @t ≥ s@ or
+-- @t ≥ f@. Check both boundaries before swapping the operands.
+completeInequality :: (Int, Int) -> (Int, Int) -> T.Text -> Bool
+completeInequality start end source = leftOK && rightOK
+  where
+    tokens = Lex.tokens (Rzk.tryExtractMarkdownCodeBlocks "rzk" source)
+    (before, rest) = span ((< start) . Lex.tokenLineCol) tokens
+    leftOK = case reverse before of
+      [] -> True
+      tok : _ -> Lex.tokenText tok `notElem` ["×", "*", "⊔", "⊓", "≡", "===", "≤", "<="]
+    rightOK = case dropWhile ((< end) . Lex.tokenLineCol) rest of
+      [] -> True
+      tok : _ -> let t = Lex.tokenText tok
+                 in "#" `T.isPrefixOf` t || t `elem` [")", "]", "}", ",", ";", "↦", "|->", "∧", "∨", "/\\", "\\/", ":"]
 
--- In @t ≥ f x@ the error can cover just @t ≥ f@. Require a delimiter
--- after the right operand and keep the original spelling of both operands.
-reverseInequality :: Suggestion
-reverseInequality (Rzk.App _ (Rzk.App _ lhs (Rzk.Var _ (Rzk.VarIdent _ "≥"))) rhs) src suffix = do
-  guard $ case Lex.tokens suffix of
-    [] -> True
-    tok : _ -> let t = Lex.tokenText tok
-               in "#" `T.isPrefixOf` t || t `elem` [")", "]", "}", ",", ";", "↦", "|->", "∧", "∨", "/\\", "\\/", ":"]
+reverseInequality :: Rzk.Term -> T.Text -> Maybe T.Text
+reverseInequality (Rzk.App _ (Rzk.App _ lhs (Rzk.Var _ (Rzk.VarIdent _ "≥"))) rhs) src = do
   [before, after] <- pure (T.splitOn "≥" src)
   let replacement = T.strip after <> " ≤ " <> T.strip before
-  pure ("Swap operands and use ≤", replacement, Rzk.TopeLEQ Nothing rhs lhs)
-reverseInequality _ _ _ = Nothing
+  checkReplacement replacement (Rzk.TopeLEQ Nothing rhs lhs)
+  pure replacement
+reverseInequality _ _ = Nothing
 
-simplify :: Suggestion
-simplify term _ _ = do
+-- Only replace the binder. Keep the body, including its layout, as written.
+simplify :: Lex.Posn -> Rzk.Term -> T.Text -> Maybe QuickFix
+simplify pos term src = do
   proposed <- lookup term (hintsOf term)
-  pure ("Simplify shape restriction", T.pack (Rzk.printTree proposed), proposed)
+  (bounds, replacement) <- case proposed of
+    Rzk.TypeFun _ p _ -> Just (Rzk.hasPosition p, Rzk.printTree p)
+    Rzk.Lambda _ (p : _) _ -> Just (Rzk.hasPosition p, Rzk.printTree p)
+    _ -> Nothing
+  (start, end) <- bounds
+  (p@(Lex.Pn a _ _), rest) <- advance start Lex.alexStartPos src
+  (Lex.Pn b _ _, suffix) <- advance end p rest
+  let prefix = T.take a src
+      text = T.pack replacement
+      absolute n = Lex.posLineCol (T.foldl' Lex.alexMove pos (T.take n src))
+  checkReplacement (prefix <> text <> suffix) proposed
+  pure (QuickFix "Simplify shape restriction" (absolute a) (absolute b) text)
+
+checkReplacement :: T.Text -> Rzk.Term -> Maybe ()
+checkReplacement text expected = do
+  parsed <- either (const Nothing) Just (Rzk.parseTerm text)
+  guard (void parsed == void expected)
