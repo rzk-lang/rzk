@@ -24,7 +24,7 @@ import           Language.Rzk.VSCode.Lsp (runLsp, runLspWithChecker)
 
 import qualified Options.Applicative     as O
 import           Options.Generic
-import           System.Exit             (exitFailure, exitSuccess)
+import           System.Exit             (die, exitFailure, exitSuccess)
 
 import           Data.Aeson              (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
@@ -140,7 +140,7 @@ main = do
 #endif
 
     Format (FormatOptions {check, write}) paths -> do
-      when (check && write) (error "Options --check and --write are mutually exclusive")
+      when (check && write) (die "Options --check and --write are mutually exclusive")
       filePaths <- expandRzkPathsOrYaml paths
       when (not check && not write) $ forM_ filePaths (formatFile >=> T.putStrLn)
       when write $ forM_ filePaths formatFileWrite

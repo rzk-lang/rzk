@@ -107,6 +107,13 @@ spec = do
       err `shouldContain` "No paths given and no rzk.yaml found"
       err `shouldNotContain` "CallStack"
 
+    it "rejects conflicting format options without a backtrace" $ do
+      (code, out, err) <- run "." ["format", "--check", "--write"]
+      code `shouldBe` ExitFailure 1
+      out `shouldBe` ""
+      err `shouldContain` "mutually exclusive"
+      err `shouldNotContain` "CallStack"
+
   describe "typecheck --json" $ do
     let unfinished = "syntax error at line 2, column 30 before `;'"
         checkError :: [FilePath] -> String -> FilePath -> Maybe (Int, Int) -> String -> Expectation
