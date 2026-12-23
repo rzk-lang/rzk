@@ -2,17 +2,15 @@ import { WASI, File, OpenFile, ConsoleStdout } from '@bjorn3/browser_wasi_shim'
 
 export type Result = { status: string, result: string }
 
-// The rzk logic core is compiled to WebAssembly (see ../../rzk-js). The reactor
-// module exports a single async function `rzkTypecheck(source) => Promise<json>`
-// over the GHC wasm JSFFI; `public/rzk-js.wasm` and its JSFFI glue
-// `public/rzk-js.ghc_wasm_jsffi.js` are produced by rzk-js/build-wasm.sh.
+// rzk-js/build-wasm.sh produces the reactor and its JSFFI glue in public/.
+type RzkExports = {
+  rzkVersion: () => Promise<string>
+  rzkTypecheck: (source: string) => Promise<string>
+}
 
-type RzkExports = { rzkTypecheck: (source: string) => Promise<string> }
+let loading: Promise<RzkExports> | null = null
 
-let core: RzkExports | null = null
-let loading: Promise<void> | null = null
-
-async function load(): Promise<void> {
+async function load(): Promise<RzkExports> {
   const base = import.meta.env.BASE_URL
 
   // The JSFFI glue is a generated ESM module served from /public. Vite forbids
@@ -48,18 +46,21 @@ async function load(): Promise<void> {
     exports: { memory: WebAssembly.Memory, _initialize: () => unknown }
   })
 
-  core = instance.exports as unknown as RzkExports
+  return instance.exports as unknown as RzkExports
 }
 
-// Load and initialise the wasm core (idempotent). Resolves once `typecheck` is
-// ready to call.
-export function initRzk(): Promise<void> {
+function initRzk(): Promise<RzkExports> {
   if (!loading) loading = load()
   return loading
 }
 
+export async function version(): Promise<string> {
+  const core = await initRzk()
+  return core.rzkVersion()
+}
+
 export async function typecheck(input: string): Promise<Result> {
-  await initRzk()
-  const json = await core!.rzkTypecheck(input)
+  const core = await initRzk()
+  const json = await core.rzkTypecheck(input)
   return JSON.parse(json) as Result
 }

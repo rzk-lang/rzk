@@ -25,4 +25,5 @@ executable rzk-js
     ghc-options:
       -no-hs-main
       -optl-mexec-model=reactor
+      -optl-Wl,--export=rzkVersion
       -optl-Wl,--export=rzkTypecheck
