@@ -1151,6 +1151,10 @@ inferTerm tt = case tt of
     tA' <- quoteM tAV
     pure (TypeId x' (Just tA') y', universe)
 
+  -- In @t ≥ s@, inferring @t ≥@ first would blame @t@ for not being a function.
+  RApp (RApp _ (RHole (Just name))) _ | unmarkUnresolved name == Just "≥" ->
+    issueTypeError TypeErrorUnboundGreaterEqual
+
   RApp f x -> do
     (f', fTy) <- Fragment.function f (inferAs universe f)
     ctx <- askContext

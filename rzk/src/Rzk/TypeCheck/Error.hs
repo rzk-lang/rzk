@@ -53,6 +53,7 @@ data TypeError n
   | TypeErrorCannotInferHole (Term n)
   | TypeErrorUnsolvedHole (Maybe VarIdent) (TermT n)
   | TypeErrorUndefined VarIdent
+  | TypeErrorUnboundGreaterEqual
   | TypeErrorTopeNotSatisfied [TermT n] (TermT n)
   | TypeErrorTopeContextDisjoint (TermT n) [TermT n]
   | TypeErrorTopesNotEquivalent (TermT n) (TermT n)
@@ -220,6 +221,8 @@ ppTypeError naming = \case
     , "expected type (goal):"
     , "  " <> ppU (untyped goal)
     ]
+  TypeErrorUnboundGreaterEqual ->
+    "undefined variable: ≥\nFor a reversed inequality, write s ≤ t in place of t ≥ s."
   TypeErrorUndefined var -> block TopDown
     [ "undefined variable: " <> show var ]
   TypeErrorTopeNotSatisfied topes tope -> block TopDown

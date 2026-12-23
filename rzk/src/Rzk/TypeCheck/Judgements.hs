@@ -1732,6 +1732,10 @@ infer tt = performing (ActionInfer tt) $ case tt of
     y' <- typecheck y tA
     return (typeIdT x' (Just tA) y')
 
+  -- In @t ≥ s@, inferring @t ≥@ first would blame @t@ for not being a function.
+  App (App _ (Hole (Just name))) _ | unmarkUnresolved name == Just "≥" ->
+    issueTypeError TypeErrorUnboundGreaterEqual
+
   App f x -> do
     f' <- inferAs universeT f
     fmap stripTypeRestrictions (typeOf f') >>= \case

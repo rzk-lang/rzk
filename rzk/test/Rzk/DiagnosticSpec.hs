@@ -71,6 +71,22 @@ spec = do
         , "  := \\ t -> square (t, t)"
         ]) ["TypeErrorUnifyTerms", "hole"]
 
+  -- The second guard in the minimum function from rzk-lang/rzk#142.
+  describe "an unbound ≥ in infix position" $ do
+    let checkBoth src codes = do
+          map diagnosticCode (diagnose src) `shouldBe` codes
+          map diagnosticCode (diagnoseWithNbE src) `shouldBe` codes
+        example = "#def min (A : U) (σ : 2 → A) : (2 × 2) → A\n"
+             <> "  := \\ (t , s) → recOR ( t ≤ s ↦ σ t , t ≥ s ↦ σ s)\n"
+    it "reports the operator before trying to apply the left operand" $
+      checkBoth ("#lang rzk-1\n" <> example) ["TypeErrorUnboundGreaterEqual"]
+    it "respects a local binding" $
+      checkBoth "#lang rzk-1\n#def apply (f : Unit → Unit → Unit) (≥ : Unit) : Unit := f ≥ unit\n" []
+    it "respects a top-level binding" $
+      checkBoth "#lang rzk-1\n#def ≥ : Unit := unit\n#postulate f : Unit → Unit → Unit\n#check f ≥ unit : Unit\n" []
+    it "leaves an ordinary undefined name alone" $
+      checkBoth "#lang rzk-1\n#check ≥ : Unit\n" ["TypeErrorUndefined"]
+
   describe "diagnostic ranges" $ do
     let src = "#lang rzk-1\n#define bad : Unit :=\n  Unit →\n  Unit -- comment\n"
         loc = (fileLocation "<test>")

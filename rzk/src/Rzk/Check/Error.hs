@@ -88,6 +88,7 @@ data TypeError n
   | TypeErrorModalityMismatch TModality TModality
   | TypeErrorNotModal (Raw n) TModality (Value n)
   | TypeErrorUndefined VarIdent
+  | TypeErrorUnboundGreaterEqual
     -- ^ an unresolved surface identifier
   | TypeErrorTopeNotSatisfied [Tope n] (Tope n)
     -- ^ context topes and the goal they do not entail
@@ -141,6 +142,7 @@ typeErrorTag = \case
   TypeErrorUnaccessibleVar{}      -> "TypeErrorUnaccessibleVar"
   TypeErrorModalityMismatch{}     -> "TypeErrorModalityMismatch"
   TypeErrorNotModal{}             -> "TypeErrorNotModal"
+  TypeErrorUnboundGreaterEqual    -> "TypeErrorUnboundGreaterEqual"
   TypeErrorUndefined{}            -> "TypeErrorUndefined"
   TypeErrorTopeNotSatisfied{}     -> "TypeErrorTopeNotSatisfied"
   TypeErrorTopeContextDisjoint{}  -> "TypeErrorTopeContextDisjoint"
@@ -257,6 +259,8 @@ ppTypeError scope ctx = \case
     , "  " <> ppR term
     , "with type"
     , "  " <> ppV ty ]
+  TypeErrorUnboundGreaterEqual ->
+    "undefined variable: ≥\nFor a reversed inequality, write s ≤ t in place of t ≥ s."
   TypeErrorUndefined var -> "undefined variable: " <> show var
   TypeErrorTopeNotSatisfied topes tope -> block
     [ "local context is not included in (does not entail) the tope"
