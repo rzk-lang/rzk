@@ -53,6 +53,13 @@ spec = do
     it "marks a failed token from its start" $ do
       check "1 - t" 31 32 "unexpected `-'"
       check "t < s" 31 32 "unexpected `<'"
+    it "identifies the whole unsupported spelling" $ do
+      check "t >= s" 31 33 "unexpected `>='"
+      check "t \\land s" 31 36 "conjunction of topes"
+      check "t \\landscape s" 31 32 "before `\\'"
+    it "points to a comparison missing its right operand" $ do
+      check "t ≤" 31 32 "expected a right operand after `≤'"
+      check "t <=" 31 33 "expected a right operand after `<='"
     it "preserves a syntax error before a later lexical error" $
       check "t ; -" 31 32 "before `;'"
     it "uses the location of the unmatched delimiter even with more input" $
