@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorNotIntervalCube
+range: {start: [10, 9], end: [10, 20]}
 message_contains:
   - expects both points in the same interval cube
 regression_for:

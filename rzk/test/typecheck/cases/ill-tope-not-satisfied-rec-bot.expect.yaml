@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [3, 8], end: [3, 14]}
 message_contains:
   - "local context"
   - "entails"

@@ -1,3 +1,4 @@
 status: ok
 regression_for:
   - restriction-face-bottom-by-instantiation
+  - sHoTT is-prop-shape-type-is-locally-prop

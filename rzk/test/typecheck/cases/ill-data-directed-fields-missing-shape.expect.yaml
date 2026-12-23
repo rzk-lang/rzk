@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [4, 1], end: [6, 45]}
 message_contains:
   - "shape"
 regression_for:

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [10, 6], end: [10, 53]}
 message_contains:
   - "union of the topes"
   - "recOR"

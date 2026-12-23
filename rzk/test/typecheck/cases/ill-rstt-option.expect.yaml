@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [3, 1], end: [3, 32]}
 message_contains:
   - unknown rstt-safe mode
 regression_for:

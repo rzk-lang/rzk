@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [5, 1], end: [5, 27]}
 message_contains:
   - "got a modal cube or tope kind: _b CUBE"
 regression_for:

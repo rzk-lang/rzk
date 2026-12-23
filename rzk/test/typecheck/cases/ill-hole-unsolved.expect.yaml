@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnsolvedHole
+range: {start: [6, 15], end: [6, 16]}
 message_contains:
   - "found an unsolved hole"
 regression_for:

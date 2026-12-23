@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [6, 20], end: [6, 29]}
 message_contains:
   - "a type argument must be a type, got the tope universe"
 regression_for:

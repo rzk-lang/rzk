@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [3, 1], end: [3, 21]}
 message_contains:
   - "untyped pattern in parameters"
 regression_for:

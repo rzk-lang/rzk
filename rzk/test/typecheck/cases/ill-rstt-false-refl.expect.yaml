@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUnifyTerms
+range: {start: [4, 46], end: [4, 50]}
 regression_for:
   - rstt-safe-mode

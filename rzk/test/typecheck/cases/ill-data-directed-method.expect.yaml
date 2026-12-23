@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnifyTerms
+range: {start: [12, 31], end: [12, 41]}
 message_contains:
   - "cannot unify term"
 regression_for:

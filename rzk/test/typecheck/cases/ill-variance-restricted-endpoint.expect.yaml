@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [8, 6], end: [8, 7]}
 regression_for:
   - invariant-term-conversion

@@ -1,5 +1,7 @@
 status: error
 error_tag: TypeErrorRSTT
+range: {start: [4, 1], end: [6, 13]}
+nbe_range: {start: [5, 23], end: [5, 34]}
 message_contains:
   - free-standing restriction
 regression_for:

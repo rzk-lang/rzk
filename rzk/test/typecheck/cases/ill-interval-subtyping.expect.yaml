@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUnifyTerms
+range: {start: [15, 6], end: [15, 7]}
 regression_for:
   - interval-no-subtype-II-to-2

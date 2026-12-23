@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorDuplicateTopLevel
+range: {start: [7, 1], end: [9, 7]}
 message_contains:
   - "duplicate top-level definition"
 regression_for:

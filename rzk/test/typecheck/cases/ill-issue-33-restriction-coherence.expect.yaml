@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnifyTerms
+range: {start: [14, 51], end: [15, 60]}
 message_contains:
   - "cannot unify"
   - "coherence"

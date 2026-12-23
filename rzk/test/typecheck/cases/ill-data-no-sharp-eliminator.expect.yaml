@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUndefined
+range: {start: [6, 43], end: [6, 57]}
 regression_for:
   - modal-data-no-sharp-eliminators

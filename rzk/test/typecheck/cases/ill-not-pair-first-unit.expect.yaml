@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorNotPair
+range: {start: [3, 8], end: [3, 18]}
 message_contains:
   - "cube product or dependent pair"
 regression_for:

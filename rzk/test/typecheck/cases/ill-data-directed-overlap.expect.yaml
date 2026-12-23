@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUnifyTerms
+range: {start: [10, 7], end: [10, 54]}
 regression_for:
   - directed-data-coherent-face-overlaps

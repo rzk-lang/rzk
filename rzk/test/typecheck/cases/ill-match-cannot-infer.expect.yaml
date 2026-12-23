@@ -1,7 +1,7 @@
 status: error
 error_tag: TypeErrorMatchCannotInfer
+range: {start: [6, 10], end: [6, 49]}
 message_contains:
   - "cannot infer the type of match"
-line: 6
 regression_for:
   - match-motive-from-goal

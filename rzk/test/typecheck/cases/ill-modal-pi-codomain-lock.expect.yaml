@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
 nbe_error_tag: TypeErrorUnify
+range: {start: [11, 6], end: [11, 14]}
 regression_for:
   - modal-pi-codomain-stays-outside-domain-lock

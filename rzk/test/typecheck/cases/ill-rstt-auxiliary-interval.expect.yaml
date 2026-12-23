@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorRSTT
+range: {start: [3, 26], end: [3, 28]}
 message_contains:
   - auxiliary interval
 regression_for:

@@ -1,6 +1,7 @@
 status: ok
 warnings:
-  - OverhangWarning
+  - tag: OverhangWarning
+    range: {start: [8, 6], end: [8, 49]}
 regression_for:
   - structured-overhang-recOR-silent-verbosity
   - warn-overhang-disable-and-reset

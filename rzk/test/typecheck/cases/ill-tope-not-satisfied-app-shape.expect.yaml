@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [7, 6], end: [7, 9]}
 message_contains:
   - "is included in (entails) the tope"
 regression_for:

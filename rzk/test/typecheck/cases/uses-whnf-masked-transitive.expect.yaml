@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorImplicitAssumption
+range: {start: [18, 1], end: [20, 23]}
 message_contains:
   - "implicit assumption"
   - "used in definition of"

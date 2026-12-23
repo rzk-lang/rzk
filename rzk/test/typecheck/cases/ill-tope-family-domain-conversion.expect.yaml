@@ -1,7 +1,11 @@
 status: error
 api: collect
-error_count: 2
-error_tag: TypeErrorTopesNotEquivalent
-nbe_error_tag: TypeErrorUnifyTerms
+errors:
+  - error_tag: TypeErrorTopesNotEquivalent
+    nbe_error_tag: TypeErrorUnifyTerms
+    range: {start: [15, 6], end: [15, 16]}
+  - error_tag: TypeErrorTopesNotEquivalent
+    nbe_error_tag: TypeErrorUnifyTerms
+    range: {start: [19, 12], end: [19, 47]}
 regression_for:
   - https://github.com/rzk-lang/rzk/issues/397

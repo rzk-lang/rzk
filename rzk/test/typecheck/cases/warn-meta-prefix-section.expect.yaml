@@ -1,6 +1,10 @@
 status: ok
 warnings:
-  - MetaPrefixWarning
+  - tag: MetaPrefixWarning
+    range: {start: [15, 1], end: [15, 53]}
+nbe_warnings:
+  - tag: MetaPrefixWarning
+    range: {start: [15, 40], end: [15, 53]}
 regression_for:
   - meta-parameter-layer-check
   - endSection recomputes varMetaPrefix after abstracting assumptions

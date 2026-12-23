@@ -1,7 +1,7 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [6, 1], end: [6, 24]}
 message_contains:
   - "index telescope ending in U"
-line: 6
 regression_for:
   - data-stage2-sort-shape

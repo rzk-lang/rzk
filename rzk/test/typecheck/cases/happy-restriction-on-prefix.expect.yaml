@@ -1,3 +1,4 @@
 status: ok
 regression_for:
   - restriction-refinement-of-a-spine-prefix
+  - sHoTT flip-ext-fun

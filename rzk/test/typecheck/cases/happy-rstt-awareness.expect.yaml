@@ -1,6 +1,8 @@
 status: ok
 warnings:
-  - OverhangWarning
-  - TopeFamilyDomainWarning
+  - tag: OverhangWarning
+    range: {start: [5, 59], end: [5, 63]}
+  - tag: TopeFamilyDomainWarning
+    range: {start: [7, 48], end: [7, 57]}
 regression_for:
   - rstt-safe-mode

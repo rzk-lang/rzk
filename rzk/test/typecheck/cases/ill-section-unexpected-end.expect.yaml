@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [3, 1], end: [3, 9]}
 message_contains:
   - "unexpected #end"
   - "no section was declared"

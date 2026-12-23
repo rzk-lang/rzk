@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnsolvedHole
+range: {start: [10, 34], end: [10, 35]}
 message_contains:
   - "found an unsolved hole"
   - "A"

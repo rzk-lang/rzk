@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [3, 1], end: [3, 33]}
 message_contains:
   - "unknown verbosity level"
 regression_for:

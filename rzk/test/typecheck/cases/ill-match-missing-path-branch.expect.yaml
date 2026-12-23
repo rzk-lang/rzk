@@ -1,8 +1,7 @@
 status: error
 error_tag: TypeErrorMatchMissingBranch
+range: {start: [7, 6], end: [7, 27]}
 message_contains:
   - "match has no branch for constructor loop"
-line: 7
-column: 6
 regression_for:
   - data-stage3-path-constructors

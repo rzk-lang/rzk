@@ -1,6 +1,8 @@
 status: ok
 warnings:
-  - TopeFamilyDomainWarning
-  - TopeFamilyDomainWarning
+  - tag: TopeFamilyDomainWarning
+    range: {start: [14, 30], end: [14, 39]}
+  - tag: TopeFamilyDomainWarning
+    range: {start: [17, 68], end: [17, 77]}
 regression_for:
   - tope-family-domain-conjunct-elaboration
