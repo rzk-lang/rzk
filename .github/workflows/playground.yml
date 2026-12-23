@@ -18,6 +18,7 @@ on:
       - .github/workflows/playground.yml
       - .github/actions/setup-wasm/**
       - cabal.project
+      - docs/overrides/assets/fonts/juliamono/**
       - rzk/**
       - rzk-js/**
       - rzk-playground/**

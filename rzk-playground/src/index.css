@@ -1,3 +1,10 @@
+/* JuliaMono by cormullion, SIL OFL 1.1. */
+@font-face {
+  font-family: "JuliaMono";
+  src: url("/juliamono/JuliaMono-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
 section {
   width: 100%;
 }
@@ -86,8 +93,9 @@ body {
   overflow: scroll;
 }
 
+main .cm-editor .cm-scroller,
 #output pre {
-  font-family: Inconsolata, monospace;
+  font-family: "JuliaMono", monospace;
 }
 
 .output-toolbar {

@@ -58,8 +58,7 @@ export const oneDarkTheme = EditorView.theme({
     "&": {
         color: textColor,
         backgroundColor: background,
-        fontSize: "16px",
-        fontFamily: "Inconsolata"
+        fontSize: "16px"
     },
 
     ".cm-content": {
