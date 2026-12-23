@@ -1,0 +1,11 @@
+/* JuliaMono by cormullion, SIL OFL 1.1.
+   https://github.com/cormullion/juliamono/tree/5c85612615eb521dde5976b032ac259dd976387c */
+@font-face {
+  font-family: "JuliaMono";
+  src: url("../fonts/juliamono/JuliaMono-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --md-code-font: "JuliaMono";
+}
