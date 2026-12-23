@@ -156,6 +156,10 @@ spec = do
               checkOutput result
             _ -> expectationFailure "Expected pipes for both stdin and stdout"
 
+    it "names the offending character on stdin" $
+      checkError [] "#lang rzk-1\n#def f (t s : 2) : TOPE := (t - s)\n" "<stdin>" (Just (2, 31))
+        "lexical error at line 2, column 31: unexpected `-'"
+
     it "reports the failing file" $ do
       path <- makeAbsolute "test/files/unfinished.rzk"
       checkError [path] "" path (Just (2, 30)) unfinished
