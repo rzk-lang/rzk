@@ -52,6 +52,14 @@ These instructions will walk you through setting up Rzk using the "basic" setup 
 
 14. See [Quickstart](quickstart.rzk.md) to get familiar with the Rzk language!
 
+## Editor font
+
+We recommend [JuliaMono](https://juliamono.netlify.app/download/) for editing Rzk files.
+It distinguishes `→` from `⇒` and includes symbols such as `↦`, `♭`, and `𝕀`.
+We use it for code in this documentation.
+
+To use JuliaMono in VS Code, install the font on your system and set `editor.fontFamily` to `JuliaMono`.
+
 ## Install binaries
 
 ### Download from GitHub
