@@ -68,9 +68,10 @@ spec = do
     let run dir args = readCreateProcessWithExitCode
           (proc exe args) { cwd = Just ("test" </> "files" </> dir) } ""
         missing = "missing-*.rzk"
+        noMatch = "No files match '" ++ missing ++ "'"
         cases :: [(FilePath, [FilePath], FilePath, String)]
-        cases = [ (".", [missing], missing, "No files match")
-                , ("unmatched-project", [], "rzk.yaml", "No files match")
+        cases = [ (".", [missing], missing, noMatch)
+                , ("unmatched-project", [], "rzk.yaml", noMatch)
                 , ("invalid-project", [], "rzk.yaml", "Invalid project configuration")
                 , ("empty-project", [], "rzk.yaml", "Expected at least one path in 'include'")
                 ]

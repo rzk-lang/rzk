@@ -237,6 +237,16 @@ typeErrorTagInScopedContext (TypeErrorInScopedContext _ctx err) = typeErrorTag e
 locationOfTypeError :: TypeErrorInScopedContext -> Maybe LocationInfo
 locationOfTypeError (TypeErrorInScopedContext ctx _err) = ctxLocation ctx
 
+-- | An input failed before parsing. The path can be an unmatched pattern.
+diagnoseInputError :: FilePath -> String -> Diagnostic
+diagnoseInputError path message = Diagnostic
+  { diagnosticSeverity = SeverityError
+  , diagnosticCode     = "input-error"
+  , diagnosticLocation = Just (fileLocation path)
+  , diagnosticMessage  = message
+  , diagnosticHole     = Nothing
+  }
+
 -- | Keep the source name even when the parser reports only end of file.
 diagnoseParseError :: FilePath -> String -> Diagnostic
 diagnoseParseError path message = Diagnostic
