@@ -122,6 +122,13 @@ holeIdentToken :: Maybe VarIdent -> T.Text
 holeIdentToken Nothing  = "?"
 holeIdentToken (Just x) = "?" <> T.pack (show x)
 
+-- | Recover the surface name in diagnostic traces. Only user-written holes
+-- carry a question mark in the source.
+fromHole :: Maybe VarIdent -> Rzk.Term
+fromHole mname = case mname >>= unmarkUnresolved of
+  Just name -> Rzk.Var Nothing (fromVarIdent name)
+  Nothing -> Rzk.Hole Nothing (Rzk.HoleIdent Nothing (Rzk.HoleIdentToken (holeIdentToken mname)))
+
 -- | The name(s) a binder introduces. A binder may name a single (possibly
 -- anonymous) variable, or destructure a pair\/tuple via a pattern. The pattern
 -- structure is kept around purely so that goals, holes and error messages can

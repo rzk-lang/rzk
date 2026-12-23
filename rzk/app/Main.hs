@@ -29,17 +29,20 @@ import           System.Exit             (exitFailure, exitSuccess)
 import           Data.Aeson              (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import           Data.Functor            ((<&>))
+import           Data.Maybe              (maybeToList)
+import qualified Data.Text               as T
 import qualified Data.Text.IO            as T
 
 import qualified Language.Rzk.Syntax    as Syntax
 import           Rzk.Diagnostic          (Diagnostic (..), Severity (..),
-                                          diagnoseCheckWarning, diagnoseHole, diagnoseNbE,
+                                          diagnosticJSON, diagnoseCheckWarning, diagnoseHole, diagnoseNbE,
                                           diagnoseParseError, diagnoseTypeError,
                                           ppCheckWarning, ppHoleInfo)
 import           Rzk.Format              (formatFile, formatFileWrite,
                                           isWellFormattedFile)
 import qualified Rzk.Check               as Check
 import           Rzk.Main
+import           Rzk.QuickFix            (quickFixes)
 import           Rzk.TypeCheck
 import           Rzk.TypeCheck.Fragment.RSTT (parseRSTTSafeMode)
 import           Rzk.Version             (ppVersionInfo, versionInfo,
@@ -117,9 +120,9 @@ main = do
       safeOverride <- forM (typecheckRSTTSafe options) $
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
           . parseRSTTSafeMode
-      runExceptT (parseInputs paths) >>= \case
+      runExceptT (parseInputsWithSource paths) >>= \case
         Left err@(ParseError path message)
-          | typecheckJson options -> emitDiagnostics [diagnoseParseError path message]
+          | typecheckJson options -> emitDiagnostics [] [diagnoseParseError path message]
           | otherwise -> reportParseError err
         Right modules
           | nbeRequested -> typecheckNbE options safeOverride modules
@@ -161,14 +164,17 @@ main = do
       | versionFull -> putStr (ppVersionInfo versionInfo)
       | otherwise   -> putStrLn versionString
 
-typecheckNbE :: TypecheckOptions -> Maybe RSTTSafeMode -> [(FilePath, Syntax.Module)] -> IO ()
-typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride modules = do
-  let options = Check.defaultOptions
+type Input = (FilePath, (T.Text, Syntax.Module))
+
+typecheckNbE :: TypecheckOptions -> Maybe RSTTSafeMode -> [Input] -> IO ()
+typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride inputs = do
+  let modules = map (fmap snd) inputs
+      options = Check.defaultOptions
         { Check.optRSTTSafeOverride = safeOverride
         , Check.optHoles = if typecheckAllowHoles || typecheckJson then Check.HolesDeferred else Check.HolesAreErrors }
       checked = Check.checkModules options modules
   if typecheckJson
-    then emitDiagnostics (diagnoseNbE checked)
+    then emitDiagnostics inputs (diagnoseNbE checked)
     else case checked of
       Check.Checked _ctx _decls errors warnings hints holes -> do
         forM_ warnings (putStrLn . Check.ppWarning)
@@ -183,9 +189,10 @@ typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride m
               , Check.ppErrorInContext err ]
             exitFailure
 
-typecheckClassic :: TypecheckOptions -> Maybe RSTTSafeMode -> [(FilePath, Syntax.Module)] -> IO ()
-typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride modules = do
-  let baseContext = if typecheckJson || typecheckAllowHoles then allowHoles emptyContext else emptyContext
+typecheckClassic :: TypecheckOptions -> Maybe RSTTSafeMode -> [Input] -> IO ()
+typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride inputs = do
+  let modules = map (fmap snd) inputs
+      baseContext = if typecheckJson || typecheckAllowHoles then allowHoles emptyContext else emptyContext
       result = checkedModules modules (baseContext { ctxRSTTSafeOverride = safeOverride })
       reportError err = do
         putStrLn "An error occurred when typechecking!"
@@ -204,7 +211,7 @@ typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverri
               map (diagnoseTypeError BottomUp) errors
                 ++ map diagnoseCheckWarning warnings
                 ++ map diagnoseHole holes
-      emitDiagnostics diagnostics
+      emitDiagnostics inputs diagnostics
     else if typecheckAllowHoles
       then case result of
         Left err -> reportError err >> exitFailure
@@ -222,7 +229,11 @@ typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverri
             [] -> putStrLn "Everything is ok!"
             _ -> do forM_ errors reportError; exitFailure
 
-emitDiagnostics :: [Diagnostic] -> IO ()
-emitDiagnostics diagnostics = do
-  BL8.putStrLn (encode diagnostics)
+emitDiagnostics :: [Input] -> [Diagnostic] -> IO ()
+emitDiagnostics inputs diagnostics = do
+  let withFixes d = diagnosticJSON d $ do
+        path <- maybeToList (diagnosticLocation d >>= locationFilePath)
+        (src, _) <- maybeToList (lookup path inputs)
+        quickFixes src d
+  BL8.putStrLn (encode (map withFixes diagnostics))
   when (any ((== SeverityError) . diagnosticSeverity) diagnostics) exitFailure

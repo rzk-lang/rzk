@@ -1,4 +1,5 @@
 {-# LANGUAGE CPP               #-}
+{-# LANGUAGE DisambiguateRecordFields #-}
 {-# LANGUAGE OverloadedStrings #-}
 -- | Position conversion at the LSP boundary: code points vs UTF-16 units
 -- (see issue #303). An astral-plane character such as @𝕀@ counts as one code
@@ -9,10 +10,14 @@ module Rzk.PositionEncodingSpec (spec) where
 import           Test.Hspec
 
 #ifdef LSP_ENABLED
+import qualified Data.Map.Strict                       as Map
 import qualified Data.Text                             as T
 import           Language.LSP.Protocol.Types           (Position (Position), Range (Range),
                                                         SemanticTokenAbsolute (..))
-import           Language.Rzk.VSCode.Handlers          (diagnosticRange)
+import qualified Language.LSP.Protocol.Types           as LSP
+import           Language.Rzk.VSCode.Handlers          (diagnosticRange, quickFixActions)
+import qualified Rzk.Diagnostic                        as D
+import           Rzk.QuickFix                          (quickFixes)
 import           Rzk.Location                          (LocationInfo (..), atRange)
 import           Language.Rzk.VSCode.PositionEncoding
 import           Language.Rzk.VSCode.Tokenize          (tokenizeSyntaxSymbols)
@@ -35,6 +40,37 @@ spec = do
     it "marks a single token for a point location" $
       diagnosticRange "f missing x" (Just file { locationLine = Just 1, locationColumn = Just 3 }) `shouldBe`
         Range (Position 0 2) (Position 0 9)
+
+  describe "quick fixes" $ do
+    let doc = LSP.filePathToUri "/test.rzk"
+        src = "\t𝕀 t ≥ s"
+        loc = atRange (Just ((1, 11), (1, 16))) (LocationInfo (Just "/test.rzk") Nothing Nothing)
+        d = D.Diagnostic D.SeverityError "TypeErrorUnboundGreaterEqual" (Just loc) "unbound ≥" Nothing
+        snapshot = (src, [(d, fix) | fix <- quickFixes src d])
+        actions r kinds text = quickFixActions doc r kinds text snapshot
+        cursor c = Range (Position 0 c) (Position 0 c)
+    it "uses UTF-16 for the workspace edit and attaches the diagnostic" $
+      case actions (cursor 6) (Just [LSP.CodeActionKind_QuickFix]) src of
+        [LSP.CodeAction { LSP._edit = Just (LSP.WorkspaceEdit (Just changes) _ _)
+                        , LSP._diagnostics = Just [LSP.Diagnostic { LSP._range = marked }] }] -> do
+          marked `shouldBe` Range (Position 0 4) (Position 0 9)
+          Map.lookup doc changes `shouldBe` Just [LSP.TextEdit marked "s ≤ t"]
+        _ -> expectationFailure "expected one quick fix"
+    it "offers point equality on either operand and edits only the operator" $ do
+      let text = "\t𝕀 t = s"
+          err = d { D.diagnosticCode = "TypeErrorPointEquality" }
+          checked = (text, [(err, fix) | fix <- quickFixes text err])
+          at c = quickFixActions doc (cursor c) Nothing text checked
+          edit = LSP.TextEdit (Range (Position 0 6) (Position 0 7)) "≡"
+      mapM_ (\c -> case at c of
+        [LSP.CodeAction { LSP._edit = Just (LSP.WorkspaceEdit (Just changes) _ _) }] ->
+          Map.lookup doc changes `shouldBe` Just [edit]
+        _ -> expectationFailure "expected one point equality fix") [4, 6, 8]
+      at 9 `shouldBe` []
+    it "skips unrelated requests and stale buffers" $ do
+      actions (cursor 9) Nothing src `shouldBe` []
+      actions (cursor 6) (Just [LSP.CodeActionKind_Refactor]) src `shouldBe` []
+      actions (cursor 6) Nothing (src <> " ") `shouldBe` []
 
   describe "column conversion" $ do
     let als = astralLines astralLine

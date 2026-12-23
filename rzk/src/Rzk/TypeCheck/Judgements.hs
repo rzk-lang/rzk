@@ -17,7 +17,7 @@ module Rzk.TypeCheck.Judgements where
 
 import           Control.Applicative      ((<|>))
 import           Control.Monad            (forM, forM_, unless, when)
-import           Control.Monad.Except     (catchError)
+import           Control.Monad.Except     (catchError, throwError)
 import           Control.Monad.Reader     (ask, asks, local)
 import           Data.List                (intercalate, tails)
 import qualified Data.IntMap              as IntMap
@@ -49,6 +49,7 @@ import           Language.Rzk.Foil.Names (Binder (..), TModality (..),
 import qualified Language.Rzk.Syntax      as Rzk
 import           Rzk.Data.Match
 import           Rzk.Data.Role
+import qualified Rzk.Infix                as Infix
 import           Rzk.TypeCheck.Context
 import           Rzk.TypeCheck.Display
 import           Rzk.TypeCheck.Error
@@ -1178,7 +1179,13 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
       -- neither side is itself a hole, so the per-term deferral in unification cannot
       -- see it. Strict mode (the default, and CI) still rejects the mismatch.
       _ -> do
-        term' <- infer term
+        term' <- case (term, ty') of
+          (TypeId x Nothing y, UniverseTopeT{}) -> infer term `catchError` \err -> do
+            -- Check the proposed tope without recording holes or hints.
+            fits <- suppressing $ local (\ctx -> ctx { ctxHolesAreErrors = True }) $
+              (infer (TopeEQ x y) >> pure True) `catchError` \_ -> pure False
+            if fits then issueTypeError TypeErrorPointEquality else throwError err
+          _ -> infer term
         inferredType <- typeOf term'
         lenient <- not <$> asks ctxHolesAreErrors
         if lenient && containsHole term'
@@ -1731,6 +1738,13 @@ infer tt = performing (ActionInfer tt) $ case tt of
     ensureTypeAtU "the carrier of an identity type" tA
     y' <- typecheck y tA
     return (typeIdT x' (Just tA) y')
+
+  -- The ≥ fix replaces the whole comparison. Otherwise underline just the symbol.
+  App (App _ arg@(Hole (Just name))) _
+    | Just op <- Infix.unboundSymbol name ->
+        if op == "≥"
+          then issueTypeError TypeErrorUnboundGreaterEqual
+          else performing (ActionInfer arg) $ issueTypeError (TypeErrorUnboundInfix op)
 
   App f x -> do
     f' <- inferAs universeT f

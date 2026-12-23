@@ -86,7 +86,11 @@ parseRzkFilesOrStdin paths =
 
 -- | Stop at the first parse error, retaining the file name for diagnostics.
 parseInputs :: [FilePath] -> ExceptT ParseError IO [(FilePath, Rzk.Module)]
-parseInputs = \case
+parseInputs paths = map (fmap snd) <$> parseInputsWithSource paths
+
+-- | Keep the exact input available for diagnostic edits, including stdin.
+parseInputsWithSource :: [FilePath] -> ExceptT ParseError IO [(FilePath, (T.Text, Rzk.Module))]
+parseInputsWithSource = \case
   [] -> do
     let rzkYamlPath = "rzk.yaml"
     rzkYamlExists <- liftIO (doesPathExist rzkYamlPath)
@@ -95,16 +99,18 @@ parseInputs = \case
         liftIO $ hPutStrLn stderr ("Using Rzk project stucture specified in " <> rzkYamlPath)
         paths <- liftIO (extractFilesFromRzkYaml rzkYamlPath)
         when (null paths) (error $ "No Rzk files specified in the config file at " <> rzkYamlPath)
-        parseInputs paths
-      else do
-        rzkModule <- parseInput "<stdin>" T.getContents
-        pure [("<stdin>", rzkModule)]
+        parseInputsWithSource paths
+      else (: []) <$> load "<stdin>" T.getContents
   paths -> do
     expandedPaths <- liftIO (foldMap globNonEmpty paths)
     forM expandedPaths $ \path -> do
       liftIO $ hPutStrLn stderr ("Loading file " <> path)
-      rzkModule <- parseInput path (T.readFile path)
-      pure (path, rzkModule)
+      load path (T.readFile path)
+  where
+    load path readSource = do
+      src <- liftIO readSource
+      rzkModule <- parseInput path (pure src)
+      pure (path, (src, rzkModule))
 
 typecheckString :: T.Text -> Either T.Text T.Text
 typecheckString moduleString = do

@@ -15,6 +15,7 @@ module Language.Rzk.VSCode.Checker
   ) where
 
 import           Data.Maybe               (fromMaybe, isNothing)
+import qualified Data.Text                as T
 import           Language.Rzk.Foil.Names (VarIdent)
 import           Language.Rzk.Syntax     (Module)
 import qualified Rzk.Check               as NbE
@@ -43,6 +44,7 @@ data RzkCachedModule = RzkCachedModule
   , cachedModuleDecls       :: [DeclView]
   , cachedModuleBinderTypes :: [(VarIdent, BinderTypeView)]
   , cachedModuleDiagnostics :: [Diagnostic]
+  , cachedModuleFixes       :: !(Maybe (T.Text, [(Diagnostic, QuickFix)]))
   }
 
 emptyCheckerState :: EditorChecker -> CheckerState
@@ -67,6 +69,7 @@ checkEditorModule (ClassicState prefix) file@(path, _) =
       { cachedModuleChecked = ClassicState checked
       , cachedModuleDecls = fromMaybe [] (lookup path (Classic.declViews checked))
       , cachedModuleBinderTypes = Classic.binderTypesOfFile checked path
+      , cachedModuleFixes = Nothing
       , cachedModuleDiagnostics = map (diagnoseTypeError TopDown) (Classic.checkedErrors checked)
           <> map diagnoseCheckWarning (Classic.checkedWarnings checked)
           <> map diagnoseHole holes
@@ -94,5 +97,6 @@ checkEditorModule (NbeState prefix) file =
         { cachedModuleChecked = NbeState checked
         , cachedModuleDecls = map view decls
         , cachedModuleBinderTypes = binders
+        , cachedModuleFixes = Nothing
         , cachedModuleDiagnostics = diagnoseNbE checked
         }

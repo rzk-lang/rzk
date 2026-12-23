@@ -365,6 +365,7 @@ extra-source-files:
     test/typecheck/cases/ill-tope-subtle-rec-or-5d-boundary.rzk
     test/typecheck/cases/ill-tope-subtle-tope-family-4d.rzk
     test/typecheck/cases/ill-tope-subtle-tope-family-5d.rzk
+    test/typecheck/cases/ill-unbound-greater-equal.rzk
     test/typecheck/cases/ill-undefined.rzk
     test/typecheck/cases/ill-unexpected-lambda.rzk
     test/typecheck/cases/ill-unexpected-pair.rzk
@@ -759,6 +760,7 @@ extra-source-files:
     test/typecheck/cases/ill-tope-subtle-rec-or-5d-boundary.expect.yaml
     test/typecheck/cases/ill-tope-subtle-tope-family-4d.expect.yaml
     test/typecheck/cases/ill-tope-subtle-tope-family-5d.expect.yaml
+    test/typecheck/cases/ill-unbound-greater-equal.expect.yaml
     test/typecheck/cases/ill-undefined.expect.yaml
     test/typecheck/cases/ill-unexpected-lambda.expect.yaml
     test/typecheck/cases/ill-unexpected-pair.expect.yaml
@@ -856,9 +858,11 @@ library
       Rzk.Data.Role
       Rzk.Diagnostic
       Rzk.Format
+      Rzk.Infix
       Rzk.Location
       Rzk.Main
       Rzk.Project.Config
+      Rzk.QuickFix
       Rzk.Render.Geometry
       Rzk.TypeCheck
       Rzk.TypeCheck.BinderTypes

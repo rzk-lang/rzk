@@ -58,6 +58,7 @@ import qualified Rzk.Check.Safe as Safe
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
 import           Rzk.Check.Value
+import qualified Rzk.Infix                as Infix
 import           Rzk.Data.Match
 import           Rzk.TypeCheck.BinderTypes (BinderTypeView (..))
 import           Rzk.TypeCheck.Display (Rendered (..))
@@ -611,7 +612,17 @@ check term ty = performing (ActionCheck term ty) $ case term of
         -- a neutral term is inferred, then its type compared with the
         -- expected one
         _ -> do
-          (term', inferred) <- infer term
+          (term', inferred) <- case (term, tyW) of
+            (RTypeId x Nothing y, VUniverseTope) -> attempt (infer term) >>= \case
+              Right result -> pure result
+              Left err -> do
+                -- Check the proposed tope without recording holes or hints.
+                let probe = withOptions (\o -> o { optHoles = HolesAreErrors }) $
+                      infer (rawNode noPosition (TopeEQF x y))
+                case runCheck (ContextWithScope scope ctx) probe of
+                  (Right _, _) -> issueTypeError TypeErrorPointEquality
+                  _ -> rethrow err
+            _ -> infer term
           subtype term' ty inferred
           pure term'
 
@@ -1150,6 +1161,13 @@ inferTerm tt = case tt of
     y' <- check y tAV
     tA' <- quoteM tAV
     pure (TypeId x' (Just tA') y', universe)
+
+  -- The ≥ fix replaces the whole comparison. Otherwise underline just the symbol.
+  RApp (RApp _ arg@(RHole (Just name))) _
+    | Just op <- Infix.unboundSymbol name ->
+        if op == "≥"
+          then issueTypeError TypeErrorUnboundGreaterEqual
+          else performing (ActionInfer arg) $ issueTypeError (TypeErrorUnboundInfix op)
 
   RApp f x -> do
     (f', fTy) <- Fragment.function f (inferAs universe f)

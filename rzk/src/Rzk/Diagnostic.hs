@@ -14,6 +14,7 @@ import           Data.Aeson           (ToJSON (..), Value (String), object,
                                        (.=))
 import           Data.Char            (isDigit)
 import           Data.List            (intercalate)
+import qualified Data.Text            as T
 import           Text.Read            (readMaybe)
 
 import           Language.Rzk.Foil.Names (TModality (Id))
@@ -40,6 +41,7 @@ data Severity
 -- > , "code":     <string>           -- e.g. "parse-error", "hole", "TypeErrorUnify"
 -- > , "location": { "file": <string|null>, "line": <int|null>, "column": <int|null> } | null
 -- > , "message":  <string>           -- human-facing prose (the CLI/LSP display text)
+-- > , "fixes":    [<QuickFix>]       -- omitted when there is no suggested edit
 -- > , "hole":     <HoleData> | null  -- present only for hole diagnostics (see 'HoleData')
 -- > }
 --
@@ -126,14 +128,33 @@ locationToJSON (LocationInfo path line column) = object
   , "column" .= column
   ]
 
+-- | A single replacement in the diagnostic's file. Positions are one-based
+-- and the end is exclusive, as in 'LocationInfo'.
+data QuickFix = QuickFix
+  { fixTitle       :: T.Text
+  , fixStart       :: (Int, Int)
+  , fixEnd         :: (Int, Int)
+  , fixReplacement :: T.Text
+  } deriving (Eq, Show)
+
+instance ToJSON QuickFix where
+  toJSON QuickFix{..} = object
+    [ "title" .= fixTitle
+    , "range" .= object ["start" .= fixStart, "end" .= fixEnd]
+    , "replacement" .= fixReplacement
+    ]
+
 instance ToJSON Diagnostic where
-  toJSON Diagnostic{..} = object
+  toJSON d = diagnosticJSON d []
+
+diagnosticJSON :: Diagnostic -> [QuickFix] -> Value
+diagnosticJSON Diagnostic{..} fixes = object $
     [ "severity" .= diagnosticSeverity
     , "code"     .= diagnosticCode
     , "location" .= fmap locationToJSON diagnosticLocation
     , "message"  .= diagnosticMessage
     , "hole"     .= diagnosticHole
-    ]
+    ] <> ["fixes" .= fixes | not (null fixes)]
 
 instance ToJSON HoleData where
   toJSON HoleData{..} = object
@@ -183,6 +204,9 @@ typeErrorTag = \case
   TypeErrorCannotInferBareRefl{}   -> "TypeErrorCannotInferBareRefl"
   TypeErrorCannotInferHole{}       -> "TypeErrorCannotInferHole"
   TypeErrorUnsolvedHole{}          -> "TypeErrorUnsolvedHole"
+  TypeErrorUnboundInfix{}          -> "TypeErrorUnboundInfix"
+  TypeErrorUnboundGreaterEqual     -> "TypeErrorUnboundGreaterEqual"
+  TypeErrorPointEquality           -> "TypeErrorPointEquality"
   TypeErrorUndefined{}             -> "TypeErrorUndefined"
   TypeErrorTopeNotSatisfied{}      -> "TypeErrorTopeNotSatisfied"
   TypeErrorTopeContextDisjoint{}   -> "TypeErrorTopeContextDisjoint"

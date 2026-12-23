@@ -5,7 +5,9 @@ module Rzk.CliSpec (spec) where
 
 import           Control.Monad              (forM_)
 import           Data.Aeson                 (Value (Null), eitherDecodeStrict',
-                                             encode, object, (.=))
+                                             encode, object, withObject, (.:), (.=))
+import           Data.Aeson.Types           (parseMaybe)
+import qualified Data.ByteString            as BS
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import qualified Data.Text                  as T
 import qualified Data.Text.Encoding         as T
@@ -14,7 +16,10 @@ import           System.Environment         (getExecutablePath)
 import           System.Exit                (ExitCode (..))
 import           System.FilePath            (takeDirectory, takeExtension,
                                              (<.>), (</>))
-import           System.Process             (readProcessWithExitCode)
+import           System.IO                  (hClose)
+import           System.Process             (CreateProcess (..), StdStream (CreatePipe),
+                                             proc, readProcessWithExitCode,
+                                             waitForProcess, withCreateProcess)
 import           Test.Hspec
 
 import           Rzk.Version
@@ -78,6 +83,27 @@ spec = do
                 ]
             ]
           err `shouldNotContain` "CallStack"
+
+    forM_ ["classic", "nbe"] $ \checker ->
+      it ("includes the replacement and range for ≥ on stdin with " ++ checker) $ do
+        let input = "#lang rzk-1\n#def le (t s : 2) : TOPE := t ≥ s\n"
+            cmd = proc exe ["typecheck", "--json", "--checker", checker]
+            checkOutput out = case eitherDecodeStrict' out of
+              Right [d] -> parseMaybe (withObject "diagnostic" (.: "fixes")) d `shouldBe` Just
+                [object [ "title" .= ("Swap operands and use ≤" :: String)
+                        , "replacement" .= ("s ≤ t" :: String)
+                        , "range" .= object ["start" .= [2, 29 :: Int], "end" .= [2, 34 :: Int]] ]]
+              _ -> expectationFailure (show out)
+        -- The parent process can have a non-UTF-8 locale on Windows.
+        withCreateProcess cmd { std_in = CreatePipe, std_out = CreatePipe } $
+          \mIn mOut _ ph -> case (mIn, mOut) of
+            (Just hin, Just hout) -> do
+              BS.hPut hin (T.encodeUtf8 input)
+              hClose hin
+              result <- BS.hGetContents hout
+              waitForProcess ph `shouldReturn` ExitFailure 1
+              checkOutput result
+            _ -> expectationFailure "Expected pipes for both stdin and stdout"
 
     it "reports the failing file" $ do
       path <- makeAbsolute "test/files/unfinished.rzk"
