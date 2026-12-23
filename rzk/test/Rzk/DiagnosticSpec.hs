@@ -127,6 +127,26 @@ spec = do
   describe "quick fixes" $ do
     let fixes checker src = concatMap (quickFixes src) (checker src)
         def body = "#lang rzk-1\n#def le (t s : 2) : TOPE := " <> body <> "\n"
+    -- Nikolai Kudasov's example of confusing identity and tope equality.
+    forM_ [("classic", diagnose), ("NbE", diagnoseWithNbE)] $ \(name, checker) ->
+      describe ("point equality with " <> name) $ do
+        it "changes only the equals sign between points" $ do
+          let src = def "s = t"
+          map diagnosticCode (checker src) `shouldBe` ["TypeErrorPointEquality"]
+          fixes checker src `shouldBe` [QuickFix "Use ≡ for point equality" (2, 31) (2, 32) "≡"]
+          checker (def "s ≡ t") `shouldBe` []
+          checker (def "s === t") `shouldBe` []
+        it "keeps the operands and layout in a restriction" $ do
+          let src op = "#lang rzk-1\n#postulate f : (s : 2 | (s ⊓ s)\n\t" <> op <> " 0₂) → Unit\n"
+          fixes checker (src "=") `shouldBe` [QuickFix "Use ≡ for point equality" (3, 9) (3, 10) "≡"]
+          checker (src "≡") `shouldBe` []
+        it "skips equals signs in comments" $
+          fixes checker (def "s {- = -} = t") `shouldBe` [QuickFix "Use ≡ for point equality" (2, 39) (2, 40) "≡"]
+        it "requires two compatible points and a tope context" $ do
+          forM_ ["s = unit", "s = 0ᵢ", "s =_{2} t", "s = missing", "s = ?x", "?x = s", "unit = unit", "s = (t , s)"] $ \body ->
+            fixes checker (def body) `shouldBe` []
+          fixes checker "#lang rzk-1\n#def eq (s t : 2) : U := s = t\n" `shouldBe` []
+          checker "#lang rzk-1\n#def eq (x y : Unit) : U := x = y\n" `shouldBe` []
     it "swaps the operands at the exact source range in both checkers" $ do
       let src = def "t ≥ s"
           expected = [QuickFix "Swap operands and use ≤" (2, 29) (2, 34) "s ≤ t"]

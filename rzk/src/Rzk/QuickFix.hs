@@ -20,21 +20,33 @@ quickFixes source d = maybeToList $ do
   loc <- diagnosticLocation d
   start <- (,) <$> locationLine loc <*> locationColumn loc
   end <- locationEnd loc
-  let sourceTerm = do
+  let sourceTerm excluding = do
         (pos@(Lex.Pn a _ _), rest) <- advance start Lex.alexStartPos source
         (Lex.Pn b _ _, _) <- advance end pos rest
         let original = T.take (b - a) rest
-        guard (not (any (`T.isInfixOf` original) ["--", "{-", "```"]))
+        guard (not (any (`T.isInfixOf` original) excluding))
         term <- either (const Nothing) Just (Rzk.parseTerm original)
         pure (pos, term, original)
   case diagnosticCode d of
     "TypeErrorUnboundGreaterEqual" -> do
-      (_, term, original) <- sourceTerm
+      (_, term, original) <- sourceTerm ["--", "{-", "```"]
       guard (completeInequality start end source)
       replacement <- reverseInequality term original
       pure (QuickFix "Swap operands and use ≤" start end replacement)
+    "TypeErrorPointEquality" -> do
+      (pos, Rzk.TypeIdSimple _ lhs rhs, original) <- sourceTerm ["```"]
+      (_, leftEnd) <- Rzk.hasPosition lhs
+      (rightStart, _) <- Rzk.hasPosition rhs
+      [tok] <- pure [t | t <- Lex.tokens original, Lex.tokenText t == "="
+                       , leftEnd <= Lex.tokenLineCol t, Lex.tokenLineCol t < rightStart]
+      let Lex.Pn offset _ _ = Lex.tokenPosn tok
+          (prefix, rest) = T.splitAt offset original
+          (line, col) = Lex.posLineCol (T.foldl' Lex.alexMove pos prefix)
+      suffix <- T.stripPrefix "=" rest
+      checkReplacement (prefix <> "≡" <> suffix) (Rzk.TopeEQ Nothing lhs rhs)
+      pure (QuickFix "Use ≡ for point equality" (line, col) (line, col + 1) "≡")
     "SimplificationHint" -> do
-      (pos, term, original) <- sourceTerm
+      (pos, term, original) <- sourceTerm ["--", "{-", "```"]
       simplify pos term original
     _ -> Nothing
 

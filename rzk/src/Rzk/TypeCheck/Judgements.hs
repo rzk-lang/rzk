@@ -17,7 +17,7 @@ module Rzk.TypeCheck.Judgements where
 
 import           Control.Applicative      ((<|>))
 import           Control.Monad            (forM, forM_, unless, when)
-import           Control.Monad.Except     (catchError)
+import           Control.Monad.Except     (catchError, throwError)
 import           Control.Monad.Reader     (ask, asks, local)
 import           Data.List                (intercalate, tails)
 import qualified Data.IntMap              as IntMap
@@ -1179,7 +1179,13 @@ typecheck term ty = performing (ActionTypeCheck term ty) $ case term of
       -- neither side is itself a hole, so the per-term deferral in unification cannot
       -- see it. Strict mode (the default, and CI) still rejects the mismatch.
       _ -> do
-        term' <- infer term
+        term' <- case (term, ty') of
+          (TypeId x Nothing y, UniverseTopeT{}) -> infer term `catchError` \err -> do
+            -- Check the proposed tope without recording holes or hints.
+            fits <- suppressing $ local (\ctx -> ctx { ctxHolesAreErrors = True }) $
+              (infer (TopeEQ x y) >> pure True) `catchError` \_ -> pure False
+            if fits then issueTypeError TypeErrorPointEquality else throwError err
+          _ -> infer term
         inferredType <- typeOf term'
         lenient <- not <$> asks ctxHolesAreErrors
         if lenient && containsHole term'

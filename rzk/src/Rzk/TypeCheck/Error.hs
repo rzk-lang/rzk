@@ -56,6 +56,7 @@ data TypeError n
   | TypeErrorUndefined VarIdent
   | TypeErrorUnboundInfix VarIdent
   | TypeErrorUnboundGreaterEqual
+  | TypeErrorPointEquality
   | TypeErrorTopeNotSatisfied [TermT n] (TermT n)
   | TypeErrorTopeContextDisjoint (TermT n) [TermT n]
   | TypeErrorTopesNotEquivalent (TermT n) (TermT n)
@@ -225,6 +226,7 @@ ppTypeError naming = \case
     ]
   TypeErrorUnboundInfix op -> Infix.message op
   TypeErrorUnboundGreaterEqual -> Infix.message "≥"
+  TypeErrorPointEquality -> Infix.pointEqualityMessage
   TypeErrorUndefined var -> block TopDown
     [ "undefined variable: " <> show var ]
   TypeErrorTopeNotSatisfied topes tope -> block TopDown

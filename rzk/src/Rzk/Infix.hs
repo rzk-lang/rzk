@@ -2,7 +2,7 @@
 
 -- | Both checkers see @x + y@ as two applications. Recognise a symbolic
 -- argument after name resolution, before trying to apply @x@ to it.
-module Rzk.Infix (unboundSymbol, message) where
+module Rzk.Infix (unboundSymbol, message, pointEqualityMessage) where
 
 import           Control.Monad           (guard)
 import           Data.Char               (isSymbol)
@@ -27,3 +27,7 @@ message op = "undefined variable: " <> show op <> "\n" <> hint
       "&&" -> "Use ∧ or /\\ for tope conjunction."
       "∗"  -> "Use × or * for a cube product."
       _    -> "Rzk reads x " <> show op <> " y as the application (x " <> show op <> ") y."
+
+pointEqualityMessage :: String
+pointEqualityMessage =
+  "Use ≡ (or ===) to compare points of a cube. The symbol = forms an identity type."

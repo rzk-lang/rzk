@@ -612,7 +612,17 @@ check term ty = performing (ActionCheck term ty) $ case term of
         -- a neutral term is inferred, then its type compared with the
         -- expected one
         _ -> do
-          (term', inferred) <- infer term
+          (term', inferred) <- case (term, tyW) of
+            (RTypeId x Nothing y, VUniverseTope) -> attempt (infer term) >>= \case
+              Right result -> pure result
+              Left err -> do
+                -- Check the proposed tope without recording holes or hints.
+                let probe = withOptions (\o -> o { optHoles = HolesAreErrors }) $
+                      infer (rawNode noPosition (TopeEQF x y))
+                case runCheck (ContextWithScope scope ctx) probe of
+                  (Right _, _) -> issueTypeError TypeErrorPointEquality
+                  _ -> rethrow err
+            _ -> infer term
           subtype term' ty inferred
           pure term'
 

@@ -206,6 +206,7 @@ typeErrorTag = \case
   TypeErrorUnsolvedHole{}          -> "TypeErrorUnsolvedHole"
   TypeErrorUnboundInfix{}          -> "TypeErrorUnboundInfix"
   TypeErrorUnboundGreaterEqual     -> "TypeErrorUnboundGreaterEqual"
+  TypeErrorPointEquality           -> "TypeErrorPointEquality"
   TypeErrorUndefined{}             -> "TypeErrorUndefined"
   TypeErrorTopeNotSatisfied{}      -> "TypeErrorTopeNotSatisfied"
   TypeErrorTopeContextDisjoint{}   -> "TypeErrorTopeContextDisjoint"
