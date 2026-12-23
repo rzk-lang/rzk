@@ -153,6 +153,25 @@ the hole. `#!json "topes"` lists the tope assumptions in force, as strings.
 `#!json "topeInfo"` lists all tope assumptions, each as an object with
 `#!json "tope"` and the same three fields.
 
+When Rzk can suggest an edit, the diagnostic includes a `#!json "fixes"`
+array. For example, if `≥` is unbound in `t ≥ s`, the array contains
+an edit like this one.
+
+```json
+{
+  "title": "Swap operands and use ≤",
+  "range": { "start": [2, 29], "end": [2, 34] },
+  "replacement": "s ≤ t"
+}
+```
+
+Each edit replaces a range in the same file. Lines and columns start at one.
+The end position is exclusive. A tab advances to the next eight-column tab stop.
+
+The language server offers the same edits as Quick Fixes while the open
+document matches the checked source. NbE also offers to simplify shape
+restrictions, e.g. `(t : 2 | I t)` to `(t : I)`.
+
 ## Tooling
 
 The same goal-and-context information is available to tools as structured data,
