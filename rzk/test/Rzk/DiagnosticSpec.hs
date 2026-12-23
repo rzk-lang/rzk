@@ -12,6 +12,7 @@ import qualified Data.Text                  as T
 import qualified Language.Rzk.Syntax        as Rzk
 import qualified Rzk.Check                 as NbE
 import           Rzk.Diagnostic
+import           Rzk.QuickFix               (quickFixes)
 import           Rzk.TypeCheck
 
 import           Test.Hspec
@@ -76,16 +77,36 @@ spec = do
     let checkBoth src codes = do
           map diagnosticCode (diagnose src) `shouldBe` codes
           map diagnosticCode (diagnoseWithNbE src) `shouldBe` codes
-        example = "#def min (A : U) (σ : 2 → A) : (2 × 2) → A\n"
+        minimumDef = "#def min (A : U) (σ : 2 → A) : (2 × 2) → A\n"
              <> "  := \\ (t , s) → recOR ( t ≤ s ↦ σ t , t ≥ s ↦ σ s)\n"
     it "reports the operator before trying to apply the left operand" $
-      checkBoth ("#lang rzk-1\n" <> example) ["TypeErrorUnboundGreaterEqual"]
+      checkBoth ("#lang rzk-1\n" <> minimumDef) ["TypeErrorUnboundGreaterEqual"]
     it "respects a local binding" $
       checkBoth "#lang rzk-1\n#def apply (f : Unit → Unit → Unit) (≥ : Unit) : Unit := f ≥ unit\n" []
     it "respects a top-level binding" $
       checkBoth "#lang rzk-1\n#def ≥ : Unit := unit\n#postulate f : Unit → Unit → Unit\n#check f ≥ unit : Unit\n" []
     it "leaves an ordinary undefined name alone" $
       checkBoth "#lang rzk-1\n#check ≥ : Unit\n" ["TypeErrorUndefined"]
+
+  describe "quick fixes" $ do
+    let fixes checker src = concatMap (quickFixes src) (checker src)
+        def body = "#lang rzk-1\n#def le (t s : 2) : TOPE := " <> body <> "\n"
+    it "swaps the operands at the exact source range in both checkers" $ do
+      let src = def "t ≥ s"
+          expected = [QuickFix "Swap operands and use ≤" (2, 29) (2, 34) "s ≤ t"]
+      fixes diagnose src `shouldBe` expected
+      fixes diagnoseWithNbE src `shouldBe` expected
+    it "keeps parentheses, including across lines and tabs" $ do
+      let src = "#lang rzk-1\n#def le (t s : 2) : TOPE :=\n\t(t ⊓ s) ≥\n\t(t ⊔ s)\n"
+      map fixReplacement (fixes diagnoseWithNbE src) `shouldBe` ["(t ⊔ s) ≤ (t ⊓ s)"]
+    it "does not drop comments or edit a partial application" $ do
+      fixes diagnose (def "t {- keep -} ≥ s") `shouldBe` []
+      fixes diagnose (def "t ≥ s t") `shouldBe` []
+    it "offers the simplification suggested by NbE" $ do
+      let src = "#lang rzk-1\n#def test : (t : 2 | (\\ (s : 2) → TOP) t) → TOPE := \\ _ → TOP\n"
+      case fixes diagnoseWithNbE src of
+        [fix] -> diagnoseWithNbE ("#lang rzk-1\n#def test : " <> fixReplacement fix <> " := \\ _ → TOP\n") `shouldBe` []
+        other -> expectationFailure (show other)
 
   describe "diagnostic ranges" $ do
     let src = "#lang rzk-1\n#define bad : Unit :=\n  Unit →\n  Unit -- comment\n"

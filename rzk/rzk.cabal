@@ -859,6 +859,7 @@ library
       Rzk.Location
       Rzk.Main
       Rzk.Project.Config
+      Rzk.QuickFix
       Rzk.Render.Geometry
       Rzk.TypeCheck
       Rzk.TypeCheck.BinderTypes
