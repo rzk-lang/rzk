@@ -204,6 +204,7 @@ typeErrorTag = \case
   TypeErrorCannotInferBareRefl{}   -> "TypeErrorCannotInferBareRefl"
   TypeErrorCannotInferHole{}       -> "TypeErrorCannotInferHole"
   TypeErrorUnsolvedHole{}          -> "TypeErrorUnsolvedHole"
+  TypeErrorUnboundInfix{}          -> "TypeErrorUnboundInfix"
   TypeErrorUnboundGreaterEqual     -> "TypeErrorUnboundGreaterEqual"
   TypeErrorUndefined{}             -> "TypeErrorUndefined"
   TypeErrorTopeNotSatisfied{}      -> "TypeErrorTopeNotSatisfied"

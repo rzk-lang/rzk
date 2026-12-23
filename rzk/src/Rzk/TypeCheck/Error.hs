@@ -27,6 +27,7 @@ import           Language.Rzk.Foil.Names (Binder, TModality (..), VarIdent,
                                            binderDisplayName, getVarIdent,
                                            ppVarIdentWithLocation)
 import qualified Language.Rzk.Syntax      as Rzk
+import qualified Rzk.Infix                as Infix
 import           Rzk.TypeCheck.Context
 import           Rzk.TypeCheck.Display
 
@@ -53,6 +54,7 @@ data TypeError n
   | TypeErrorCannotInferHole (Term n)
   | TypeErrorUnsolvedHole (Maybe VarIdent) (TermT n)
   | TypeErrorUndefined VarIdent
+  | TypeErrorUnboundInfix VarIdent
   | TypeErrorUnboundGreaterEqual
   | TypeErrorTopeNotSatisfied [TermT n] (TermT n)
   | TypeErrorTopeContextDisjoint (TermT n) [TermT n]
@@ -221,8 +223,8 @@ ppTypeError naming = \case
     , "expected type (goal):"
     , "  " <> ppU (untyped goal)
     ]
-  TypeErrorUnboundGreaterEqual ->
-    "undefined variable: ≥\nFor a reversed inequality, write s ≤ t in place of t ≥ s."
+  TypeErrorUnboundInfix op -> Infix.message op
+  TypeErrorUnboundGreaterEqual -> Infix.message "≥"
   TypeErrorUndefined var -> block TopDown
     [ "undefined variable: " <> show var ]
   TypeErrorTopeNotSatisfied topes tope -> block TopDown

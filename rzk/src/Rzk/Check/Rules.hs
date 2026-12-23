@@ -58,6 +58,7 @@ import qualified Rzk.Check.Safe as Safe
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
 import           Rzk.Check.Value
+import qualified Rzk.Infix                as Infix
 import           Rzk.Data.Match
 import           Rzk.TypeCheck.BinderTypes (BinderTypeView (..))
 import           Rzk.TypeCheck.Display (Rendered (..))
@@ -1151,9 +1152,12 @@ inferTerm tt = case tt of
     tA' <- quoteM tAV
     pure (TypeId x' (Just tA') y', universe)
 
-  -- In @t ≥ s@, inferring @t ≥@ first would blame @t@ for not being a function.
-  RApp (RApp _ (RHole (Just name))) _ | unmarkUnresolved name == Just "≥" ->
-    issueTypeError TypeErrorUnboundGreaterEqual
+  -- The ≥ fix replaces the whole comparison. Otherwise underline just the symbol.
+  RApp (RApp _ arg@(RHole (Just name))) _
+    | Just op <- Infix.unboundSymbol name ->
+        if op == "≥"
+          then issueTypeError TypeErrorUnboundGreaterEqual
+          else performing (ActionInfer arg) $ issueTypeError (TypeErrorUnboundInfix op)
 
   RApp f x -> do
     (f', fTy) <- Fragment.function f (inferAs universe f)

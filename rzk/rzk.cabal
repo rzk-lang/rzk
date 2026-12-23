@@ -858,6 +858,7 @@ library
       Rzk.Data.Role
       Rzk.Diagnostic
       Rzk.Format
+      Rzk.Infix
       Rzk.Location
       Rzk.Main
       Rzk.Project.Config

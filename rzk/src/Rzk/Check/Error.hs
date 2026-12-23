@@ -50,6 +50,7 @@ import           Rzk.Check.Context
 import           Rzk.Check.Display
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
+import qualified Rzk.Infix                as Infix
 import           Rzk.TypeCheck.Monad      (HoleModalInfo (..))
 
 data TypeError n
@@ -88,8 +89,8 @@ data TypeError n
   | TypeErrorModalityMismatch TModality TModality
   | TypeErrorNotModal (Raw n) TModality (Value n)
   | TypeErrorUndefined VarIdent
+  | TypeErrorUnboundInfix VarIdent
   | TypeErrorUnboundGreaterEqual
-    -- ^ an unresolved surface identifier
   | TypeErrorTopeNotSatisfied [Tope n] (Tope n)
     -- ^ context topes and the goal they do not entail
   | TypeErrorTopeContextDisjoint (Tope n) [Tope n]
@@ -142,6 +143,7 @@ typeErrorTag = \case
   TypeErrorUnaccessibleVar{}      -> "TypeErrorUnaccessibleVar"
   TypeErrorModalityMismatch{}     -> "TypeErrorModalityMismatch"
   TypeErrorNotModal{}             -> "TypeErrorNotModal"
+  TypeErrorUnboundInfix{}         -> "TypeErrorUnboundInfix"
   TypeErrorUnboundGreaterEqual    -> "TypeErrorUnboundGreaterEqual"
   TypeErrorUndefined{}            -> "TypeErrorUndefined"
   TypeErrorTopeNotSatisfied{}     -> "TypeErrorTopeNotSatisfied"
@@ -259,8 +261,8 @@ ppTypeError scope ctx = \case
     , "  " <> ppR term
     , "with type"
     , "  " <> ppV ty ]
-  TypeErrorUnboundGreaterEqual ->
-    "undefined variable: ≥\nFor a reversed inequality, write s ≤ t in place of t ≥ s."
+  TypeErrorUnboundInfix op -> Infix.message op
+  TypeErrorUnboundGreaterEqual -> Infix.message "≥"
   TypeErrorUndefined var -> "undefined variable: " <> show var
   TypeErrorTopeNotSatisfied topes tope -> block
     [ "local context is not included in (does not entail) the tope"

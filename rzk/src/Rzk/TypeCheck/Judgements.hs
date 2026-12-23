@@ -49,6 +49,7 @@ import           Language.Rzk.Foil.Names (Binder (..), TModality (..),
 import qualified Language.Rzk.Syntax      as Rzk
 import           Rzk.Data.Match
 import           Rzk.Data.Role
+import qualified Rzk.Infix                as Infix
 import           Rzk.TypeCheck.Context
 import           Rzk.TypeCheck.Display
 import           Rzk.TypeCheck.Error
@@ -1732,9 +1733,12 @@ infer tt = performing (ActionInfer tt) $ case tt of
     y' <- typecheck y tA
     return (typeIdT x' (Just tA) y')
 
-  -- In @t ≥ s@, inferring @t ≥@ first would blame @t@ for not being a function.
-  App (App _ (Hole (Just name))) _ | unmarkUnresolved name == Just "≥" ->
-    issueTypeError TypeErrorUnboundGreaterEqual
+  -- The ≥ fix replaces the whole comparison. Otherwise underline just the symbol.
+  App (App _ arg@(Hole (Just name))) _
+    | Just op <- Infix.unboundSymbol name ->
+        if op == "≥"
+          then issueTypeError TypeErrorUnboundGreaterEqual
+          else performing (ActionInfer arg) $ issueTypeError (TypeErrorUnboundInfix op)
 
   App f x -> do
     f' <- inferAs universeT f
