@@ -36,31 +36,22 @@ function Root({ typecheckedOnStartState }:
     }
   }, [text])
 
-  const [rzkTypeCheckAvailable, setRzkTypeCheckAvailable] = useState(false)
+  const [version, setVersion] = useState<string>()
 
   useEffect(() => {
     let cancelled = false
-    rzk.initRzk()
-      .then(() => { if (!cancelled) setRzkTypeCheckAvailable(true) })
+    rzk.version()
+      .then((v) => { if (!cancelled) setVersion(v) })
       .catch((e) => { if (!cancelled) setOutput(`Failed to load rzk: ${e}`) })
     return () => { cancelled = true }
   }, [])
 
-  // Typecheck when function and text are ready
   useEffect(() => {
-    function checkFlag() {
-      if (!typecheckedOnStart && (!rzkTypeCheckAvailable || text === '')) {
-        console.warn("Can't typecheck!")
-      } else if (!typecheckedOnStart) {
-        typecheck()
-        setTypecheckedOnStart(true)
-      }
+    if (version && text && !typecheckedOnStart) {
+      typecheck()
+      setTypecheckedOnStart(true)
     }
-
-    if (!typecheckedOnStart) {
-      checkFlag();
-    }
-  }, [typecheck, rzkTypeCheckAvailable, text, setTypecheckedOnStart, typecheckedOnStart])
+  }, [typecheck, version, text, setTypecheckedOnStart, typecheckedOnStart])
 
   const [needTypecheck, setNeedTypecheck] = useState(false)
 
@@ -133,9 +124,12 @@ function Root({ typecheckedOnStartState }:
             }}
             style={{ padding: '20px' }}
           >
-            <button id='btnTypecheck' onClick={typecheck}>
-              TYPECHECK (SHIFT + ENTER)
-            </button>
+            <div className="output-toolbar">
+              <button id='btnTypecheck' onClick={typecheck}>
+                TYPECHECK (SHIFT + ENTER)
+              </button>
+              {version && <span>Rzk {version}</span>}
+            </div>
             <pre style={{ fontSize: 16 }}>{output}</pre>
           </Resizable>
         </div>
