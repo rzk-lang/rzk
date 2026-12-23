@@ -115,7 +115,7 @@ spec = do
       err `shouldNotContain` "CallStack"
 
   describe "typecheck --json" $ do
-    let unfinished = "syntax error at line 2, column 30 before `;'"
+    let unfinished = "syntax error at line 2, column 27: incomplete command after `:='"
         checkError :: [FilePath] -> String -> FilePath -> Maybe (Int, Int) -> String -> Expectation
         checkError paths input file position message = do
           (code, out, err) <- readProcessWithExitCode exe ("typecheck" : "--json" : paths) input
@@ -162,11 +162,11 @@ spec = do
 
     it "reports the failing file" $ do
       path <- makeAbsolute "test/files/unfinished.rzk"
-      checkError [path] "" path (Just (2, 30)) unfinished
+      checkError [path] "" path (Just (2, 27)) unfinished
 
     it "reports a syntax error on stdin" $ do
       input <- readFile "test/files/unfinished.rzk"
-      checkError [] input "<stdin>" (Just (2, 30)) unfinished
+      checkError [] input "<stdin>" (Just (2, 27)) unfinished
 
     it "reports an unmatched closing parenthesis without a backtrace" $
       checkError [] "#lang rzk-1\n)\n" "<stdin>" (Just (2, 1))

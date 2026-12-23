@@ -5,7 +5,7 @@
 module Rzk.Parse (parseWithDiagnostics) where
 
 import           Control.Exception       (ErrorCall (..), catchJust, evaluate)
-import           Data.List               (isPrefixOf)
+import           Data.List               (isPrefixOf, isSuffixOf)
 import qualified Data.Text               as T
 
 import qualified Language.Rzk.Syntax     as Rzk
@@ -27,19 +27,21 @@ parseWithDiagnostics path source =
       | otherwise = Nothing
 
     locate d@Diagnostic { diagnosticLocation = Just loc@(LocationInfo _ (Just line) (Just col)) } =
-      scan (Lex.alexStartPos, '\n', [], Rzk.tryExtractMarkdownCodeBlocks "rzk" source)
+      scan Nothing (Lex.alexStartPos, '\n', [], Rzk.tryExtractMarkdownCodeBlocks "rzk" source)
       where
         target = (line, col)
         report start end message = d
           { diagnosticLocation = Just (atRange (Just (Lex.posLineCol start, Lex.posLineCol end)) loc)
           , diagnosticMessage = message
           }
+
         -- Alex may have consumed part of an unsuccessful token, e.g. the
         -- hyphen of a possible arrow. Keep both positions as in Lex.tokens.
-        scan input@(start, _, _, rest) = case Lex.alexScan input 0 of
-          Lex.AlexSkip next _ -> scan next
-          Lex.AlexToken next@(end, _, _, _) _ _
-            | Lex.posLineCol start < target -> scan next
+        scan prev input@(start, _, _, rest) = case Lex.alexScan input 0 of
+          Lex.AlexSkip next _ -> scan prev next
+          Lex.AlexToken next@(end, _, _, _) len action
+            | Lex.posLineCol start < target ->
+                scan (Just (action start end (T.take len rest))) next
             | Lex.posLineCol start == target -> report start end (diagnosticMessage d)
           Lex.AlexError (failure, _, _, _)
             | Lex.posLineCol failure == target ->
@@ -48,5 +50,11 @@ parseWithDiagnostics path source =
                     bad = T.take width rest
                 in report start (T.foldl' Lex.alexMove start bad)
                      ("lexical error at " <> Lex.printPosn start <> ": unexpected `" <> T.unpack bad <> "'")
+          -- Layout can insert a separator past the end of the line.
+          -- A literal semicolon has already matched an AlexToken above.
+          _ | Just tok@(Lex.PT a b _) <- prev
+            , "before `;'" `isSuffixOf` diagnosticMessage d ->
+                report a b ("syntax error at " <> Lex.printPosn a
+                  <> ": incomplete command after `" <> Lex.prToken tok <> "'")
           _ -> d
     locate d = d

@@ -48,6 +48,9 @@ spec = do
           (const (expectationFailure "Expected a parse error"))
     it "keeps the range inside an empty file" $
       check "" (Range (Position 0 0) (Position 0 0))
+    it "marks the unfinished command instead of an inserted semicolon" $
+      check "#lang rzk-1\n#define unfinished : Unit :=\n"
+        (Range (Position 1 26) (Position 1 28))
     it "marks just the hyphen" $
       check "#lang rzk-1\n#def f (t s : 2) : TOPE := (t - s)\n"
         (Range (Position 1 30) (Position 1 31))
