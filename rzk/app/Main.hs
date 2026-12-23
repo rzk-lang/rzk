@@ -24,7 +24,7 @@ import           Language.Rzk.VSCode.Lsp (runLsp, runLspWithChecker)
 
 import qualified Options.Applicative     as O
 import           Options.Generic
-import           System.Exit             (exitFailure, exitSuccess)
+import           System.Exit             (die, exitFailure, exitSuccess)
 
 import           Data.Aeson              (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
@@ -36,7 +36,7 @@ import qualified Data.Text.IO            as T
 import qualified Language.Rzk.Syntax    as Syntax
 import           Rzk.Diagnostic          (Diagnostic (..), Severity (..),
                                           diagnosticJSON, diagnoseCheckWarning, diagnoseHole, diagnoseNbE,
-                                          diagnoseParseError, diagnoseTypeError,
+                                          diagnoseInputError, diagnoseParseError, diagnoseTypeError,
                                           ppCheckWarning, ppHoleInfo)
 import           Rzk.Format              (formatFile, formatFileWrite,
                                           isWellFormattedFile)
@@ -121,8 +121,8 @@ main = do
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
           . parseRSTTSafeMode
       runExceptT (parseInputsWithSource paths) >>= \case
-        Left err@(ParseError path message)
-          | typecheckJson options -> emitDiagnostics [] [diagnoseParseError path message]
+        Left err
+          | typecheckJson options -> emitDiagnostics [] [inputDiagnostic err]
           | otherwise -> reportParseError err
         Right modules
           | nbeRequested -> typecheckNbE options safeOverride modules
@@ -140,21 +140,18 @@ main = do
 #endif
 
     Format (FormatOptions {check, write}) paths -> do
-      when (check && write) (error "Options --check and --write are mutually exclusive")
-      expandedPaths <- expandRzkPathsOrYaml paths
-      case expandedPaths of
-        [] -> error "No files found"
-        filePaths -> do
-          when (not check && not write) $ forM_ filePaths (formatFile >=> T.putStrLn)
-          when write $ forM_ filePaths formatFileWrite
-          when check $ do
-            results <- forM filePaths $ \path -> isWellFormattedFile path <&> (path,)
-            let notFormatted = map fst $ filter (not . snd) results
-            unless (null notFormatted) $ do
-              putStrLn "Some files are not well formatted:"
-              forM_ notFormatted $ \path -> putStrLn ("  " <> path)
-              exitFailure
-            exitSuccess
+      when (check && write) (die "Options --check and --write are mutually exclusive")
+      filePaths <- expandRzkPathsOrYaml paths
+      when (not check && not write) $ forM_ filePaths (formatFile >=> T.putStrLn)
+      when write $ forM_ filePaths formatFileWrite
+      when check $ do
+        results <- forM filePaths $ \path -> isWellFormattedFile path <&> (path,)
+        let notFormatted = map fst $ filter (not . snd) results
+        unless (null notFormatted) $ do
+          putStrLn "Some files are not well formatted:"
+          forM_ notFormatted $ \path -> putStrLn ("  " <> path)
+          exitFailure
+        exitSuccess
 
     -- The bare version is the default on purpose: tools (the VS Code
     -- extension among them) run `rzk version` and read stdout as the version
@@ -163,6 +160,10 @@ main = do
       | versionJson -> BL8.putStrLn (encode versionInfo)
       | versionFull -> putStr (ppVersionInfo versionInfo)
       | otherwise   -> putStrLn versionString
+
+inputDiagnostic :: ParseError -> Diagnostic
+inputDiagnostic (InputError path message) = diagnoseInputError path message
+inputDiagnostic (ParseError path message) = diagnoseParseError path message
 
 type Input = (FilePath, (T.Text, Syntax.Module))
 

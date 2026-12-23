@@ -117,6 +117,12 @@ stdout and progress messages to stderr. An error makes the command exit with
 a non-zero status. A hole has severity `#!json "warning"`, so holes alone do
 not cause the command to fail.
 
+Rzk reports `#!json "input-error"` if it cannot read a source file, a file
+pattern matches nothing, or `rzk.yaml` is invalid or has an empty `include`
+list. The `location.file` field names the file or pattern. For a pattern
+from `rzk.yaml`, it names `rzk.yaml` and the message gives the pattern.
+Both `line` and `column` are `null`.
+
 If parsing fails, Rzk stops before typechecking and reports the first syntax
 error with code `#!json "parse-error"`. The location gives the file name or
 `<stdin>`. If the parser supplies no position, `line` and `column` are `null`.
