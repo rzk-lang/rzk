@@ -88,20 +88,22 @@ spec = do
       it ("includes the replacement and range for ≥ on stdin with " ++ checker) $ do
         let input = "#lang rzk-1\n#def le (t s : 2) : TOPE := t ≥ s\n"
             cmd = proc exe ["typecheck", "--json", "--checker", checker]
+            checkOutput out = case eitherDecodeStrict' out of
+              Right [d] -> parseMaybe (withObject "diagnostic" (.: "fixes")) d `shouldBe` Just
+                [object [ "title" .= ("Swap operands and use ≤" :: String)
+                        , "replacement" .= ("s ≤ t" :: String)
+                        , "range" .= object ["start" .= [2, 29 :: Int], "end" .= [2, 34 :: Int]] ]]
+              _ -> expectationFailure (show out)
         -- The parent process can have a non-UTF-8 locale on Windows.
-        out <- withCreateProcess cmd { std_in = CreatePipe, std_out = CreatePipe } $
-          \(Just hin) (Just hout) _ ph -> do
-            BS.hPut hin (T.encodeUtf8 input)
-            hClose hin
-            result <- BS.hGetContents hout
-            waitForProcess ph `shouldReturn` ExitFailure 1
-            pure result
-        case eitherDecodeStrict' out of
-          Right [d] -> parseMaybe (withObject "diagnostic" (.: "fixes")) d `shouldBe` Just
-            [object [ "title" .= ("Swap operands and use ≤" :: String)
-                    , "replacement" .= ("s ≤ t" :: String)
-                    , "range" .= object ["start" .= [2, 29 :: Int], "end" .= [2, 34 :: Int]] ]]
-          _ -> expectationFailure (show out)
+        withCreateProcess cmd { std_in = CreatePipe, std_out = CreatePipe } $
+          \mIn mOut _ ph -> case (mIn, mOut) of
+            (Just hin, Just hout) -> do
+              BS.hPut hin (T.encodeUtf8 input)
+              hClose hin
+              result <- BS.hGetContents hout
+              waitForProcess ph `shouldReturn` ExitFailure 1
+              checkOutput result
+            _ -> expectationFailure "Expected pipes for both stdin and stdout"
 
     it "reports the failing file" $ do
       path <- makeAbsolute "test/files/unfinished.rzk"
