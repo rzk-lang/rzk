@@ -4,12 +4,12 @@
 
 module Rzk.Main where
 
-import           Control.Exception    (ErrorCall (..), catchJust, displayException,
-                                       evaluate)
+import           Control.Exception    (displayException)
 import           Control.Monad        (forM, when)
-import           Control.Monad.Except (ExceptT, runExceptT, throwError)
+import           Control.Monad.Except (ExceptT (..), runExceptT,
+                                       throwError, withExceptT)
 import           Control.Monad.IO.Class (liftIO)
-import           Data.List            (isPrefixOf, sort)
+import           Data.List            (sort)
 import           Data.Maybe           (fromMaybe)
 import qualified Data.Text            as T
 import qualified Data.Text.IO         as T
@@ -21,6 +21,8 @@ import           System.IO            (hPutStrLn, stderr)
 import           System.IO.Error      (ioeSetFileName, tryIOError)
 
 import qualified Language.Rzk.Syntax  as Rzk
+import           Rzk.Diagnostic       (Diagnostic (..), diagnoseInputError, diagnoseParseError)
+import           Rzk.Parse            (parseWithDiagnostics)
 import           Rzk.Project.Config
 import           Rzk.TypeCheck
 
@@ -36,15 +38,8 @@ parseInput path readSource = do
   parseSource path source
 
 parseSource :: FilePath -> T.Text -> ExceptT ParseError IO Rzk.Module
-parseSource path source = do
-  result <- liftIO $ catchJust layoutError (evaluate (Rzk.parseModule source)) (pure . Left)
-  either (throwError . ParseError path . T.unpack) pure result
-  where
-    -- BNFC's layout resolver throws before Happy can return a parse error.
-    -- Only catch layout errors and keep the original message.
-    layoutError (ErrorCall msg)
-      | "Layout error" `isPrefixOf` msg = Just (T.pack msg)
-      | otherwise = Nothing
+parseSource path source =
+  withExceptT (ParseError path . diagnosticMessage) (ExceptT (parseWithDiagnostics path source))
 
 reportParseError :: ParseError -> IO a
 reportParseError (InputError _ message) = die message
@@ -112,7 +107,16 @@ parseInputs paths = map (fmap snd) <$> parseInputsWithSource paths
 
 -- | Keep the exact input available for diagnostic edits, including stdin.
 parseInputsWithSource :: [FilePath] -> ExceptT ParseError IO [(FilePath, (T.Text, Rzk.Module))]
-parseInputsWithSource paths = resolvePaths paths >>= \case
+parseInputsWithSource = withExceptT inputError . parseInputsWithDiagnostics
+
+inputError :: Diagnostic -> ParseError
+inputError d
+  | diagnosticCode d == "input-error" = InputError path (diagnosticMessage d)
+  | otherwise = ParseError path (diagnosticMessage d)
+  where path = fromMaybe "<stdin>" (diagnosticLocation d >>= locationFilePath)
+
+parseInputsWithDiagnostics :: [FilePath] -> ExceptT Diagnostic IO [(FilePath, (T.Text, Rzk.Module))]
+parseInputsWithDiagnostics paths = withExceptT inputDiagnostic (resolvePaths paths) >>= \case
   Nothing -> (: []) <$> load "<stdin>" T.getContents
   Just files -> do
     when (null paths) $
@@ -121,9 +125,11 @@ parseInputsWithSource paths = resolvePaths paths >>= \case
       liftIO $ hPutStrLn stderr ("Loading file " <> path)
       load path (T.readFile path)
   where
+    inputDiagnostic (InputError path msg) = diagnoseInputError path msg
+    inputDiagnostic (ParseError path msg) = diagnoseParseError path msg
     load path readSource = do
-      src <- readInput path readSource
-      rzkModule <- parseSource path src
+      src <- withExceptT inputDiagnostic (readInput path readSource)
+      rzkModule <- ExceptT (parseWithDiagnostics path src)
       pure (path, (src, rzkModule))
 
 typecheckString :: T.Text -> Either T.Text T.Text

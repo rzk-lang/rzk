@@ -36,7 +36,7 @@ import qualified Data.Text.IO            as T
 import qualified Language.Rzk.Syntax    as Syntax
 import           Rzk.Diagnostic          (Diagnostic (..), Severity (..),
                                           diagnosticJSON, diagnoseCheckWarning, diagnoseHole, diagnoseNbE,
-                                          diagnoseInputError, diagnoseParseError, diagnoseTypeError,
+                                          diagnoseTypeError,
                                           ppCheckWarning, ppHoleInfo)
 import           Rzk.Format              (formatFile, formatFileWrite,
                                           isWellFormattedFile)
@@ -120,10 +120,10 @@ main = do
       safeOverride <- forM (typecheckRSTTSafe options) $
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
           . parseRSTTSafeMode
-      runExceptT (parseInputsWithSource paths) >>= \case
+      runExceptT (parseInputsWithDiagnostics paths) >>= \case
         Left err
-          | typecheckJson options -> emitDiagnostics [] [inputDiagnostic err]
-          | otherwise -> reportParseError err
+          | typecheckJson options -> emitDiagnostics [] [err]
+          | otherwise -> reportParseError (inputError err)
         Right modules
           | nbeRequested -> typecheckNbE options safeOverride modules
           | otherwise -> typecheckClassic options safeOverride modules
@@ -160,10 +160,6 @@ main = do
       | versionJson -> BL8.putStrLn (encode versionInfo)
       | versionFull -> putStr (ppVersionInfo versionInfo)
       | otherwise   -> putStrLn versionString
-
-inputDiagnostic :: ParseError -> Diagnostic
-inputDiagnostic (InputError path message) = diagnoseInputError path message
-inputDiagnostic (ParseError path message) = diagnoseParseError path message
 
 type Input = (FilePath, (T.Text, Syntax.Module))
 

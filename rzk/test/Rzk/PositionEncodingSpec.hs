@@ -17,6 +17,7 @@ import           Language.LSP.Protocol.Types           (Position (Position), Ran
 import qualified Language.LSP.Protocol.Types           as LSP
 import           Language.Rzk.VSCode.Handlers          (diagnosticRange, quickFixActions)
 import qualified Rzk.Diagnostic                        as D
+import           Rzk.Parse                             (parseWithDiagnostics)
 import           Rzk.QuickFix                          (quickFixes)
 import           Rzk.Location                          (LocationInfo (..), atRange)
 import           Language.Rzk.VSCode.PositionEncoding
@@ -40,6 +41,22 @@ spec = do
     it "marks a single token for a point location" $
       diagnosticRange "f missing x" (Just file { locationLine = Just 1, locationColumn = Just 3 }) `shouldBe`
         Range (Position 0 2) (Position 0 9)
+
+  describe "parse error ranges" $ do
+    let check src expected = parseWithDiagnostics "/test.rzk" src >>= either
+          (\d -> diagnosticRange src (D.diagnosticLocation d) `shouldBe` expected)
+          (const (expectationFailure "Expected a parse error"))
+    it "keeps the range inside an empty file" $
+      check "" (Range (Position 0 0) (Position 0 0))
+    it "marks just the hyphen" $
+      check "#lang rzk-1\n#def f (t s : 2) : TOPE := (t - s)\n"
+        (Range (Position 1 30) (Position 1 31))
+    it "accounts for tabs and astral characters in fenced code" $
+      check "Example:\n```rzk\n#lang rzk-1\n#def f : U :=\n\t𝕀 - s\n```\n"
+        (Range (Position 4 4) (Position 4 5))
+    it "marks a closing delimiter at the end of the file" $
+      check "#lang rzk-1\n#def f : U := U)"
+        (Range (Position 1 15) (Position 1 16))
 
   describe "quick fixes" $ do
     let doc = LSP.filePathToUri "/test.rzk"
