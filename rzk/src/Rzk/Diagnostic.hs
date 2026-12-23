@@ -252,19 +252,20 @@ diagnoseParseError :: FilePath -> String -> Diagnostic
 diagnoseParseError path message = Diagnostic
   { diagnosticSeverity = SeverityError
   , diagnosticCode     = "parse-error"
-  , diagnosticLocation = Just (LocationInfo (Just path) (fst <$> position) (snd <$> position))
-  , diagnosticMessage  = message
+  , diagnosticLocation = Just (fileLocation path)
+      { locationLine = fst <$> position, locationColumn = snd <$> position }
+  , diagnosticMessage  = description
   , diagnosticHole     = Nothing
   }
   where
-    -- Happy and BNFC give positions as text. The layout header can point
-    -- to the next token, so use the position after "found" as in the LSP.
-    position = case words message of
-      "syntax" : "error" : rest -> readPosition rest
+    -- The layout header points to the next token, and the remaining tokens
+    -- may include a later lexer error. Keep just the unmatched delimiter.
+    (position, description) = case words (takeWhile (/= '\n') message) of
+      "syntax" : "error" : rest -> (readPosition rest, message)
       "Layout" : details -> case dropWhile (/= "found") details of
-        "found" : _ : rest -> readPosition rest
-        _ -> Nothing
-      _ -> Nothing
+        found@("found" : _ : rest) -> (readPosition rest, "Layout error: " <> unwords found)
+        _ -> (Nothing, message)
+      _ -> (Nothing, message)
     readPosition :: [String] -> Maybe (Int, Int)
     readPosition ("at" : "line" : line : "column" : column : _) =
       (,) <$> readMaybe (takeWhile isDigit line) <*> readMaybe (takeWhile isDigit column)

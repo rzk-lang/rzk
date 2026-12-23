@@ -172,5 +172,9 @@ spec = do
       checkError [] "#lang rzk-1\n)\n" "<stdin>" (Just (2, 1))
         "Layout error: found ) at line 2, column 1 without an explicit layout block."
 
+    it "does not report a later lexer failure in a layout error" $
+      checkError [] "#lang rzk-1\n) -\n" "<stdin>" (Just (2, 1))
+        "Layout error: found ) at line 2, column 1 without an explicit layout block."
+
     it "keeps the source name when the parser has no position" $
       checkError [] "" "<stdin>" Nothing "syntax error at end of file"
