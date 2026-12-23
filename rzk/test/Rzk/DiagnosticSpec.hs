@@ -4,6 +4,7 @@
 -- by `rzk typecheck --json`.
 module Rzk.DiagnosticSpec (spec) where
 
+import           Control.Monad              (forM_)
 import           Data.Aeson                 (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import           Data.List                  (isInfixOf)
@@ -87,6 +88,39 @@ spec = do
       checkBoth "#lang rzk-1\n#def ≥ : Unit := unit\n#postulate f : Unit → Unit → Unit\n#check f ≥ unit : Unit\n" []
     it "leaves an ordinary undefined name alone" $
       checkBoth "#lang rzk-1\n#check ≥ : Unit\n" ["TypeErrorUndefined"]
+
+  describe "unbound symbols in infix position" $ do
+    let source body = "#lang rzk-1\n" <> body <> "\n"
+        both body f = forM_ [diagnose, diagnoseWithNbE] $ \checker ->
+          f (checker (source body))
+    -- Nikolai Kudasov's example: inferring t first would compare U with CUBE.
+    forM_ [ ("+", "(x +) y"), ("−", "(x −) y"), ("≠", "(x ≠) y")
+          , ("∘", "(x ∘) y"), ("⊕", "(x ⊕) y"), ("==", "≡")
+          , ("&&", "∧"), ("∗", "×")
+          ] $ \(op, hint) ->
+      it ("reports " <> T.unpack op <> " at its own range without a fix") $ do
+        let body = "#def le (t s : 2) : TOPE := t " <> op <> " s"
+        both body $ \ds -> do
+          map diagnosticCode ds `shouldBe` ["TypeErrorUnboundInfix"]
+          forM_ ds $ \d -> do
+            diagnosticMessage d `shouldContain` ("undefined variable: " <> T.unpack op)
+            diagnosticMessage d `shouldContain` hint
+            (diagnosticLocation d >>= locationColumn) `shouldBe` Just 31
+            (diagnosticLocation d >>= locationEnd) `shouldBe` Just (2, 31 + T.length op)
+            quickFixes (source body) d `shouldBe` []
+    it "respects local and top-level bindings" $ do
+      both "#def test (f : Unit → Unit → Unit) (+ : Unit) : Unit := f + unit" $ \ds ->
+        map diagnosticCode ds `shouldBe` []
+      both "#def + (a b : Unit) : Unit := a\n#check + unit unit : Unit" $ \ds ->
+        map diagnosticCode ds `shouldBe` []
+    it "leaves ordinary names, holes and prefix uses alone" $ do
+      both "#def test (t s : Unit) : Unit := t missing s" $ \ds ->
+        map diagnosticCode ds `shouldBe` ["TypeErrorNotFunction"]
+      both "#def test (f : Unit → Unit → Unit) : Unit := f ?op unit" $ \ds ->
+        map diagnosticCode ds `shouldBe` ["hole"]
+      forM_ ["+ unit unit", "~t", "t-s", "t+s"] $ \term ->
+        both ("#check " <> term <> " : Unit") $ \ds ->
+          map diagnosticCode ds `shouldBe` ["TypeErrorUndefined"]
 
   describe "quick fixes" $ do
     let fixes checker src = concatMap (quickFixes src) (checker src)
