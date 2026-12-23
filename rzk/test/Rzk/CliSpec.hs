@@ -18,7 +18,8 @@ import           System.FilePath            (takeDirectory, takeExtension,
                                              (<.>), (</>))
 import           System.IO                  (hClose)
 import           System.Process             (CreateProcess (..), StdStream (CreatePipe),
-                                             proc, readProcessWithExitCode,
+                                             proc, readCreateProcessWithExitCode,
+                                             readProcessWithExitCode,
                                              waitForProcess, withCreateProcess)
 import           Test.Hspec
 
@@ -62,6 +63,48 @@ spec = do
         code `shouldNotBe` ExitSuccess
         out `shouldBe` ""
         err `shouldContain` "Usage:"
+
+  describe "input errors" $ do
+    let run dir args = readCreateProcessWithExitCode
+          (proc exe args) { cwd = Just ("test" </> "files" </> dir) } ""
+        missing = "missing-*.rzk"
+        cases :: [(FilePath, [FilePath], FilePath, String)]
+        cases = [ (".", [missing], missing, "No files match")
+                , ("unmatched-project", [], "rzk.yaml", "No files match")
+                , ("invalid-project", [], "rzk.yaml", "Invalid project configuration")
+                , ("empty-project", [], "rzk.yaml", "Expected at least one path in 'include'")
+                ]
+    forM_ cases $ \(dir, paths, file, reason) -> do
+      let label = if null paths then dir else missing
+      it ("reports " ++ label ++ " as a JSON input error") $ do
+        (code, out, err) <- run dir (["typecheck", "--json"] ++ paths)
+        code `shouldBe` ExitFailure 1
+        err `shouldNotContain` "CallStack"
+        case eitherDecodeStrict' (T.encodeUtf8 (T.pack out)) of
+          Right [d] | Just message <- parseMaybe (withObject "diagnostic" (.: "message")) d -> do
+            message `shouldContain` reason
+            d `shouldBe` object
+              [ "code" .= ("input-error" :: String)
+              , "severity" .= ("error" :: String)
+              , "message" .= message
+              , "location" .= object ["file" .= file, "line" .= Null, "column" .= Null]
+              , "hole" .= Null
+              ]
+          _ -> expectationFailure out
+      forM_ ["typecheck", "format"] $ \command ->
+        it ("reports " ++ label ++ " on stderr for " ++ command) $ do
+          (code, out, err) <- run dir (command : paths)
+          code `shouldBe` ExitFailure 1
+          out `shouldBe` ""
+          err `shouldContain` file
+          err `shouldContain` reason
+          err `shouldNotContain` "CallStack"
+    it "requires a file or project for format" $ do
+      (code, out, err) <- run "." ["format"]
+      code `shouldBe` ExitFailure 1
+      out `shouldBe` ""
+      err `shouldContain` "No paths given and no rzk.yaml found"
+      err `shouldNotContain` "CallStack"
 
   describe "typecheck --json" $ do
     let unfinished = "syntax error at line 2, column 30 before `;'"
