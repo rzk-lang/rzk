@@ -105,6 +105,8 @@ spec = do
           forM_ ds $ \d -> do
             diagnosticMessage d `shouldContain` ("undefined variable: " <> T.unpack op)
             diagnosticMessage d `shouldContain` hint
+            diagnosticMessage d `shouldContain` ("t " <> T.unpack op <> " s")
+            diagnosticMessage d `shouldNotContain` "?#"
             (diagnosticLocation d >>= locationColumn) `shouldBe` Just 31
             (diagnosticLocation d >>= locationEnd) `shouldBe` Just (2, 31 + T.length op)
             quickFixes (source body) d `shouldBe` []
