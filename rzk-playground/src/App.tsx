@@ -25,7 +25,7 @@ function Root({ typecheckedOnStartState }:
 
   const [text, setText] = useState("")
 
-  const [output, setOutput] = useState("Starting...");
+  const [output, setOutput] = useState<string>()
 
   const typecheck = useCallback(async () => {
     const result = await rzk.typecheck(text)
@@ -130,7 +130,7 @@ function Root({ typecheckedOnStartState }:
               </button>
               {version && <span>Rzk {version}</span>}
             </div>
-            <pre style={{ fontSize: 16 }}>{output}</pre>
+            <pre style={{ fontSize: 16 }}>{output ?? (version ? 'Ready.' : 'Starting...')}</pre>
           </Resizable>
         </div>
       </div>
