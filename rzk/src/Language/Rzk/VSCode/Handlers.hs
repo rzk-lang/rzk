@@ -11,6 +11,8 @@
 module Language.Rzk.VSCode.Handlers (
   typecheckFromConfigFile,
   diagnosticRange,
+  provideCodeActions,
+  quickFixActions,
   provideCompletions,
   provideSymbols,
   provideWorkspaceSymbols,
@@ -78,6 +80,7 @@ import           Language.Rzk.VSCode.Tokenize  (mergeTokens, tokenizeModule,
 import qualified Rzk.Diagnostic                as Diag
 import qualified Rzk.Format                    as Fmt
 import           Rzk.Project.Config            (ProjectConfig (include))
+import           Rzk.QuickFix                  (quickFixes)
 import           Rzk.TypeCheck
 import           Text.Read                     (readMaybe)
 
@@ -93,19 +96,17 @@ tryTypecheck action = try action >>= \case
     | Just cancelled <- fromException @ProgressCancelledException e -> throwIO cancelled
   result -> return result
 
--- | Given a list of file paths, reads them and parses them as Rzk modules,
---   returning the same list of file paths but with the parsed module (or parse error)
-parseFiles :: [FilePath] -> IO [(FilePath, Either T.Text Module)]
-parseFiles [] = pure []
-parseFiles (x:xs) = do
-  errOrMod <- parseModuleFile x
-  rest <- parseFiles xs
-  return $ (x, errOrMod) : rest
+-- | Keep the exact text that was parsed for checking proposed edits.
+parseFiles :: [FilePath] -> IO [(FilePath, Either T.Text (T.Text, Module))]
+parseFiles paths = forM paths $ \path -> do
+  src <- T.pack <$> readFile path
+  parsed <- parseModuleSafe src
+  pure (path, fmap ((,) src) parsed)
 
 -- | Given the list of possible modules returned by `parseFiles`, this segregates the errors
 --   from the successfully parsed modules and returns them in separate lists so the errors
 --   can be reported and the modules can be typechecked.
-collectErrors :: [(FilePath, Either T.Text Module)] -> ([(FilePath, T.Text)], [(FilePath, Module)])
+collectErrors :: [(FilePath, Either T.Text a)] -> ([(FilePath, T.Text)], [(FilePath, a)])
 collectErrors [] = ([], [])
 collectErrors ((path, result) : paths) =
   case result of
@@ -283,14 +284,14 @@ typecheckFromConfigFile = do
       -> (ProgressAmount -> LSP ())
       -> FilePath                -- ^ Workspace root (for progress messages).
       -> RzkTypecheckCache       -- ^ Cached results for the unchanged prefix.
-      -> [(FilePath, Module)]    -- ^ Modified modules, in project order.
+      -> [(FilePath, (T.Text, Module))] -- ^ Modified modules, in project order.
       -> LSP ()
     checkModulesInProject checker reportProgress rootPath cache modules = go (0 :: Int) cache modules
       where
         total = length modules
 
         go _ _ [] = return ()
-        go i checked ((path, module_) : rest) = do
+        go i checked ((path, (src, module_)) : rest) = do
           reportProgress (ProgressAmount
             (Just (fromIntegral (100 * i `div` total)))
             (Just (T.pack (makeRelative rootPath path))))
@@ -308,7 +309,12 @@ typecheckFromConfigFile = do
               publishModuleDiagnostics path [err]
               publishBlockedDiagnostics rootPath path (map fst rest)
             Right (Right entry) -> do
-              let checked' = checked ++ [(path, entry)]
+              let fixes = [ (d, fix)
+                          | d <- cachedModuleDiagnostics entry
+                          , (Diag.diagnosticLocation d >>= locationFilePath) == Just path
+                          , fix <- quickFixes src d ]
+                  snapshot = if null fixes then Nothing else Just (src, fixes)
+                  checked' = checked ++ [(path, entry { cachedModuleFixes = snapshot })]
               cacheTypecheckedModules checked'
               publishModuleDiagnostics path (cachedModuleDiagnostics entry)
               if cachedModuleHasErrors entry
@@ -365,27 +371,6 @@ typecheckFromConfigFile = do
           (Just [])                 -- related information
           Nothing                   -- data that is preserved between different calls
 
-    -- Map a structured library diagnostic to an LSP diagnostic, marking the
-    -- term it is about in the given source.
-    lspDiagnosticOf :: (Maybe LocationInfo -> Range) -> Diag.Diagnostic -> Diagnostic
-    lspDiagnosticOf rangeOf d = Diagnostic
-                      (rangeOf (Diag.diagnosticLocation d))
-                      (Just (lspSeverity (Diag.diagnosticSeverity d)))
-                      (Just (InR (T.pack (Diag.diagnosticCode d))))
-                      Nothing                   -- diagnostic description
-                      (Just "rzk")              -- A human-readable string describing the source of this diagnostic
-                      (T.pack (Diag.diagnosticMessage d))
-                      Nothing                   -- tags
-                      (Just [])                 -- related information
-                      Nothing                   -- data that is preserved between different calls
-
-    lspSeverity :: Diag.Severity -> DiagnosticSeverity
-    lspSeverity = \case
-      Diag.SeverityError       -> DiagnosticSeverity_Error
-      Diag.SeverityWarning     -> DiagnosticSeverity_Warning
-      Diag.SeverityInformation -> DiagnosticSeverity_Information
-      Diag.SeverityHint        -> DiagnosticSeverity_Hint
-
     diagnosticOfParseError :: Enc.AstralLines -> T.Text -> Diagnostic
     diagnosticOfParseError als err = Diagnostic (Enc.rangeToUtf16 als (Range (Position errLine errColumnStart) (Position errLine errColumnEnd)))
                       (Just DiagnosticSeverity_Error)
@@ -418,6 +403,70 @@ typecheckFromConfigFile = do
               columnStart' <- readMaybe (takeWhile isDigit columnStr')
               return (line' - 1, columnStart', columnStart' + fromIntegral (length token) - 2)
             _ -> Nothing
+
+-- Map a structured library diagnostic to an LSP diagnostic, marking the
+-- term it is about in the given source.
+lspDiagnosticOf :: (Maybe LocationInfo -> Range) -> Diag.Diagnostic -> Diagnostic
+lspDiagnosticOf rangeOf d = Diagnostic
+                  (rangeOf (Diag.diagnosticLocation d))
+                  (Just (lspSeverity (Diag.diagnosticSeverity d)))
+                  (Just (InR (T.pack (Diag.diagnosticCode d))))
+                  Nothing                   -- diagnostic description
+                  (Just "rzk")              -- A human-readable string describing the source of this diagnostic
+                  (T.pack (Diag.diagnosticMessage d))
+                  Nothing                   -- tags
+                  (Just [])                 -- related information
+                  Nothing                   -- data that is preserved between different calls
+
+lspSeverity :: Diag.Severity -> DiagnosticSeverity
+lspSeverity = \case
+  Diag.SeverityError       -> DiagnosticSeverity_Error
+  Diag.SeverityWarning     -> DiagnosticSeverity_Warning
+  Diag.SeverityInformation -> DiagnosticSeverity_Information
+  Diag.SeverityHint        -> DiagnosticSeverity_Hint
+
+-- | LSP 3.17, textDocument/codeAction. Only offer edits from the checked
+-- snapshot while the open document still matches it.
+provideCodeActions :: Handler LSP 'Method_TextDocumentCodeAction
+provideCodeActions req res = do
+  let CodeActionParams _ _ (TextDocumentIdentifier doc) requested (CodeActionContext _ requestedKinds _) =
+        req ^. params
+  cache <- getCachedTypecheckedModules
+  buffer <- getVirtualFile (toNormalizedUri doc)
+  let actions = do
+        path <- uriToFilePath doc
+        entry <- lookup path cache
+        snapshot <- cachedModuleFixes entry
+        current <- virtualFileText <$> buffer
+        pure (quickFixActions doc requested requestedKinds current snapshot)
+  res (Right (InL (map InR (fromMaybe [] actions))))
+
+quickFixActions :: Uri -> Range -> Maybe [CodeActionKind] -> T.Text
+                -> (T.Text, [(Diag.Diagnostic, Diag.QuickFix)]) -> [CodeAction]
+quickFixActions doc (Range a b) requestedKinds current (src, fixes)
+  | Just kinds <- requestedKinds, not (any (`elem` [CodeActionKind_Empty, CodeActionKind_QuickFix]) kinds) = []
+  | normalise current /= normalise src = []
+  | otherwise =
+      [ CodeAction
+          { LSP._title = Diag.fixTitle fix
+          , LSP._kind = Just CodeActionKind_QuickFix
+          , LSP._diagnostics = Just [lspDiagnosticOf rangeOf d]
+          , LSP._isPreferred = Nothing
+          , LSP._disabled = Nothing
+          , LSP._edit = Just (WorkspaceEdit (Just (Map.singleton doc [edit])) Nothing Nothing)
+          , LSP._command = Nothing
+          , LSP._data_ = Nothing
+          }
+      | (d, fix) <- fixes
+      , Just loc <- [Diag.diagnosticLocation d]
+      , let bounds = (Diag.fixStart fix, Diag.fixEnd fix)
+            range@(Range start end) = rangeOf (Just (atRange (Just bounds) loc))
+      , if a == b then start <= a && a < end else a < end && start < b
+      , let edit = TextEdit range (Diag.fixReplacement fix)
+      ]
+  where
+    normalise = T.replace "\r\n" "\n"
+    rangeOf = diagnosticRange (normalise src)
 
 instance Default T.Text where def = ""
 instance Default CompletionItem

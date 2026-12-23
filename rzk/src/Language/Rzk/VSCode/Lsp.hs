@@ -40,6 +40,7 @@ handlers =
     -- cancels the corresponding withProgress action); the empty handler only
     -- silences the missing-handler warning.
     , notificationHandler SMethod_WindowWorkDoneProgressCancel $ const $ pure ()
+    , requestHandler SMethod_TextDocumentCodeAction provideCodeActions
     , requestHandler SMethod_TextDocumentHover provideHover
     , requestHandler SMethod_TextDocumentDocumentSymbol provideSymbols
     , requestHandler SMethod_WorkspaceSymbol provideWorkspaceSymbols
