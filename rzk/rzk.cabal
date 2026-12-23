@@ -864,6 +864,7 @@ library
       Rzk.Infix
       Rzk.Location
       Rzk.Main
+      Rzk.Parse
       Rzk.Project.Config
       Rzk.QuickFix
       Rzk.Render.Geometry

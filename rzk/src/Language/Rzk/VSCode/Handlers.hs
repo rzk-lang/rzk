@@ -5,7 +5,6 @@
 {-# LANGUAGE OverloadedStrings   #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications    #-}
-{-# LANGUAGE ViewPatterns        #-}
 {-# LANGUAGE RecordWildCards     #-}
 
 module Language.Rzk.VSCode.Handlers (
@@ -60,7 +59,6 @@ import           Language.LSP.VFS              (virtualFileText)
 import           System.FilePath               (makeRelative, (</>))
 import           System.FilePath.Glob          (compile, globDir)
 
-import           Data.Char                     (isDigit)
 import           Language.Rzk.Foil.Names       (RzkPosition (RzkPosition), rzkLineCol,
                                                 VarIdent (getVarIdent))
 import           Language.Rzk.Syntax           (Module, Term,
@@ -79,10 +77,10 @@ import           Language.Rzk.VSCode.Tokenize  (mergeTokens, tokenizeModule,
                                                 tokenizeSyntaxSymbols)
 import qualified Rzk.Diagnostic                as Diag
 import qualified Rzk.Format                    as Fmt
+import           Rzk.Parse                     (parseWithDiagnostics)
 import           Rzk.Project.Config            (ProjectConfig (include))
 import           Rzk.QuickFix                  (quickFixes)
 import           Rzk.TypeCheck
-import           Text.Read                     (readMaybe)
 
 -- | Like 'try', but re-throws asynchronous exceptions (a worker restart) and
 -- 'ProgressCancelledException' (a client-side progress cancel; delivered by
@@ -97,16 +95,16 @@ tryTypecheck action = try action >>= \case
   result -> return result
 
 -- | Keep the exact text that was parsed for checking proposed edits.
-parseFiles :: [FilePath] -> IO [(FilePath, Either T.Text (T.Text, Module))]
+parseFiles :: [FilePath] -> IO [(FilePath, Either Diag.Diagnostic (T.Text, Module))]
 parseFiles paths = forM paths $ \path -> do
   src <- T.pack <$> readFile path
-  parsed <- parseModuleSafe src
+  parsed <- parseWithDiagnostics path src
   pure (path, fmap ((,) src) parsed)
 
 -- | Given the list of possible modules returned by `parseFiles`, this segregates the errors
 --   from the successfully parsed modules and returns them in separate lists so the errors
 --   can be reported and the modules can be typechecked.
-collectErrors :: [(FilePath, Either T.Text a)] -> ([(FilePath, T.Text)], [(FilePath, a)])
+collectErrors :: [(FilePath, Either e a)] -> ([(FilePath, e)], [(FilePath, a)])
 collectErrors [] = ([], [])
 collectErrors ((path, result) : paths) =
   case result of
@@ -167,7 +165,8 @@ diagnosticRange src = Enc.rangeToUtf16 als . rangeOf
       in Range start end
     rangeOf loc =
       let line = fromIntegral (fromMaybe 1 (loc >>= locationLine) - 1)
-      in Range (Position line 0) (Position line 99)
+          width = T.length (lineOf (fromIntegral line))
+      in Range (Position line 0) (Position line (fromIntegral width))
 
     point (line, col) =
       let l = line - 1
@@ -264,10 +263,8 @@ typecheckFromConfigFile = do
           publishBlockedDiagnostics rootPath path (map fst inputs)
         _ -> do
           let (parseErrors, parsedModules) = collectErrors inputs
-          forM_ parseErrors $ \(path, err) -> do
-            als <- astralLinesOfFile path
-            publishDiagnostics maxDiagnosticCount (filePathToNormalizedUri path) Nothing
-              (partitionBySource [diagnosticOfParseError als err])
+          forM_ parseErrors $ \(path, err) ->
+            publishModuleDiagnostics path [err]
 
           case parseErrors of
             [] -> pure ()
@@ -370,39 +367,6 @@ typecheckFromConfigFile = do
           Nothing                   -- tags
           (Just [])                 -- related information
           Nothing                   -- data that is preserved between different calls
-
-    diagnosticOfParseError :: Enc.AstralLines -> T.Text -> Diagnostic
-    diagnosticOfParseError als err = Diagnostic (Enc.rangeToUtf16 als (Range (Position errLine errColumnStart) (Position errLine errColumnEnd)))
-                      (Just DiagnosticSeverity_Error)
-                      (Just $ InR "parse-error")
-                      Nothing
-                      (Just "rzk")
-                      err
-                      Nothing
-                      (Just [])
-                      Nothing
-      where
-        errStr = T.unpack err
-        (errLine, errColumnStart, errColumnEnd) = fromMaybe (0, 0, 0) $
-          case words errStr of
-            -- Happy parse error
-            (take 9 -> ["syntax", "error", "at", "line", lineStr, "column", columnStr, "before", token]) -> do
-              line <- readMaybe (takeWhile isDigit lineStr)
-              columnStart <- readMaybe (takeWhile isDigit columnStr)
-              return (line - 1, columnStart - 1, columnStart + fromIntegral (length token) - 3)
-            -- Happy parse error due to lexer error
-            (take 7 -> ["syntax", "error", "at", "line", lineStr, "column", columnStr]) -> do
-              line <- readMaybe (takeWhile isDigit lineStr)
-              columnStart <- readMaybe (takeWhile isDigit columnStr)
-              return (line - 1, columnStart - 1, columnStart - 1)
-            -- BNFC layout resolver error
-            (take 14 -> ["Layout", "error", "at", "line", _lineStr, "column", _columnStr, "found", token, "at", "line", lineStr', "column", columnStr']) -> do
-              -- line <- readMaybe (takeWhile isDigit lineStr)
-              -- columnStart <- readMaybe (takeWhile isDigit columnStr)
-              line' <- readMaybe (takeWhile isDigit lineStr')
-              columnStart' <- readMaybe (takeWhile isDigit columnStr')
-              return (line' - 1, columnStart', columnStart' + fromIntegral (length token) - 2)
-            _ -> Nothing
 
 -- Map a structured library diagnostic to an LSP diagnostic, marking the
 -- term it is about in the given source.

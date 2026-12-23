@@ -13,6 +13,7 @@ import qualified Data.Text                  as T
 import qualified Language.Rzk.Syntax        as Rzk
 import qualified Rzk.Check                 as NbE
 import           Rzk.Diagnostic
+import           Rzk.Parse                  (parseWithDiagnostics)
 import           Rzk.QuickFix               (quickFixes)
 import           Rzk.TypeCheck
 
@@ -39,6 +40,35 @@ diagnoseWithNbE src =
 
 spec :: Spec
 spec = do
+  describe "parse errors" $ do
+    let parse body = parseWithDiagnostics "example.rzk"
+          ("#lang rzk-1\n#def f (t s : 2) : TOPE := (" <> body <> ")\n")
+        check body start end message = parse body >>= either
+          (\d -> do
+            diagnosticCode d `shouldBe` "parse-error"
+            diagnosticLocation d `shouldBe` Just
+              (atRange (Just ((2, start), (2, end))) (fileLocation "example.rzk"))
+            diagnosticMessage d `shouldContain` message)
+          (const (expectationFailure "Expected a parse error"))
+    it "marks a failed token from its start" $ do
+      check "1 - t" 31 32 "unexpected `-'"
+      check "t < s" 31 32 "unexpected `<'"
+    it "identifies the whole unsupported spelling" $ do
+      check "t >= s" 31 33 "unexpected `>='"
+      check "t \\land s" 31 36 "conjunction of topes"
+      check "t \\landscape s" 31 32 "before `\\'"
+    it "points to a comparison missing its right operand" $ do
+      check "t ≤" 31 32 "expected a right operand after `≤'"
+      check "t <=" 31 33 "expected a right operand after `<='"
+    it "preserves a syntax error before a later lexical error" $
+      check "t ; -" 31 32 "before `;'"
+    it "uses the location of the unmatched delimiter even with more input" $
+      check "t ≤ s)) U" 35 36 "found ) at line 2, column 35"
+    it "leaves symbolic names for the checker" $
+      forM_ ["~t", "t+s", "t + s", "t − s", "t ≥ s", "comp-is-segal", "t -> s",
+             "\\land -> land", "t -- -\n  "] $ \body ->
+        parse body >>= either (expectationFailure . diagnosticMessage) (const (pure ()))
+
   -- Adapted from work-diagonal in Nikolai Kudasov's VeHa tutorial.
   describe "the diagonal of an unfinished square" $ do
     let cell = T.unlines
