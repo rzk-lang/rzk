@@ -9,3 +9,17 @@
 :root {
   --md-code-font: "JuliaMono";
 }
+
+/* pygments-rzk uses .o for operators, .na for modalities, and .nl for holes. */
+.language-rzk .o,
+.language-rzk .na {
+  color: var(--md-code-fg-color);
+}
+
+.language-rzk .na {
+  font-weight: bold;
+}
+
+.language-rzk .nl {
+  color: var(--md-code-hl-special-color);
+}
