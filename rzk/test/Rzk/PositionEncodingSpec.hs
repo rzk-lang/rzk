@@ -56,6 +56,17 @@ spec = do
           marked `shouldBe` Range (Position 0 4) (Position 0 9)
           Map.lookup doc changes `shouldBe` Just [LSP.TextEdit marked "s ≤ t"]
         _ -> expectationFailure "expected one quick fix"
+    it "offers point equality on either operand and edits only the operator" $ do
+      let text = "\t𝕀 t = s"
+          err = d { D.diagnosticCode = "TypeErrorPointEquality" }
+          checked = (text, [(err, fix) | fix <- quickFixes text err])
+          at c = quickFixActions doc (cursor c) Nothing text checked
+          edit = LSP.TextEdit (Range (Position 0 6) (Position 0 7)) "≡"
+      mapM_ (\c -> case at c of
+        [LSP.CodeAction { LSP._edit = Just (LSP.WorkspaceEdit (Just changes) _ _) }] ->
+          Map.lookup doc changes `shouldBe` Just [edit]
+        _ -> expectationFailure "expected one point equality fix") [4, 6, 8]
+      at 9 `shouldBe` []
     it "skips unrelated requests and stale buffers" $ do
       actions (cursor 9) Nothing src `shouldBe` []
       actions (cursor 6) (Just [LSP.CodeActionKind_Refactor]) src `shouldBe` []

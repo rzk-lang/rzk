@@ -460,7 +460,12 @@ quickFixActions doc (Range a b) requestedKinds current (src, fixes)
       | (d, fix) <- fixes
       , Just loc <- [Diag.diagnosticLocation d]
       , let bounds = (Diag.fixStart fix, Diag.fixEnd fix)
-            range@(Range start end) = rangeOf (Just (atRange (Just bounds) loc))
+            range = rangeOf (Just (atRange (Just bounds) loc))
+            -- An error marks the whole expression even if only its operator
+            -- changes. Keep simplifications local to the binder they edit.
+            Range start end = case Diag.diagnosticSeverity d of
+              Diag.SeverityError -> rangeOf (Just loc)
+              _ -> range
       , if a == b then start <= a && a < end else a < end && start < b
       , let edit = TextEdit range (Diag.fixReplacement fix)
       ]
