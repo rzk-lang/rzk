@@ -121,7 +121,15 @@ spec = do
           out `shouldBe` ""
           err `shouldContain` file
           err `shouldContain` reason
+          err `shouldNotContain` "Usage:"
           err `shouldNotContain` "CallStack"
+
+    it "does not fall back to the local project when the selected file is missing" $ do
+      (code, _, err) <- run "invalid-project" ["typecheck", "--rzk-yaml=missing.yaml"]
+      code `shouldBe` ExitFailure 1
+      err `shouldContain` "missing.yaml"
+      err `shouldNotContain` "Invalid project configuration"
+
     it "requires a file or project for format" $ do
       (code, out, err) <- run "." ["format"]
       code `shouldBe` ExitFailure 1

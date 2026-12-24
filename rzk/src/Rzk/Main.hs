@@ -9,6 +9,7 @@ import           Control.Monad        (forM, when)
 import           Control.Monad.Except (ExceptT (..), runExceptT,
                                        throwError, withExceptT)
 import           Control.Monad.IO.Class (liftIO)
+import qualified Data.ByteString      as BS
 import           Data.List            (sort)
 import           Data.Maybe           (fromMaybe)
 import qualified Data.Text            as T
@@ -83,10 +84,12 @@ globNonEmpty :: FilePath -> IO [FilePath]
 globNonEmpty = runInput . expandPattern Nothing
 
 readProject :: FilePath -> ExceptT ParseError IO [FilePath]
-readProject path = readInput path (Yaml.decodeFileEither @ProjectConfig path) >>= \case
-  Left err -> throwError (InputError path
-    (path <> ": Invalid project configuration\n" <> Yaml.prettyPrintParseException err))
-  Right config -> pure (include config)
+readProject path = do
+  contents <- readInput path (BS.readFile path)
+  case Yaml.decodeEither' @ProjectConfig contents of
+    Left err -> throwError (InputError path
+      (path <> ": Invalid project configuration\n" <> Yaml.prettyPrintParseException err))
+    Right config -> pure (include config)
 
 extractFilesFromRzkYaml :: FilePath -> IO [FilePath]
 extractFilesFromRzkYaml = runInput . readProject
