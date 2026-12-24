@@ -1,0 +1,9 @@
+#lang rzk-1
+
+#assume A : U
+#assume outer : Unit
+#section inner
+#assume x : A
+#compute-nf x
+#check outer : Unit
+#end inner
