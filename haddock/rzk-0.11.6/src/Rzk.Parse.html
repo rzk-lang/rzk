@@ -1,0 +1,420 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE OverloadedStrings #-}</span><span>
+</span><span id="line-2"></span><span>
+</span><span id="line-3"></span><span class="annot"><span class="hs-comment">-- | Source ranges for errors from the BNFC lexer, layout resolver, and parser.</span></span><span>
+</span><span id="line-4"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Rzk.Parse.html"><span class="hs-identifier">Rzk.Parse</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Parse.html#parseWithDiagnostics"><span class="hs-identifier">parseWithDiagnostics</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Parse.html#parseModuleWithDiagnostics"><span class="hs-identifier">parseModuleWithDiagnostics</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-5"></span><span>
+</span><span id="line-6"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Exception</span></span><span>       </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">ErrorCall</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">catchJust</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">evaluate</span></span><span class="hs-special">)</span><span>
+</span><span id="line-7"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.Bifunctor</span></span><span>          </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">first</span></span><span class="hs-special">)</span><span>
+</span><span id="line-8"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.List</span></span><span>               </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">isPrefixOf</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">isSuffixOf</span></span><span class="hs-special">)</span><span>
+</span><span id="line-9"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.Text</span></span><span>               </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">T</span></span><span>
+</span><span id="line-10"></span><span>
+</span><span id="line-11"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.html"><span class="hs-identifier">Language.Rzk.Syntax</span></a></span><span>     </span><span class="hs-keyword">as</span><span> </span><span class="annot"><a href="Rzk.html"><span class="hs-identifier">Rzk</span></a></span><span>
+</span><span id="line-12"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html"><span class="hs-identifier">Language.Rzk.Syntax.Lex</span></a></span><span> </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Lex</span></span><span>
+</span><span id="line-13"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Diagnostic.html"><span class="hs-identifier">Rzk.Diagnostic</span></a></span><span>          </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier">Diagnostic</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#diagnoseParseError"><span class="hs-identifier">diagnoseParseError</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-14"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Location.html"><span class="hs-identifier">Rzk.Location</span></a></span><span>
+</span><span id="line-15"></span><span>
+</span><span id="line-16"></span><span class="annot"><span class="hs-comment">-- | Also handle the exceptions BNFC throws for unmatched closing delimiters.</span></span><span>
+</span><span id="line-17"></span><span class="annot"><a href="Rzk.Parse.html#parseWithDiagnostics"><span class="hs-identifier hs-type">parseWithDiagnostics</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier hs-type">Diagnostic</span></a></span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-18"></span><span id="parseWithDiagnostics"><span class="annot"><span class="annottext">parseWithDiagnostics :: FilePath -&gt; Text -&gt; IO (Either Diagnostic Module)
+</span><a href="Rzk.Parse.html#parseWithDiagnostics"><span class="hs-identifier hs-var hs-var">parseWithDiagnostics</span></a></span></span><span> </span><span id="local-6989586621680475843"><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475843"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680475844"><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475844"><span class="hs-identifier hs-var">source</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-19"></span><span>  </span><span class="annot"><span class="annottext">(ErrorCall -&gt; Maybe FilePath)
+-&gt; IO (Either Diagnostic Module)
+-&gt; (FilePath -&gt; IO (Either Diagnostic Module))
+-&gt; IO (Either Diagnostic Module)
+forall e b a.
+Exception e =&gt;
+(e -&gt; Maybe b) -&gt; IO a -&gt; (b -&gt; IO a) -&gt; IO a
+</span><span class="hs-identifier hs-var">catchJust</span></span><span> </span><span class="annot"><span class="annottext">ErrorCall -&gt; Maybe FilePath
+</span><a href="#local-6989586621680475845"><span class="hs-identifier hs-var">layoutError</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Either Diagnostic Module -&gt; IO (Either Diagnostic Module)
+forall a. a -&gt; IO a
+</span><span class="hs-identifier hs-var">evaluate</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">FilePath -&gt; Text -&gt; Either Diagnostic Module
+</span><a href="Rzk.Parse.html#parseModuleWithDiagnostics"><span class="hs-identifier hs-var">parseModuleWithDiagnostics</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475843"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475844"><span class="hs-identifier hs-var">source</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-20"></span><span>    </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Either Diagnostic Module -&gt; IO (Either Diagnostic Module)
+forall a. a -&gt; IO a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="annot"><span class="annottext">(Either Diagnostic Module -&gt; IO (Either Diagnostic Module))
+-&gt; (FilePath -&gt; Either Diagnostic Module)
+-&gt; FilePath
+-&gt; IO (Either Diagnostic Module)
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">Diagnostic -&gt; Either Diagnostic Module
+forall a b. a -&gt; Either a b
+</span><span class="hs-identifier hs-var">Left</span></span><span> </span><span class="annot"><span class="annottext">(Diagnostic -&gt; Either Diagnostic Module)
+-&gt; (FilePath -&gt; Diagnostic) -&gt; FilePath -&gt; Either Diagnostic Module
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; Text -&gt; FilePath -&gt; Diagnostic
+</span><a href="Rzk.Parse.html#diagnoseModuleError"><span class="hs-identifier hs-var">diagnoseModuleError</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475843"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475844"><span class="hs-identifier hs-var">source</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-22"></span><span>    </span><span id="local-6989586621680475845"><span class="annot"><span class="annottext">layoutError :: ErrorCall -&gt; Maybe FilePath
+</span><a href="#local-6989586621680475845"><span class="hs-identifier hs-var hs-var">layoutError</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">ErrorCall</span></span><span> </span><span id="local-6989586621680475854"><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475854"><span class="hs-identifier hs-var">msg</span></a></span></span><span class="hs-special">)</span><span>
+</span><span id="line-23"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;Layout error&quot;</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; Bool
+forall a. Eq a =&gt; [a] -&gt; [a] -&gt; Bool
+</span><span class="hs-operator hs-var">`isPrefixOf`</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475854"><span class="hs-identifier hs-var">msg</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; Maybe FilePath
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475854"><span class="hs-identifier hs-var">msg</span></a></span><span>
+</span><span id="line-24"></span><span>      </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe FilePath
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-25"></span><span>
+</span><span id="line-26"></span><span class="hs-comment">-- | Like 'Rzk.parseModule', this can throw a layout error. Prefer</span><span>
+</span><span id="line-27"></span><span class="hs-comment">-- 'parseWithDiagnostics' when checking user input in IO.</span><span>
+</span><span id="line-28"></span><span class="annot"><a href="Rzk.Parse.html#parseModuleWithDiagnostics"><span class="hs-identifier hs-type">parseModuleWithDiagnostics</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier hs-type">Diagnostic</span></a></span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span>
+</span><span id="line-29"></span><span id="parseModuleWithDiagnostics"><span class="annot"><span class="annottext">parseModuleWithDiagnostics :: FilePath -&gt; Text -&gt; Either Diagnostic Module
+</span><a href="Rzk.Parse.html#parseModuleWithDiagnostics"><span class="hs-identifier hs-var hs-var">parseModuleWithDiagnostics</span></a></span></span><span> </span><span id="local-6989586621680475856"><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475856"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680475857"><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475857"><span class="hs-identifier hs-var">source</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-30"></span><span>  </span><span class="annot"><span class="annottext">(Text -&gt; Diagnostic)
+-&gt; Either Text Module -&gt; Either Diagnostic Module
+forall a b c. (a -&gt; b) -&gt; Either a c -&gt; Either b c
+forall (p :: * -&gt; * -&gt; *) a b c.
+Bifunctor p =&gt;
+(a -&gt; b) -&gt; p a c -&gt; p b c
+</span><span class="hs-identifier hs-var">first</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">FilePath -&gt; Text -&gt; FilePath -&gt; Diagnostic
+</span><a href="Rzk.Parse.html#diagnoseModuleError"><span class="hs-identifier hs-var">diagnoseModuleError</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475856"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475857"><span class="hs-identifier hs-var">source</span></a></span><span> </span><span class="annot"><span class="annottext">(FilePath -&gt; Diagnostic)
+-&gt; (Text -&gt; FilePath) -&gt; Text -&gt; Diagnostic
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">Text -&gt; FilePath
+</span><span class="hs-identifier hs-var">T.unpack</span></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Text -&gt; Either Text Module
+</span><a href="Language.Rzk.Syntax.html#parseModule"><span class="hs-identifier hs-var">Rzk.parseModule</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475857"><span class="hs-identifier hs-var">source</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-31"></span><span>
+</span><span id="line-32"></span><span class="hs-comment">-- Only scan the tokens again on failure.</span><span>
+</span><span id="line-33"></span><span class="annot"><a href="Rzk.Parse.html#diagnoseModuleError"><span class="hs-identifier hs-type">diagnoseModuleError</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier hs-type">Diagnostic</span></a></span><span>
+</span><span id="line-34"></span><span id="diagnoseModuleError"><span class="annot"><span class="annottext">diagnoseModuleError :: FilePath -&gt; Text -&gt; FilePath -&gt; Diagnostic
+</span><a href="Rzk.Parse.html#diagnoseModuleError"><span class="hs-identifier hs-var hs-var">diagnoseModuleError</span></a></span></span><span> </span><span id="local-6989586621680475859"><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475859"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680475860"><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475860"><span class="hs-identifier hs-var">source</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Diagnostic -&gt; Diagnostic
+</span><a href="#local-6989586621680475861"><span class="hs-identifier hs-var">locate</span></a></span><span> </span><span class="annot"><span class="annottext">(Diagnostic -&gt; Diagnostic)
+-&gt; (FilePath -&gt; Diagnostic) -&gt; FilePath -&gt; Diagnostic
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; Diagnostic
+</span><a href="Rzk.Diagnostic.html#diagnoseParseError"><span class="hs-identifier hs-var">diagnoseParseError</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475859"><span class="hs-identifier hs-var">path</span></a></span><span>
+</span><span id="line-35"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-36"></span><span>    </span><span id="local-6989586621680475861"><span class="annot"><span class="annottext">locate :: Diagnostic -&gt; Diagnostic
+</span><a href="#local-6989586621680475861"><span class="hs-identifier hs-var hs-var">locate</span></a></span></span><span> </span><span id="local-6989586621680475864"><span class="annot"><span class="annottext">d :: Diagnostic
+</span><a href="#local-6989586621680475864"><span class="hs-identifier hs-var">d</span></a></span></span><span class="hs-glyph">@</span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier hs-type">Diagnostic</span></a></span><span> </span><span class="hs-special">{</span><span> </span><span class="annot"><span class="annottext">diagnosticLocation :: Diagnostic -&gt; Maybe LocationInfo
+</span><a href="Rzk.Diagnostic.html#diagnosticLocation"><span class="hs-identifier hs-var">diagnosticLocation</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680475867"><span class="annot"><span class="annottext">loc :: LocationInfo
+</span><a href="#local-6989586621680475867"><span class="hs-identifier hs-var">loc</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe FilePath
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680475869"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475869"><span class="hs-identifier hs-var">line</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680475870"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475870"><span class="hs-identifier hs-var">col</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-special">}</span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-37"></span><span>      </span><span class="annot"><span class="annottext">Maybe Token -&gt; AlexInput -&gt; Diagnostic
+</span><a href="#local-6989586621680475871"><span class="hs-identifier hs-var">scan</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe Token
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Posn
+</span><a href="Language.Rzk.Syntax.Lex.html#alexStartPos"><span class="hs-identifier hs-var">Lex.alexStartPos</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Char
+</span><span class="hs-char">'\n'</span></span><span class="hs-special">,</span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Text -&gt; Text -&gt; Text
+</span><a href="Language.Rzk.Syntax.html#tryExtractMarkdownCodeBlocks"><span class="hs-identifier hs-var">Rzk.tryExtractMarkdownCodeBlocks</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;rzk&quot;</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475860"><span class="hs-identifier hs-var">source</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-38"></span><span>      </span><span class="hs-keyword">where</span><span>
+</span><span id="line-39"></span><span>        </span><span id="local-6989586621680475874"><span class="annot"><span class="annottext">target :: (Int, Int)
+</span><a href="#local-6989586621680475874"><span class="hs-identifier hs-var hs-var">target</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475869"><span class="hs-identifier hs-var">line</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475870"><span class="hs-identifier hs-var">col</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-40"></span><span>        </span><span id="local-6989586621680475875"><span class="annot"><span class="annottext">report :: Posn -&gt; Posn -&gt; FilePath -&gt; Diagnostic
+</span><a href="#local-6989586621680475875"><span class="hs-identifier hs-var hs-var">report</span></a></span></span><span> </span><span id="local-6989586621680475876"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475876"><span class="hs-identifier hs-var">start</span></a></span></span><span> </span><span id="local-6989586621680475877"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475877"><span class="hs-identifier hs-var">end</span></a></span></span><span> </span><span id="local-6989586621680475878"><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475878"><span class="hs-identifier hs-var">message</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680475864"><span class="hs-identifier hs-var">d</span></a></span><span>
+</span><span id="line-41"></span><span>          </span><span class="hs-special">{</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#diagnosticLocation"><span class="hs-identifier hs-var">diagnosticLocation</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Location.html#atRange"><span class="hs-identifier hs-type">atRange</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#posLineCol"><span class="hs-identifier hs-type">Lex.posLineCol</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680475876"><span class="hs-identifier hs-type">start</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#posLineCol"><span class="hs-identifier hs-type">Lex.posLineCol</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680475877"><span class="hs-identifier hs-type">end</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><a href="#local-6989586621680475867"><span class="hs-identifier hs-type">loc</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-42"></span><span>          </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#diagnosticMessage"><span class="hs-identifier hs-var">diagnosticMessage</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="#local-6989586621680475878"><span class="hs-identifier hs-type">message</span></a></span><span>
+</span><span id="line-43"></span><span>          </span><span class="hs-special">}</span><span>
+</span><span id="line-44"></span><span>
+</span><span id="line-45"></span><span>        </span><span id="local-6989586621680475871"><span class="annot"><span class="annottext">scan :: Maybe Token -&gt; AlexInput -&gt; Diagnostic
+</span><a href="#local-6989586621680475871"><span class="hs-identifier hs-var hs-var">scan</span></a></span></span><span> </span><span id="local-6989586621680475899"><span class="annot"><span class="annottext">Maybe Token
+</span><a href="#local-6989586621680475899"><span class="hs-identifier hs-var">prev</span></a></span></span><span> </span><span id="local-6989586621680475900"><span class="annot"><span class="annottext">input :: AlexInput
+</span><a href="#local-6989586621680475900"><span class="hs-identifier hs-var">input</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span id="local-6989586621680475901"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475901"><span class="hs-identifier hs-var">start</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Char
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[Byte]
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680475902"><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475902"><span class="hs-identifier hs-var">rest</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">AlexInput -&gt; Int -&gt; AlexReturn (Posn -&gt; Posn -&gt; Text -&gt; Token)
+</span><a href="Language.Rzk.Syntax.Lex.html#alexScan"><span class="hs-identifier hs-var">Lex.alexScan</span></a></span><span> </span><span class="annot"><span class="annottext">AlexInput
+</span><a href="#local-6989586621680475900"><span class="hs-identifier hs-var">input</span></a></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">0</span></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-46"></span><span>          </span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#AlexSkip"><span class="hs-identifier hs-type">Lex.AlexSkip</span></a></span><span> </span><span id="local-6989586621680475905"><span class="annot"><span class="annottext">AlexInput
+</span><a href="#local-6989586621680475905"><span class="hs-identifier hs-var">next</span></a></span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Maybe Token -&gt; AlexInput -&gt; Diagnostic
+</span><a href="#local-6989586621680475871"><span class="hs-identifier hs-var">scan</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe Token
+</span><a href="#local-6989586621680475899"><span class="hs-identifier hs-var">prev</span></a></span><span> </span><span class="annot"><span class="annottext">AlexInput
+</span><a href="#local-6989586621680475905"><span class="hs-identifier hs-var">next</span></a></span><span>
+</span><span id="line-47"></span><span>          </span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#AlexToken"><span class="hs-identifier hs-type">Lex.AlexToken</span></a></span><span> </span><span id="local-6989586621680475907"><span class="annot"><span class="annottext">next :: AlexInput
+</span><a href="#local-6989586621680475907"><span class="hs-identifier hs-var">next</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span id="local-6989586621680475908"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475908"><span class="hs-identifier hs-var">end</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Char
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[Byte]
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621680475909"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475909"><span class="hs-identifier hs-var">len</span></a></span></span><span> </span><span id="local-6989586621680475910"><span class="annot"><span class="annottext">Posn -&gt; Posn -&gt; Text -&gt; Token
+</span><a href="#local-6989586621680475910"><span class="hs-identifier hs-var">action</span></a></span></span><span>
+</span><span id="line-48"></span><span>            </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Posn -&gt; (Int, Int)
+</span><a href="Language.Rzk.Syntax.Lex.html#posLineCol"><span class="hs-identifier hs-var">Lex.posLineCol</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475901"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">(Int, Int) -&gt; (Int, Int) -&gt; Bool
+forall a. Ord a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">&lt;</span></span><span> </span><span class="annot"><span class="annottext">(Int, Int)
+</span><a href="#local-6989586621680475874"><span class="hs-identifier hs-var">target</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-49"></span><span>                </span><span class="annot"><span class="annottext">Maybe Token -&gt; AlexInput -&gt; Diagnostic
+</span><a href="#local-6989586621680475871"><span class="hs-identifier hs-var">scan</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Token -&gt; Maybe Token
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Posn -&gt; Posn -&gt; Text -&gt; Token
+</span><a href="#local-6989586621680475910"><span class="hs-identifier hs-var">action</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475901"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475908"><span class="hs-identifier hs-var">end</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int -&gt; Text -&gt; Text
+</span><span class="hs-identifier hs-var">T.take</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475909"><span class="hs-identifier hs-var">len</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475902"><span class="hs-identifier hs-var">rest</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">AlexInput
+</span><a href="#local-6989586621680475907"><span class="hs-identifier hs-var">next</span></a></span><span>
+</span><span id="line-50"></span><span>            </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Posn -&gt; (Int, Int)
+</span><a href="Language.Rzk.Syntax.Lex.html#posLineCol"><span class="hs-identifier hs-var">Lex.posLineCol</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475901"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">(Int, Int) -&gt; (Int, Int) -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">(Int, Int)
+</span><a href="#local-6989586621680475874"><span class="hs-identifier hs-var">target</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-51"></span><span>                </span><span class="annot"><span class="annottext">Maybe Token -&gt; Posn -&gt; Posn -&gt; Text -&gt; Text -&gt; Diagnostic
+forall {a}.
+(Eq a, IsString a) =&gt;
+Maybe Token -&gt; Posn -&gt; Posn -&gt; a -&gt; Text -&gt; Diagnostic
+</span><a href="#local-6989586621680475913"><span class="hs-identifier hs-var">unexpected</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe Token
+</span><a href="#local-6989586621680475899"><span class="hs-identifier hs-var">prev</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475901"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475908"><span class="hs-identifier hs-var">end</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int -&gt; Text -&gt; Text
+</span><span class="hs-identifier hs-var">T.take</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475909"><span class="hs-identifier hs-var">len</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475902"><span class="hs-identifier hs-var">rest</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475902"><span class="hs-identifier hs-var">rest</span></a></span><span>
+</span><span id="line-52"></span><span>          </span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#AlexError"><span class="hs-identifier hs-type">Lex.AlexError</span></a></span><span> </span><span class="hs-special">(</span><span id="local-6989586621680475915"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475915"><span class="hs-identifier hs-var">failure</span></a></span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Char
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[Byte]
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span>
+</span><span id="line-53"></span><span>            </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Posn -&gt; (Int, Int)
+</span><a href="Language.Rzk.Syntax.Lex.html#posLineCol"><span class="hs-identifier hs-var">Lex.posLineCol</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475915"><span class="hs-identifier hs-var">failure</span></a></span><span> </span><span class="annot"><span class="annottext">(Int, Int) -&gt; (Int, Int) -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">(Int, Int)
+</span><a href="#local-6989586621680475874"><span class="hs-identifier hs-var">target</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Posn -&gt; Posn -&gt; Text -&gt; Diagnostic
+</span><a href="#local-6989586621680475916"><span class="hs-identifier hs-var">lexical</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475901"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475915"><span class="hs-identifier hs-var">failure</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475902"><span class="hs-identifier hs-var">rest</span></a></span><span>
+</span><span id="line-54"></span><span>          </span><span class="hs-comment">-- A literal semicolon has already matched an AlexToken above.</span><span>
+</span><span id="line-55"></span><span>          </span><span class="annot"><span class="annottext">AlexReturn (Posn -&gt; Posn -&gt; Text -&gt; Token)
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680475917"><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475917"><span class="hs-identifier hs-var">tok</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Maybe Token
+</span><a href="#local-6989586621680475899"><span class="hs-identifier hs-var">prev</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;before `;'&quot;</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; Bool
+forall a. Eq a =&gt; [a] -&gt; [a] -&gt; Bool
+</span><span class="hs-operator hs-var">`isSuffixOf`</span></span><span> </span><span class="annot"><span class="annottext">Diagnostic -&gt; FilePath
+</span><a href="Rzk.Diagnostic.html#diagnosticMessage"><span class="hs-identifier hs-var">diagnosticMessage</span></a></span><span> </span><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680475864"><span class="hs-identifier hs-var">d</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-56"></span><span>                </span><span class="annot"><span class="annottext">Token -&gt; Diagnostic
+</span><a href="#local-6989586621680475918"><span class="hs-identifier hs-var">incomplete</span></a></span><span> </span><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475917"><span class="hs-identifier hs-var">tok</span></a></span><span>
+</span><span id="line-57"></span><span>          </span><span class="annot"><span class="annottext">AlexReturn (Posn -&gt; Posn -&gt; Text -&gt; Token)
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680475864"><span class="hs-identifier hs-var">d</span></a></span><span>
+</span><span id="line-58"></span><span>
+</span><span id="line-59"></span><span>        </span><span class="hs-comment">-- Alex may have consumed part of an unsuccessful token, e.g. the</span><span>
+</span><span id="line-60"></span><span>        </span><span class="hs-comment">-- hyphen of a possible arrow. A lone '&gt;' fails at its first character.</span><span>
+</span><span id="line-61"></span><span>        </span><span id="local-6989586621680475916"><span class="annot"><span class="annottext">lexical :: Posn -&gt; Posn -&gt; Text -&gt; Diagnostic
+</span><a href="#local-6989586621680475916"><span class="hs-identifier hs-var hs-var">lexical</span></a></span></span><span> </span><span id="local-6989586621680475929"><span class="annot"><span class="annottext">start :: Posn
+</span><a href="#local-6989586621680475929"><span class="hs-identifier hs-var">start</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#Pn"><span class="hs-identifier hs-type">Lex.Pn</span></a></span><span> </span><span id="local-6989586621680475931"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475931"><span class="hs-identifier hs-var">a</span></a></span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#Pn"><span class="hs-identifier hs-type">Lex.Pn</span></a></span><span> </span><span id="local-6989586621680475932"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475932"><span class="hs-identifier hs-var">b</span></a></span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span id="local-6989586621680475933"><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475933"><span class="hs-identifier hs-var">rest</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-62"></span><span>          </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680475940"><span class="annot"><span class="annottext">bad :: Text
+</span><a href="#local-6989586621680475940"><span class="hs-identifier hs-var hs-var">bad</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;&gt;=&quot;</span></span><span> </span><span class="annot"><span class="annottext">Text -&gt; Text -&gt; Bool
+</span><span class="hs-operator hs-var">`T.isPrefixOf`</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475933"><span class="hs-identifier hs-var">rest</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;&gt;=&quot;</span></span><span>
+</span><span id="line-63"></span><span>                  </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Int -&gt; Text -&gt; Text
+</span><span class="hs-identifier hs-var">T.take</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int -&gt; Int -&gt; Int
+forall a. Ord a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-identifier hs-var">max</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">1</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475932"><span class="hs-identifier hs-var">b</span></a></span><span> </span><span class="annot"><span class="annottext">Int -&gt; Int -&gt; Int
+forall a. Num a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-glyph hs-var">-</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680475931"><span class="hs-identifier hs-var">a</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475933"><span class="hs-identifier hs-var">rest</span></a></span><span>
+</span><span id="line-64"></span><span>              </span><span id="local-6989586621680475947"><span class="annot"><span class="annottext">hint :: FilePath
+</span><a href="#local-6989586621680475947"><span class="hs-identifier hs-var hs-var">hint</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475940"><span class="hs-identifier hs-var">bad</span></a></span><span> </span><span class="annot"><span class="annottext">Text -&gt; Text -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;&gt;=&quot;</span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;. Write `s &#8804; t' for `t &gt;= s'.&quot;</span></span><span>
+</span><span id="line-65"></span><span>                   </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;&quot;</span></span><span>
+</span><span id="line-66"></span><span>          </span><span class="hs-keyword">in</span><span> </span><span class="annot"><span class="annottext">Posn -&gt; Posn -&gt; FilePath -&gt; Diagnostic
+</span><a href="#local-6989586621680475875"><span class="hs-identifier hs-var">report</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475929"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">(Posn -&gt; Char -&gt; Posn) -&gt; Posn -&gt; Text -&gt; Posn
+forall a. (a -&gt; Char -&gt; a) -&gt; a -&gt; Text -&gt; a
+</span><span class="hs-identifier hs-var">T.foldl'</span></span><span> </span><span class="annot"><span class="annottext">Posn -&gt; Char -&gt; Posn
+</span><a href="Language.Rzk.Syntax.Lex.html#alexMove"><span class="hs-identifier hs-var">Lex.alexMove</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475929"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475940"><span class="hs-identifier hs-var">bad</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-67"></span><span>               </span><span class="hs-special">(</span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;lexical error at &quot;</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">Posn -&gt; FilePath
+</span><a href="Language.Rzk.Syntax.Lex.html#printPosn"><span class="hs-identifier hs-var">Lex.printPosn</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475929"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;: unexpected `&quot;</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">Text -&gt; FilePath
+</span><span class="hs-identifier hs-var">T.unpack</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475940"><span class="hs-identifier hs-var">bad</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;'&quot;</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680475947"><span class="hs-identifier hs-var">hint</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-68"></span><span>
+</span><span id="line-69"></span><span>        </span><span id="local-6989586621680475913"><span class="annot"><span class="annottext">unexpected :: Maybe Token -&gt; Posn -&gt; Posn -&gt; a -&gt; Text -&gt; Diagnostic
+</span><a href="#local-6989586621680475913"><span class="hs-identifier hs-var hs-var">unexpected</span></a></span></span><span> </span><span id="local-6989586621680475971"><span class="annot"><span class="annottext">Maybe Token
+</span><a href="#local-6989586621680475971"><span class="hs-identifier hs-var">prev</span></a></span></span><span> </span><span id="local-6989586621680475972"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475972"><span class="hs-identifier hs-var">start</span></a></span></span><span> </span><span id="local-6989586621680475973"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475973"><span class="hs-identifier hs-var">end</span></a></span></span><span> </span><span id="local-6989586621680475974"><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621680475974"><span class="hs-identifier hs-var">token</span></a></span></span><span> </span><span id="local-6989586621680475975"><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475975"><span class="hs-identifier hs-var">rest</span></a></span></span><span>
+</span><span id="line-70"></span><span>          </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621680475974"><span class="hs-identifier hs-var">token</span></a></span><span> </span><span class="annot"><span class="annottext">a -&gt; a -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">a
+</span><span class="hs-string">&quot;\\&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;\\land&quot;</span></span><span> </span><span class="annot"><span class="annottext">Text -&gt; Text -&gt; Bool
+</span><span class="hs-operator hs-var">`T.isPrefixOf`</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475975"><span class="hs-identifier hs-var">rest</span></a></span><span>
+</span><span id="line-71"></span><span>          </span><span class="hs-special">,</span><span> </span><span id="local-6989586621680475976"><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475976"><span class="hs-identifier hs-var">name</span></a></span></span><span> </span><span class="annot"><span class="hs-glyph hs-type">:</span></span><span> </span><span class="annot"><span class="annottext">[Token]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Text -&gt; [Token]
+</span><a href="Language.Rzk.Syntax.Lex.html#tokens"><span class="hs-identifier hs-var">Lex.tokens</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Int -&gt; Text -&gt; Text
+</span><span class="hs-identifier hs-var">T.drop</span></span><span> </span><span class="annot"><span class="annottext">Int
+</span><span class="hs-number">1</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680475975"><span class="hs-identifier hs-var">rest</span></a></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Token -&gt; Text
+</span><a href="Language.Rzk.Syntax.Lex.html#tokenText"><span class="hs-identifier hs-var">Lex.tokenText</span></a></span><span> </span><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475976"><span class="hs-identifier hs-var">name</span></a></span><span> </span><span class="annot"><span class="annottext">Text -&gt; Text -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;land&quot;</span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-72"></span><span>              </span><span class="annot"><span class="annottext">Posn -&gt; Posn -&gt; FilePath -&gt; Diagnostic
+</span><a href="#local-6989586621680475875"><span class="hs-identifier hs-var">report</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475972"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">(Posn -&gt; Char -&gt; Posn) -&gt; Posn -&gt; Text -&gt; Posn
+forall a. (a -&gt; Char -&gt; a) -&gt; a -&gt; Text -&gt; a
+</span><span class="hs-identifier hs-var">T.foldl'</span></span><span> </span><span class="annot"><span class="annottext">Posn -&gt; Char -&gt; Posn
+</span><a href="Language.Rzk.Syntax.Lex.html#alexMove"><span class="hs-identifier hs-var">Lex.alexMove</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475972"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;\\land&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-73"></span><span>                </span><span class="hs-special">(</span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;syntax error at &quot;</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">Posn -&gt; FilePath
+</span><a href="Language.Rzk.Syntax.Lex.html#printPosn"><span class="hs-identifier hs-var">Lex.printPosn</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475972"><span class="hs-identifier hs-var">start</span></a></span><span>
+</span><span id="line-74"></span><span>                  </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;: unexpected `\\land'. Use `&#8743;' or `/\\' for conjunction of topes.&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-75"></span><span>          </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621680475974"><span class="hs-identifier hs-var">token</span></a></span><span> </span><span class="annot"><span class="annottext">a -&gt; [a] -&gt; Bool
+forall a. Eq a =&gt; a -&gt; [a] -&gt; Bool
+forall (t :: * -&gt; *) a. (Foldable t, Eq a) =&gt; a -&gt; t a -&gt; Bool
+</span><span class="hs-operator hs-var">`elem`</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">a
+</span><span class="hs-string">&quot;)&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">a
+</span><span class="hs-string">&quot;]&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">a
+</span><span class="hs-string">&quot;,&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">a
+</span><span class="hs-string">&quot;;&quot;</span></span><span class="hs-special">]</span><span>
+</span><span id="line-76"></span><span>          </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680475981"><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475981"><span class="hs-identifier hs-var">tok</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">Maybe Token
+</span><a href="#local-6989586621680475971"><span class="hs-identifier hs-var">prev</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Token -&gt; Bool
+</span><a href="#local-6989586621680475982"><span class="hs-identifier hs-var">comparison</span></a></span><span> </span><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475981"><span class="hs-identifier hs-var">tok</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Token -&gt; Diagnostic
+</span><a href="#local-6989586621680475918"><span class="hs-identifier hs-var">incomplete</span></a></span><span> </span><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475981"><span class="hs-identifier hs-var">tok</span></a></span><span>
+</span><span id="line-77"></span><span>          </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Posn -&gt; Posn -&gt; FilePath -&gt; Diagnostic
+</span><a href="#local-6989586621680475875"><span class="hs-identifier hs-var">report</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475972"><span class="hs-identifier hs-var">start</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475973"><span class="hs-identifier hs-var">end</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Diagnostic -&gt; FilePath
+</span><a href="Rzk.Diagnostic.html#diagnosticMessage"><span class="hs-identifier hs-var">diagnosticMessage</span></a></span><span> </span><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680475864"><span class="hs-identifier hs-var">d</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-78"></span><span>
+</span><span id="line-79"></span><span>        </span><span id="local-6989586621680475982"><span class="annot"><span class="annottext">comparison :: Token -&gt; Bool
+</span><a href="#local-6989586621680475982"><span class="hs-identifier hs-var hs-var">comparison</span></a></span></span><span> </span><span id="local-6989586621680475987"><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475987"><span class="hs-identifier hs-var">tok</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Token -&gt; Text
+</span><a href="Language.Rzk.Syntax.Lex.html#tokenText"><span class="hs-identifier hs-var">Lex.tokenText</span></a></span><span> </span><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475987"><span class="hs-identifier hs-var">tok</span></a></span><span> </span><span class="annot"><span class="annottext">Text -&gt; [Text] -&gt; Bool
+forall a. Eq a =&gt; a -&gt; [a] -&gt; Bool
+forall (t :: * -&gt; *) a. (Foldable t, Eq a) =&gt; a -&gt; t a -&gt; Bool
+</span><span class="hs-operator hs-var">`elem`</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;&#8804;&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;&lt;=&quot;</span></span><span class="hs-special">]</span><span>
+</span><span id="line-80"></span><span>        </span><span id="local-6989586621680475918"><span class="annot"><span class="annottext">incomplete :: Token -&gt; Diagnostic
+</span><a href="#local-6989586621680475918"><span class="hs-identifier hs-var hs-var">incomplete</span></a></span></span><span> </span><span id="local-6989586621680475997"><span class="annot"><span class="annottext">tok :: Token
+</span><a href="#local-6989586621680475997"><span class="hs-identifier hs-var">tok</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#PT"><span class="hs-identifier hs-type">Lex.PT</span></a></span><span> </span><span id="local-6989586621680475999"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475999"><span class="hs-identifier hs-var">a</span></a></span></span><span> </span><span id="local-6989586621680476000"><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680476000"><span class="hs-identifier hs-var">b</span></a></span></span><span> </span><span class="annot"><span class="annottext">Tok
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-81"></span><span>          </span><span class="annot"><span class="annottext">Posn -&gt; Posn -&gt; FilePath -&gt; Diagnostic
+</span><a href="#local-6989586621680475875"><span class="hs-identifier hs-var">report</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475999"><span class="hs-identifier hs-var">a</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680476000"><span class="hs-identifier hs-var">b</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;syntax error at &quot;</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">Posn -&gt; FilePath
+</span><a href="Language.Rzk.Syntax.Lex.html#printPosn"><span class="hs-identifier hs-var">Lex.printPosn</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><a href="#local-6989586621680475999"><span class="hs-identifier hs-var">a</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;: &quot;</span></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680476001"><span class="hs-identifier hs-var">reason</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">Token -&gt; FilePath
+</span><a href="Language.Rzk.Syntax.Lex.html#prToken"><span class="hs-identifier hs-var">Lex.prToken</span></a></span><span> </span><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475997"><span class="hs-identifier hs-var">tok</span></a></span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; FilePath -&gt; FilePath
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;'&quot;</span></span><span class="hs-special">)</span><span>
+</span><span id="line-82"></span><span>          </span><span class="hs-keyword">where</span><span>
+</span><span id="line-83"></span><span>            </span><span id="local-6989586621680476001"><span class="annot"><span class="annottext">reason :: FilePath
+</span><a href="#local-6989586621680476001"><span class="hs-identifier hs-var hs-var">reason</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Token -&gt; Bool
+</span><a href="#local-6989586621680475982"><span class="hs-identifier hs-var">comparison</span></a></span><span> </span><span class="annot"><span class="annottext">Token
+</span><a href="#local-6989586621680475997"><span class="hs-identifier hs-var">tok</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;expected a right operand after `&quot;</span></span><span>
+</span><span id="line-84"></span><span>                   </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">Bool
+</span><span class="hs-identifier hs-var">otherwise</span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><span class="hs-string">&quot;incomplete command after `&quot;</span></span><span>
+</span><span id="line-85"></span><span>        </span><span class="annot"><a href="#local-6989586621680475918"><span class="hs-identifier hs-var">incomplete</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Syntax.Lex.html#Err"><span class="hs-identifier hs-type">Lex.Err</span></a></span><span> </span><span class="annot"><span class="annottext">Posn
+</span><span class="hs-identifier">_</span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680475864"><span class="hs-identifier hs-var">d</span></a></span><span>
+</span><span id="line-86"></span><span>    </span><span class="annot"><a href="#local-6989586621680475861"><span class="hs-identifier hs-var">locate</span></a></span><span> </span><span id="local-6989586621680476006"><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680476006"><span class="hs-identifier hs-var">d</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680476006"><span class="hs-identifier hs-var">d</span></a></span><span>
+</span><span id="line-87"></span></pre></body></html>

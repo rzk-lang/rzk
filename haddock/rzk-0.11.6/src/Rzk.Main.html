@@ -1,0 +1,777 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE LambdaCase        #-}</span><span>
+</span><span id="line-2"></span><span class="hs-pragma">{-# LANGUAGE OverloadedStrings #-}</span><span>
+</span><span id="line-3"></span><span class="hs-pragma">{-# LANGUAGE TypeApplications  #-}</span><span>
+</span><span id="line-4"></span><span>
+</span><span id="line-5"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Rzk.Main.html"><span class="hs-identifier">Rzk.Main</span></a></span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-6"></span><span>
+</span><span id="line-7"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Exception</span></span><span>    </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">displayException</span></span><span class="hs-special">)</span><span>
+</span><span id="line-8"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad</span></span><span>        </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">forM</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">when</span></span><span class="hs-special">)</span><span>
+</span><span id="line-9"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad.Except</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">ExceptT</span></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">runExceptT</span></span><span class="hs-special">,</span><span>
+</span><span id="line-10"></span><span>                                       </span><span class="annot"><span class="hs-identifier">throwError</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">withExceptT</span></span><span class="hs-special">)</span><span>
+</span><span id="line-11"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Control.Monad.IO.Class</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">liftIO</span></span><span class="hs-special">)</span><span>
+</span><span id="line-12"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.Bifunctor</span></span><span>       </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">first</span></span><span class="hs-special">)</span><span>
+</span><span id="line-13"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.ByteString</span></span><span>      </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">BS</span></span><span>
+</span><span id="line-14"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.List</span></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">sort</span></span><span class="hs-special">)</span><span>
+</span><span id="line-15"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">Data.Maybe</span></span><span>           </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">fromMaybe</span></span><span class="hs-special">)</span><span>
+</span><span id="line-16"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.Text</span></span><span>            </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">T</span></span><span>
+</span><span id="line-17"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.Text.IO</span></span><span>         </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">T</span></span><span>
+</span><span id="line-18"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.Yaml</span></span><span>            </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Yaml</span></span><span>
+</span><span id="line-19"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">System.Directory</span></span><span>     </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">doesPathExist</span></span><span class="hs-special">)</span><span>
+</span><span id="line-20"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">System.Exit</span></span><span>          </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">die</span></span><span class="hs-special">)</span><span>
+</span><span id="line-21"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">System.FilePath</span></span><span>      </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">isAbsolute</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">takeDirectory</span></span><span class="hs-special">)</span><span>
+</span><span id="line-22"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">System.FilePath.Glob</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">compile</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">glob</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">globDir1</span></span><span class="hs-special">)</span><span>
+</span><span id="line-23"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">System.IO</span></span><span>            </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">hPutStrLn</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">stderr</span></span><span class="hs-special">)</span><span>
+</span><span id="line-24"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><span class="hs-identifier">System.IO.Error</span></span><span>      </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier">ioeSetFileName</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier">tryIOError</span></span><span class="hs-special">)</span><span>
+</span><span id="line-25"></span><span>
+</span><span id="line-26"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.html"><span class="hs-identifier">Language.Rzk.Syntax</span></a></span><span>  </span><span class="hs-keyword">as</span><span> </span><span class="annot"><a href="Rzk.html"><span class="hs-identifier">Rzk</span></a></span><span>
+</span><span id="line-27"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Diagnostic.html"><span class="hs-identifier">Rzk.Diagnostic</span></a></span><span>       </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier">Diagnostic</span></a></span><span> </span><span class="hs-special">(</span><span class="hs-glyph">..</span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#diagnoseInputError"><span class="hs-identifier">diagnoseInputError</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#diagnoseParseError"><span class="hs-identifier">diagnoseParseError</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-28"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Parse.html"><span class="hs-identifier">Rzk.Parse</span></a></span><span>            </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Parse.html#parseModuleWithDiagnostics"><span class="hs-identifier">parseModuleWithDiagnostics</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Parse.html#parseWithDiagnostics"><span class="hs-identifier">parseWithDiagnostics</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-29"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.Project.Config.html"><span class="hs-identifier">Rzk.Project.Config</span></a></span><span>
+</span><span id="line-30"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Rzk.TypeCheck.html"><span class="hs-identifier">Rzk.TypeCheck</span></a></span><span>
+</span><span id="line-31"></span><span>
+</span><span id="line-32"></span><span class="annot"><span class="hs-comment">-- | A source rejected before typechecking.</span></span><span>
+</span><span id="line-33"></span><span class="hs-keyword">data</span><span> </span><span id="ParseError"><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-var">ParseError</span></a></span></span><span>
+</span><span id="line-34"></span><span>  </span><span class="hs-glyph">=</span><span> </span><span id="ParseError"><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-var">ParseError</span></a></span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span>
+</span><span id="line-35"></span><span>  </span><span class="hs-glyph">|</span><span> </span><span id="InputError"><span class="annot"><a href="Rzk.Main.html#InputError"><span class="hs-identifier hs-var">InputError</span></a></span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">String</span></span><span>
+</span><span id="line-36"></span><span>  </span><span class="hs-keyword">deriving</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680476243"><span id="local-6989586621680476254"><span class="annot"><span class="annottext">ParseError -&gt; ParseError -&gt; Bool
+(ParseError -&gt; ParseError -&gt; Bool)
+-&gt; (ParseError -&gt; ParseError -&gt; Bool) -&gt; Eq ParseError
+forall a. (a -&gt; a -&gt; Bool) -&gt; (a -&gt; a -&gt; Bool) -&gt; Eq a
+$c== :: ParseError -&gt; ParseError -&gt; Bool
+== :: ParseError -&gt; ParseError -&gt; Bool
+$c/= :: ParseError -&gt; ParseError -&gt; Bool
+/= :: ParseError -&gt; ParseError -&gt; Bool
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Eq</span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680476260"><span id="local-6989586621680476271"><span id="local-6989586621680476275"><span class="annot"><span class="annottext">Int -&gt; ParseError -&gt; ShowS
+[ParseError] -&gt; ShowS
+ParseError -&gt; String
+(Int -&gt; ParseError -&gt; ShowS)
+-&gt; (ParseError -&gt; String)
+-&gt; ([ParseError] -&gt; ShowS)
+-&gt; Show ParseError
+forall a.
+(Int -&gt; a -&gt; ShowS) -&gt; (a -&gt; String) -&gt; ([a] -&gt; ShowS) -&gt; Show a
+$cshowsPrec :: Int -&gt; ParseError -&gt; ShowS
+showsPrec :: Int -&gt; ParseError -&gt; ShowS
+$cshow :: ParseError -&gt; String
+show :: ParseError -&gt; String
+$cshowList :: [ParseError] -&gt; ShowS
+showList :: [ParseError] -&gt; ShowS
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var">Show</span></span></span></span></span><span class="hs-special">)</span><span>
+</span><span id="line-37"></span><span>
+</span><span id="line-38"></span><span class="annot"><a href="Rzk.Main.html#parseInput"><span class="hs-identifier hs-type">parseInput</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span>
+</span><span id="line-39"></span><span id="parseInput"><span class="annot"><span class="annottext">parseInput :: String -&gt; IO Text -&gt; ExceptT ParseError IO Module
+</span><a href="Rzk.Main.html#parseInput"><span class="hs-identifier hs-var hs-var">parseInput</span></a></span></span><span> </span><span id="local-6989586621680476281"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476281"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680476282"><span class="annot"><span class="annottext">IO Text
+</span><a href="#local-6989586621680476282"><span class="hs-identifier hs-var">readSource</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-40"></span><span>  </span><span id="local-6989586621680476283"><span class="annot"><a href="#local-6989586621680476283"><span class="hs-identifier hs-var">source</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">String -&gt; IO Text -&gt; ExceptT ParseError IO Text
+forall a. String -&gt; IO a -&gt; ExceptT ParseError IO a
+</span><a href="Rzk.Main.html#readInput"><span class="hs-identifier hs-var">readInput</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476281"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">IO Text
+</span><a href="#local-6989586621680476282"><span class="hs-identifier hs-var">readSource</span></a></span><span>
+</span><span id="line-41"></span><span>  </span><span class="annot"><a href="Rzk.Main.html#parseSource"><span class="hs-identifier hs-type">parseSource</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680476281"><span class="hs-identifier hs-type">path</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680476283"><span class="hs-identifier hs-type">source</span></a></span><span>
+</span><span id="line-42"></span><span>
+</span><span id="line-43"></span><span class="annot"><a href="Rzk.Main.html#parseSource"><span class="hs-identifier hs-type">parseSource</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span>
+</span><span id="line-44"></span><span id="parseSource"><span class="annot"><span class="annottext">parseSource :: String -&gt; Text -&gt; ExceptT ParseError IO Module
+</span><a href="Rzk.Main.html#parseSource"><span class="hs-identifier hs-var hs-var">parseSource</span></a></span></span><span> </span><span id="local-6989586621680476286"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476286"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">((ParseError, Diagnostic) -&gt; ParseError)
+-&gt; ExceptT (ParseError, Diagnostic) IO Module
+-&gt; ExceptT ParseError IO Module
+forall (m :: * -&gt; *) e e' a.
+Functor m =&gt;
+(e -&gt; e') -&gt; ExceptT e m a -&gt; ExceptT e' m a
+</span><span class="hs-identifier hs-var">withExceptT</span></span><span> </span><span class="annot"><span class="annottext">(ParseError, Diagnostic) -&gt; ParseError
+forall a b. (a, b) -&gt; a
+</span><span class="hs-identifier hs-var">fst</span></span><span> </span><span class="annot"><span class="annottext">(ExceptT (ParseError, Diagnostic) IO Module
+ -&gt; ExceptT ParseError IO Module)
+-&gt; (Text -&gt; ExceptT (ParseError, Diagnostic) IO Module)
+-&gt; Text
+-&gt; ExceptT ParseError IO Module
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; Text -&gt; ExceptT (ParseError, Diagnostic) IO Module
+</span><a href="Rzk.Main.html#parseSourceWithDiagnostic"><span class="hs-identifier hs-var">parseSourceWithDiagnostic</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476286"><span class="hs-identifier hs-var">path</span></a></span><span>
+</span><span id="line-45"></span><span>
+</span><span id="line-46"></span><span class="annot"><a href="Rzk.Main.html#parseSourceWithDiagnostic"><span class="hs-identifier hs-type">parseSourceWithDiagnostic</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier hs-type">Diagnostic</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span>
+</span><span id="line-47"></span><span id="parseSourceWithDiagnostic"><span class="annot"><span class="annottext">parseSourceWithDiagnostic :: String -&gt; Text -&gt; ExceptT (ParseError, Diagnostic) IO Module
+</span><a href="Rzk.Main.html#parseSourceWithDiagnostic"><span class="hs-identifier hs-var hs-var">parseSourceWithDiagnostic</span></a></span></span><span> </span><span id="local-6989586621680476290"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476290"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680476291"><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680476291"><span class="hs-identifier hs-var">source</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-48"></span><span>  </span><span class="annot"><span class="annottext">(Diagnostic -&gt; (ParseError, Diagnostic))
+-&gt; ExceptT Diagnostic IO Module
+-&gt; ExceptT (ParseError, Diagnostic) IO Module
+forall (m :: * -&gt; *) e e' a.
+Functor m =&gt;
+(e -&gt; e') -&gt; ExceptT e m a -&gt; ExceptT e' m a
+</span><span class="hs-identifier hs-var">withExceptT</span></span><span> </span><span class="annot"><span class="annottext">Diagnostic -&gt; (ParseError, Diagnostic)
+</span><a href="#local-6989586621680476292"><span class="hs-identifier hs-var">failure</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">IO (Either Diagnostic Module) -&gt; ExceptT Diagnostic IO Module
+forall e (m :: * -&gt; *) a. m (Either e a) -&gt; ExceptT e m a
+</span><span class="hs-identifier hs-var">ExceptT</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; Text -&gt; IO (Either Diagnostic Module)
+</span><a href="Rzk.Parse.html#parseWithDiagnostics"><span class="hs-identifier hs-var">parseWithDiagnostics</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476290"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680476291"><span class="hs-identifier hs-var">source</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-49"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-50"></span><span>    </span><span id="local-6989586621680476292"><span class="annot"><span class="annottext">failure :: Diagnostic -&gt; (ParseError, Diagnostic)
+</span><a href="#local-6989586621680476292"><span class="hs-identifier hs-var hs-var">failure</span></a></span></span><span> </span><span id="local-6989586621680476294"><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680476294"><span class="hs-identifier hs-var">d</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; String -&gt; ParseError
+</span><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-var">ParseError</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476290"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Diagnostic -&gt; String
+</span><a href="Rzk.Diagnostic.html#diagnosticMessage"><span class="hs-identifier hs-var">diagnosticMessage</span></a></span><span> </span><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680476294"><span class="hs-identifier hs-var">d</span></a></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Diagnostic
+</span><a href="#local-6989586621680476294"><span class="hs-identifier hs-var">d</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-51"></span><span>
+</span><span id="line-52"></span><span id="local-6989586621680476056"><span class="annot"><a href="Rzk.Main.html#reportParseError"><span class="hs-identifier hs-type">reportParseError</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="#local-6989586621680476056"><span class="hs-identifier hs-type">a</span></a></span></span><span>
+</span><span id="line-53"></span><span id="reportParseError"><span class="annot"><span class="annottext">reportParseError :: forall a. ParseError -&gt; IO a
+</span><a href="Rzk.Main.html#reportParseError"><span class="hs-identifier hs-var hs-var">reportParseError</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#InputError"><span class="hs-identifier hs-type">InputError</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-identifier">_</span></span><span> </span><span id="local-6989586621680476302"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476302"><span class="hs-identifier hs-var">message</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">String -&gt; IO a
+forall a. String -&gt; IO a
+</span><span class="hs-identifier hs-var">die</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476302"><span class="hs-identifier hs-var">message</span></a></span><span>
+</span><span id="line-54"></span><span class="annot"><a href="Rzk.Main.html#reportParseError"><span class="hs-identifier hs-var">reportParseError</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span id="local-6989586621680476303"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476303"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680476304"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476304"><span class="hs-identifier hs-var">message</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-55"></span><span>  </span><span class="annot"><span class="annottext">String -&gt; IO a
+forall a. String -&gt; IO a
+</span><span class="hs-identifier hs-var">die</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;An error occurred when parsing &quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476305"><span class="hs-identifier hs-var">source</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;\n&quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476304"><span class="hs-identifier hs-var">message</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-56"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-57"></span><span>    </span><span id="local-6989586621680476305"><span class="annot"><span class="annottext">source :: String
+</span><a href="#local-6989586621680476305"><span class="hs-identifier hs-var hs-var">source</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">if</span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476303"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">==</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;&lt;stdin&gt;&quot;</span></span><span> </span><span class="hs-keyword">then</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;stdin&quot;</span></span><span> </span><span class="hs-keyword">else</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;file &quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476303"><span class="hs-identifier hs-var">path</span></a></span><span>
+</span><span id="line-58"></span><span>
+</span><span id="line-59"></span><span class="annot"><a href="Rzk.Main.html#parseStdin"><span class="hs-identifier hs-type">parseStdin</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span>
+</span><span id="line-60"></span><span id="parseStdin"><span class="annot"><span class="annottext">parseStdin :: IO Module
+</span><a href="Rzk.Main.html#parseStdin"><span class="hs-identifier hs-var hs-var">parseStdin</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO Module -&gt; IO Module
+forall a. ExceptT ParseError IO a -&gt; IO a
+</span><a href="Rzk.Main.html#runInput"><span class="hs-identifier hs-var">runInput</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; IO Text -&gt; ExceptT ParseError IO Module
+</span><a href="Rzk.Main.html#parseInput"><span class="hs-identifier hs-var">parseInput</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;&lt;stdin&gt;&quot;</span></span><span> </span><span class="annot"><span class="annottext">IO Text
+</span><span class="hs-identifier hs-var">T.getContents</span></span><span class="hs-special">)</span><span>
+</span><span id="line-61"></span><span>
+</span><span id="line-62"></span><span id="local-6989586621680476061"><span class="annot"><a href="Rzk.Main.html#runInput"><span class="hs-identifier hs-type">runInput</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="#local-6989586621680476061"><span class="hs-identifier hs-type">a</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="#local-6989586621680476061"><span class="hs-identifier hs-type">a</span></a></span></span><span>
+</span><span id="line-63"></span><span id="runInput"><span class="annot"><span class="annottext">runInput :: forall a. ExceptT ParseError IO a -&gt; IO a
+</span><a href="Rzk.Main.html#runInput"><span class="hs-identifier hs-var hs-var">runInput</span></a></span></span><span> </span><span id="local-6989586621680476318"><span class="annot"><span class="annottext">ExceptT ParseError IO a
+</span><a href="#local-6989586621680476318"><span class="hs-identifier hs-var">action</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO a -&gt; IO (Either ParseError a)
+forall e (m :: * -&gt; *) a. ExceptT e m a -&gt; m (Either e a)
+</span><span class="hs-identifier hs-var">runExceptT</span></span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO a
+</span><a href="#local-6989586621680476318"><span class="hs-identifier hs-var">action</span></a></span><span> </span><span class="annot"><span class="annottext">IO (Either ParseError a) -&gt; (Either ParseError a -&gt; IO a) -&gt; IO a
+forall a b. IO a -&gt; (a -&gt; IO b) -&gt; IO b
+forall (m :: * -&gt; *) a b. Monad m =&gt; m a -&gt; (a -&gt; m b) -&gt; m b
+</span><span class="hs-operator hs-var">&gt;&gt;=</span></span><span> </span><span class="annot"><span class="annottext">(ParseError -&gt; IO a) -&gt; (a -&gt; IO a) -&gt; Either ParseError a -&gt; IO a
+forall a c b. (a -&gt; c) -&gt; (b -&gt; c) -&gt; Either a b -&gt; c
+</span><span class="hs-identifier hs-var">either</span></span><span> </span><span class="annot"><span class="annottext">ParseError -&gt; IO a
+forall a. ParseError -&gt; IO a
+</span><a href="Rzk.Main.html#reportParseError"><span class="hs-identifier hs-var">reportParseError</span></a></span><span> </span><span class="annot"><span class="annottext">a -&gt; IO a
+forall a. a -&gt; IO a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span>
+</span><span id="line-64"></span><span>
+</span><span id="line-65"></span><span id="local-6989586621680476043"><span class="annot"><a href="Rzk.Main.html#readInput"><span class="hs-identifier hs-type">readInput</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="#local-6989586621680476043"><span class="hs-identifier hs-type">a</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="annot"><a href="#local-6989586621680476043"><span class="hs-identifier hs-type">a</span></a></span></span><span>
+</span><span id="line-66"></span><span id="readInput"><span class="annot"><span class="annottext">readInput :: forall a. String -&gt; IO a -&gt; ExceptT ParseError IO a
+</span><a href="Rzk.Main.html#readInput"><span class="hs-identifier hs-var hs-var">readInput</span></a></span></span><span> </span><span id="local-6989586621680476326"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476326"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680476327"><span class="annot"><span class="annottext">IO a
+</span><a href="#local-6989586621680476327"><span class="hs-identifier hs-var">action</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">IO (Either IOError a) -&gt; ExceptT ParseError IO (Either IOError a)
+forall a. IO a -&gt; ExceptT ParseError IO a
+forall (m :: * -&gt; *) a. MonadIO m =&gt; IO a -&gt; m a
+</span><span class="hs-identifier hs-var">liftIO</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">IO a -&gt; IO (Either IOError a)
+forall a. IO a -&gt; IO (Either IOError a)
+</span><span class="hs-identifier hs-var">tryIOError</span></span><span> </span><span class="annot"><span class="annottext">IO a
+</span><a href="#local-6989586621680476327"><span class="hs-identifier hs-var">action</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO (Either IOError a)
+-&gt; (Either IOError a -&gt; ExceptT ParseError IO a)
+-&gt; ExceptT ParseError IO a
+forall a b.
+ExceptT ParseError IO a
+-&gt; (a -&gt; ExceptT ParseError IO b) -&gt; ExceptT ParseError IO b
+forall (m :: * -&gt; *) a b. Monad m =&gt; m a -&gt; (a -&gt; m b) -&gt; m b
+</span><span class="hs-operator hs-var">&gt;&gt;=</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-67"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Left</span></span><span> </span><span id="local-6989586621680476328"><span class="annot"><span class="annottext">IOError
+</span><a href="#local-6989586621680476328"><span class="hs-identifier hs-var">err</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">ParseError -&gt; ExceptT ParseError IO a
+forall a. ParseError -&gt; ExceptT ParseError IO a
+forall e (m :: * -&gt; *) a. MonadError e m =&gt; e -&gt; m a
+</span><span class="hs-identifier hs-var">throwError</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; String -&gt; ParseError
+</span><a href="Rzk.Main.html#InputError"><span class="hs-identifier hs-var">InputError</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476326"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">IOError -&gt; String
+forall e. Exception e =&gt; e -&gt; String
+</span><span class="hs-identifier hs-var">displayException</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">IOError -&gt; String -&gt; IOError
+</span><span class="hs-identifier hs-var">ioeSetFileName</span></span><span> </span><span class="annot"><span class="annottext">IOError
+</span><a href="#local-6989586621680476328"><span class="hs-identifier hs-var">err</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476326"><span class="hs-identifier hs-var">path</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-68"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Right</span></span><span> </span><span id="local-6989586621680476329"><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621680476329"><span class="hs-identifier hs-var">x</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">a -&gt; ExceptT ParseError IO a
+forall a. a -&gt; ExceptT ParseError IO a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="annot"><span class="annottext">a
+</span><a href="#local-6989586621680476329"><span class="hs-identifier hs-var">x</span></a></span><span>
+</span><span id="line-69"></span><span>
+</span><span id="line-70"></span><span class="annot"><span class="hs-comment">-- | Expand one pattern, reporting the project file when it supplied the glob.</span></span><span>
+</span><span id="line-71"></span><span class="annot"><a href="Rzk.Main.html#expandPattern"><span class="hs-identifier hs-type">expandPattern</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span>
+</span><span id="line-72"></span><span id="expandPattern"><span class="annot"><span class="annottext">expandPattern :: Maybe String -&gt; String -&gt; ExceptT ParseError IO [String]
+</span><a href="Rzk.Main.html#expandPattern"><span class="hs-identifier hs-var hs-var">expandPattern</span></a></span></span><span> </span><span id="local-6989586621680476331"><span class="annot"><span class="annottext">Maybe String
+</span><a href="#local-6989586621680476331"><span class="hs-identifier hs-var">project</span></a></span></span><span> </span><span id="local-6989586621680476332"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476332"><span class="hs-identifier hs-var">patternPath</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">String -&gt; IO [String] -&gt; ExceptT ParseError IO [String]
+forall a. String -&gt; IO a -&gt; ExceptT ParseError IO a
+</span><a href="Rzk.Main.html#readInput"><span class="hs-identifier hs-var">readInput</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476332"><span class="hs-identifier hs-var">patternPath</span></a></span><span> </span><span class="annot"><span class="annottext">IO [String]
+</span><a href="#local-6989586621680476333"><span class="hs-identifier hs-var">matches</span></a></span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO [String]
+-&gt; ([String] -&gt; ExceptT ParseError IO [String])
+-&gt; ExceptT ParseError IO [String]
+forall a b.
+ExceptT ParseError IO a
+-&gt; (a -&gt; ExceptT ParseError IO b) -&gt; ExceptT ParseError IO b
+forall (m :: * -&gt; *) a b. Monad m =&gt; m a -&gt; (a -&gt; m b) -&gt; m b
+</span><span class="hs-operator hs-var">&gt;&gt;=</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-73"></span><span>  </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-74"></span><span>    </span><span class="hs-keyword">let</span><span> </span><span id="local-6989586621680476339"><span class="annot"><span class="annottext">message :: String
+</span><a href="#local-6989586621680476339"><span class="hs-identifier hs-var hs-var">message</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;No files match '&quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476332"><span class="hs-identifier hs-var">patternPath</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;'&quot;</span></span><span>
+</span><span id="line-75"></span><span>        </span><span id="local-6989586621680476344"><span class="annot"><span class="annottext">prefix :: String
+</span><a href="#local-6989586621680476344"><span class="hs-identifier hs-var hs-var">prefix</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS -&gt; Maybe String -&gt; String
+forall b a. b -&gt; (a -&gt; b) -&gt; Maybe a -&gt; b
+</span><span class="hs-identifier hs-var">maybe</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;&quot;</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;: &quot;</span></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Maybe String
+</span><a href="#local-6989586621680476331"><span class="hs-identifier hs-var">project</span></a></span><span>
+</span><span id="line-76"></span><span>    </span><span class="annot"><span class="annottext">ParseError -&gt; ExceptT ParseError IO [String]
+forall a. ParseError -&gt; ExceptT ParseError IO a
+forall e (m :: * -&gt; *) a. MonadError e m =&gt; e -&gt; m a
+</span><span class="hs-identifier hs-var">throwError</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; String -&gt; ParseError
+</span><a href="Rzk.Main.html#InputError"><span class="hs-identifier hs-var">InputError</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; Maybe String -&gt; String
+forall a. a -&gt; Maybe a -&gt; a
+</span><span class="hs-identifier hs-var">fromMaybe</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476332"><span class="hs-identifier hs-var">patternPath</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe String
+</span><a href="#local-6989586621680476331"><span class="hs-identifier hs-var">project</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476344"><span class="hs-identifier hs-var">prefix</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476339"><span class="hs-identifier hs-var">message</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-77"></span><span>  </span><span id="local-6989586621680476346"><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476346"><span class="hs-identifier hs-var">paths</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">[String] -&gt; ExceptT ParseError IO [String]
+forall a. a -&gt; ExceptT ParseError IO a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">[String] -&gt; [String]
+forall a. Ord a =&gt; [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">sort</span></span><span> </span><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476346"><span class="hs-identifier hs-var">paths</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-78"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-79"></span><span>    </span><span class="hs-comment">-- The directory itself may contain glob metacharacters.</span><span>
+</span><span id="line-80"></span><span>    </span><span id="local-6989586621680476333"><span class="annot"><span class="annottext">matches :: IO [String]
+</span><a href="#local-6989586621680476333"><span class="hs-identifier hs-var hs-var">matches</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">ShowS
+</span><span class="hs-identifier hs-var">takeDirectory</span></span><span> </span><span class="annot"><span class="annottext">ShowS -&gt; Maybe String -&gt; Maybe String
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="annottext">Maybe String
+</span><a href="#local-6989586621680476331"><span class="hs-identifier hs-var">project</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-81"></span><span>      </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680476354"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476354"><span class="hs-identifier hs-var">dir</span></a></span></span><span> </span><span class="hs-glyph">|</span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476354"><span class="hs-identifier hs-var">dir</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Bool
+forall a. Eq a =&gt; a -&gt; a -&gt; Bool
+</span><span class="hs-operator hs-var">/=</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;.&quot;</span></span><span> </span><span class="annot"><span class="annottext">Bool -&gt; Bool -&gt; Bool
+</span><span class="hs-operator hs-var">&amp;&amp;</span></span><span> </span><span class="annot"><span class="annottext">Bool -&gt; Bool
+</span><span class="hs-identifier hs-var">not</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; Bool
+</span><span class="hs-identifier hs-var">isAbsolute</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476332"><span class="hs-identifier hs-var">patternPath</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Pattern -&gt; String -&gt; IO [String]
+</span><span class="hs-identifier hs-var">globDir1</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; Pattern
+</span><span class="hs-identifier hs-var">compile</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476332"><span class="hs-identifier hs-var">patternPath</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476354"><span class="hs-identifier hs-var">dir</span></a></span><span>
+</span><span id="line-82"></span><span>      </span><span class="annot"><span class="annottext">Maybe String
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">String -&gt; IO [String]
+</span><span class="hs-identifier hs-var">glob</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476332"><span class="hs-identifier hs-var">patternPath</span></a></span><span>
+</span><span id="line-83"></span><span>
+</span><span id="line-84"></span><span class="annot"><a href="Rzk.Main.html#globNonEmpty"><span class="hs-identifier hs-type">globNonEmpty</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span>
+</span><span id="line-85"></span><span id="globNonEmpty"><span class="annot"><span class="annottext">globNonEmpty :: String -&gt; IO [String]
+</span><a href="Rzk.Main.html#globNonEmpty"><span class="hs-identifier hs-var hs-var">globNonEmpty</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO [String] -&gt; IO [String]
+forall a. ExceptT ParseError IO a -&gt; IO a
+</span><a href="Rzk.Main.html#runInput"><span class="hs-identifier hs-var">runInput</span></a></span><span> </span><span class="annot"><span class="annottext">(ExceptT ParseError IO [String] -&gt; IO [String])
+-&gt; (String -&gt; ExceptT ParseError IO [String])
+-&gt; String
+-&gt; IO [String]
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">Maybe String -&gt; String -&gt; ExceptT ParseError IO [String]
+</span><a href="Rzk.Main.html#expandPattern"><span class="hs-identifier hs-var">expandPattern</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe String
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-86"></span><span>
+</span><span id="line-87"></span><span class="annot"><a href="Rzk.Main.html#readProject"><span class="hs-identifier hs-type">readProject</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span>
+</span><span id="line-88"></span><span id="readProject"><span class="annot"><span class="annottext">readProject :: String -&gt; ExceptT ParseError IO [String]
+</span><a href="Rzk.Main.html#readProject"><span class="hs-identifier hs-var hs-var">readProject</span></a></span></span><span> </span><span id="local-6989586621680476360"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476360"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-89"></span><span>  </span><span id="local-6989586621680476361"><span class="annot"><a href="#local-6989586621680476361"><span class="hs-identifier hs-var">contents</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">String -&gt; IO ByteString -&gt; ExceptT ParseError IO ByteString
+forall a. String -&gt; IO a -&gt; ExceptT ParseError IO a
+</span><a href="Rzk.Main.html#readInput"><span class="hs-identifier hs-var">readInput</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476360"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; IO ByteString
+</span><span class="hs-identifier hs-var">BS.readFile</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476360"><span class="hs-identifier hs-var">path</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-90"></span><span>  </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Yaml.decodeEither'</span></span><span> </span><span class="hs-glyph">@</span><span class="annot"><a href="Rzk.Project.Config.html#ProjectConfig"><span class="hs-identifier hs-type">ProjectConfig</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680476361"><span class="hs-identifier hs-type">contents</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-91"></span><span>    </span><span class="annot"><span class="hs-identifier hs-type">Left</span></span><span> </span><span id="local-6989586621680476364"><span class="annot"><span class="annottext">ParseException
+</span><a href="#local-6989586621680476364"><span class="hs-identifier hs-var">err</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">ParseError -&gt; ExceptT ParseError IO [String]
+forall a. ParseError -&gt; ExceptT ParseError IO a
+forall e (m :: * -&gt; *) a. MonadError e m =&gt; e -&gt; m a
+</span><span class="hs-identifier hs-var">throwError</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; String -&gt; ParseError
+</span><a href="Rzk.Main.html#InputError"><span class="hs-identifier hs-var">InputError</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476360"><span class="hs-identifier hs-var">path</span></a></span><span>
+</span><span id="line-92"></span><span>      </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476360"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;: Invalid project configuration\n&quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">ParseException -&gt; String
+</span><span class="hs-identifier hs-var">Yaml.prettyPrintParseException</span></span><span> </span><span class="annot"><span class="annottext">ParseException
+</span><a href="#local-6989586621680476364"><span class="hs-identifier hs-var">err</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-93"></span><span>    </span><span class="annot"><span class="hs-identifier hs-type">Right</span></span><span> </span><span id="local-6989586621680476366"><span class="annot"><span class="annottext">ProjectConfig
+</span><a href="#local-6989586621680476366"><span class="hs-identifier hs-var">config</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">[String] -&gt; ExceptT ParseError IO [String]
+forall a. a -&gt; ExceptT ParseError IO a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">ProjectConfig -&gt; [String]
+</span><a href="Rzk.Project.Config.html#include"><span class="hs-identifier hs-var">include</span></a></span><span> </span><span class="annot"><span class="annottext">ProjectConfig
+</span><a href="#local-6989586621680476366"><span class="hs-identifier hs-var">config</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-94"></span><span>
+</span><span id="line-95"></span><span class="annot"><a href="Rzk.Main.html#extractFilesFromRzkYaml"><span class="hs-identifier hs-type">extractFilesFromRzkYaml</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span>
+</span><span id="line-96"></span><span id="extractFilesFromRzkYaml"><span class="annot"><span class="annottext">extractFilesFromRzkYaml :: String -&gt; IO [String]
+</span><a href="Rzk.Main.html#extractFilesFromRzkYaml"><span class="hs-identifier hs-var hs-var">extractFilesFromRzkYaml</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO [String] -&gt; IO [String]
+forall a. ExceptT ParseError IO a -&gt; IO a
+</span><a href="Rzk.Main.html#runInput"><span class="hs-identifier hs-var">runInput</span></a></span><span> </span><span class="annot"><span class="annottext">(ExceptT ParseError IO [String] -&gt; IO [String])
+-&gt; (String -&gt; ExceptT ParseError IO [String])
+-&gt; String
+-&gt; IO [String]
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ExceptT ParseError IO [String]
+</span><a href="Rzk.Main.html#readProject"><span class="hs-identifier hs-var">readProject</span></a></span><span>
+</span><span id="line-97"></span><span>
+</span><span id="line-98"></span><span class="annot"><span class="hs-comment">-- | With no file patterns, look for rzk.yaml before falling back to stdin.</span></span><span>
+</span><span id="line-99"></span><span class="hs-keyword">data</span><span> </span><span id="InputSpec"><span class="annot"><a href="Rzk.Main.html#InputSpec"><span class="hs-identifier hs-var">InputSpec</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="FilePatterns"><span class="annot"><a href="Rzk.Main.html#FilePatterns"><span class="hs-identifier hs-var">FilePatterns</span></a></span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span> </span><span class="hs-glyph">|</span><span> </span><span id="ProjectFile"><span class="annot"><a href="Rzk.Main.html#ProjectFile"><span class="hs-identifier hs-var">ProjectFile</span></a></span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span>
+</span><span id="line-100"></span><span>  </span><span class="hs-keyword">deriving</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680476372"><span id="local-6989586621680476379"><span class="annot"><span class="annottext">InputSpec -&gt; InputSpec -&gt; Bool
+(InputSpec -&gt; InputSpec -&gt; Bool)
+-&gt; (InputSpec -&gt; InputSpec -&gt; Bool) -&gt; Eq InputSpec
+forall a. (a -&gt; a -&gt; Bool) -&gt; (a -&gt; a -&gt; Bool) -&gt; Eq a
+$c== :: InputSpec -&gt; InputSpec -&gt; Bool
+== :: InputSpec -&gt; InputSpec -&gt; Bool
+$c/= :: InputSpec -&gt; InputSpec -&gt; Bool
+/= :: InputSpec -&gt; InputSpec -&gt; Bool
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Eq</span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680476384"><span id="local-6989586621680476391"><span id="local-6989586621680476395"><span class="annot"><span class="annottext">Int -&gt; InputSpec -&gt; ShowS
+[InputSpec] -&gt; ShowS
+InputSpec -&gt; String
+(Int -&gt; InputSpec -&gt; ShowS)
+-&gt; (InputSpec -&gt; String)
+-&gt; ([InputSpec] -&gt; ShowS)
+-&gt; Show InputSpec
+forall a.
+(Int -&gt; a -&gt; ShowS) -&gt; (a -&gt; String) -&gt; ([a] -&gt; ShowS) -&gt; Show a
+$cshowsPrec :: Int -&gt; InputSpec -&gt; ShowS
+showsPrec :: Int -&gt; InputSpec -&gt; ShowS
+$cshow :: InputSpec -&gt; String
+show :: InputSpec -&gt; String
+$cshowList :: [InputSpec] -&gt; ShowS
+showList :: [InputSpec] -&gt; ShowS
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var">Show</span></span></span></span></span><span class="hs-special">)</span><span>
+</span><span id="line-101"></span><span>
+</span><span id="line-102"></span><span class="annot"><a href="Rzk.Main.html#defaultProject"><span class="hs-identifier hs-type">defaultProject</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span>
+</span><span id="line-103"></span><span id="defaultProject"><span class="annot"><span class="annottext">defaultProject :: String
+</span><a href="Rzk.Main.html#defaultProject"><span class="hs-identifier hs-var hs-var">defaultProject</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;rzk.yaml&quot;</span></span><span>
+</span><span id="line-104"></span><span>
+</span><span id="line-105"></span><span class="annot"><a href="Rzk.Main.html#resolvePaths"><span class="hs-identifier hs-type">resolvePaths</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span class="hs-special">)</span><span>
+</span><span id="line-106"></span><span id="resolvePaths"><span class="annot"><span class="annottext">resolvePaths :: [String] -&gt; ExceptT ParseError IO (Maybe [String])
+</span><a href="Rzk.Main.html#resolvePaths"><span class="hs-identifier hs-var hs-var">resolvePaths</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">InputSpec -&gt; ExceptT ParseError IO (Maybe [String])
+</span><a href="Rzk.Main.html#resolveInput"><span class="hs-identifier hs-var">resolveInput</span></a></span><span> </span><span class="annot"><span class="annottext">(InputSpec -&gt; ExceptT ParseError IO (Maybe [String]))
+-&gt; ([String] -&gt; InputSpec)
+-&gt; [String]
+-&gt; ExceptT ParseError IO (Maybe [String])
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">[String] -&gt; InputSpec
+</span><a href="Rzk.Main.html#FilePatterns"><span class="hs-identifier hs-var">FilePatterns</span></a></span><span>
+</span><span id="line-107"></span><span>
+</span><span id="line-108"></span><span class="annot"><a href="Rzk.Main.html#resolveInput"><span class="hs-identifier hs-type">resolveInput</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Main.html#InputSpec"><span class="hs-identifier hs-type">InputSpec</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span class="hs-special">)</span><span>
+</span><span id="line-109"></span><span id="resolveInput"><span class="annot"><span class="annottext">resolveInput :: InputSpec -&gt; ExceptT ParseError IO (Maybe [String])
+</span><a href="Rzk.Main.html#resolveInput"><span class="hs-identifier hs-var hs-var">resolveInput</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#FilePatterns"><span class="hs-identifier hs-type">FilePatterns</span></a></span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-110"></span><span>  </span><span id="local-6989586621680476401"><span class="annot"><a href="#local-6989586621680476401"><span class="hs-identifier hs-var">exists</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">String -&gt; IO Bool -&gt; ExceptT ParseError IO Bool
+forall a. String -&gt; IO a -&gt; ExceptT ParseError IO a
+</span><a href="Rzk.Main.html#readInput"><span class="hs-identifier hs-var">readInput</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="Rzk.Main.html#defaultProject"><span class="hs-identifier hs-var">defaultProject</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; IO Bool
+</span><span class="hs-identifier hs-var">doesPathExist</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="Rzk.Main.html#defaultProject"><span class="hs-identifier hs-var">defaultProject</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-111"></span><span>  </span><span class="hs-keyword">if</span><span> </span><span class="annot"><a href="#local-6989586621680476401"><span class="hs-identifier hs-type">exists</span></a></span><span> </span><span class="hs-keyword">then</span><span> </span><span class="annot"><a href="Rzk.Main.html#resolveInput"><span class="hs-identifier hs-type">resolveInput</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#ProjectFile"><span class="hs-identifier hs-type">ProjectFile</span></a></span><span> </span><span class="annot"><a href="Rzk.Main.html#defaultProject"><span class="hs-identifier hs-type">defaultProject</span></a></span><span class="hs-special">)</span><span> </span><span class="hs-keyword">else</span><span> </span><span class="annot"><span class="hs-identifier hs-type">pure</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Nothing</span></span><span>
+</span><span id="line-112"></span><span class="annot"><a href="Rzk.Main.html#resolveInput"><span class="hs-identifier hs-var">resolveInput</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#FilePatterns"><span class="hs-identifier hs-type">FilePatterns</span></a></span><span> </span><span id="local-6989586621680476402"><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476402"><span class="hs-identifier hs-var">paths</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">[String] -&gt; Maybe [String]
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="annot"><span class="annottext">([String] -&gt; Maybe [String])
+-&gt; ([[String]] -&gt; [String]) -&gt; [[String]] -&gt; Maybe [String]
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">[[String]] -&gt; [String]
+forall (t :: * -&gt; *) a. Foldable t =&gt; t [a] -&gt; [a]
+</span><span class="hs-identifier hs-var">concat</span></span><span> </span><span class="annot"><span class="annottext">([[String]] -&gt; Maybe [String])
+-&gt; ExceptT ParseError IO [[String]]
+-&gt; ExceptT ParseError IO (Maybe [String])
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="annottext">(String -&gt; ExceptT ParseError IO [String])
+-&gt; [String] -&gt; ExceptT ParseError IO [[String]]
+forall (t :: * -&gt; *) (m :: * -&gt; *) a b.
+(Traversable t, Monad m) =&gt;
+(a -&gt; m b) -&gt; t a -&gt; m (t b)
+forall (m :: * -&gt; *) a b. Monad m =&gt; (a -&gt; m b) -&gt; [a] -&gt; m [b]
+</span><span class="hs-identifier hs-var">mapM</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">Maybe String -&gt; String -&gt; ExceptT ParseError IO [String]
+</span><a href="Rzk.Main.html#expandPattern"><span class="hs-identifier hs-var">expandPattern</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe String
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476402"><span class="hs-identifier hs-var">paths</span></a></span><span>
+</span><span id="line-113"></span><span class="annot"><a href="Rzk.Main.html#resolveInput"><span class="hs-identifier hs-var">resolveInput</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#ProjectFile"><span class="hs-identifier hs-type">ProjectFile</span></a></span><span> </span><span id="local-6989586621680476405"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476405"><span class="hs-identifier hs-var">path</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-114"></span><span>  </span><span id="local-6989586621680476406"><span class="annot"><a href="#local-6989586621680476406"><span class="hs-identifier hs-var">patterns</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">String -&gt; ExceptT ParseError IO [String]
+</span><a href="Rzk.Main.html#readProject"><span class="hs-identifier hs-var">readProject</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476405"><span class="hs-identifier hs-var">path</span></a></span><span>
+</span><span id="line-115"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">when</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">null</span></span><span> </span><span class="annot"><a href="#local-6989586621680476406"><span class="hs-identifier hs-type">patterns</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="hs-operator hs-type">$</span></span><span>
+</span><span id="line-116"></span><span>    </span><span class="annot"><span class="hs-identifier hs-type">throwError</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#InputError"><span class="hs-identifier hs-type">InputError</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680476405"><span class="hs-identifier hs-type">path</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="#local-6989586621680476405"><span class="hs-identifier hs-type">path</span></a></span><span> </span><span class="annot"><span class="hs-operator hs-type">&lt;&gt;</span></span><span> </span><span class="annot"><span class="hs-string">&quot;: Expected at least one path in 'include'&quot;</span></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-117"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="annot"><span class="hs-operator hs-type">.</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">concat</span></span><span> </span><span class="annot"><span class="hs-operator hs-type">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">mapM</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#expandPattern"><span class="hs-identifier hs-type">expandPattern</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="annot"><a href="#local-6989586621680476405"><span class="hs-identifier hs-type">path</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><a href="#local-6989586621680476406"><span class="hs-identifier hs-type">patterns</span></a></span><span>
+</span><span id="line-118"></span><span>
+</span><span id="line-119"></span><span class="annot"><span class="hs-comment">-- | Formatting requires file paths, either explicit or from the project.</span></span><span>
+</span><span id="line-120"></span><span class="annot"><a href="Rzk.Main.html#expandRzkPathsOrYaml"><span class="hs-identifier hs-type">expandRzkPathsOrYaml</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span>
+</span><span id="line-121"></span><span id="expandRzkPathsOrYaml"><span class="annot"><span class="annottext">expandRzkPathsOrYaml :: [String] -&gt; IO [String]
+</span><a href="Rzk.Main.html#expandRzkPathsOrYaml"><span class="hs-identifier hs-var hs-var">expandRzkPathsOrYaml</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">InputSpec -&gt; IO [String]
+</span><a href="Rzk.Main.html#expandInputFiles"><span class="hs-identifier hs-var">expandInputFiles</span></a></span><span> </span><span class="annot"><span class="annottext">(InputSpec -&gt; IO [String])
+-&gt; ([String] -&gt; InputSpec) -&gt; [String] -&gt; IO [String]
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">[String] -&gt; InputSpec
+</span><a href="Rzk.Main.html#FilePatterns"><span class="hs-identifier hs-var">FilePatterns</span></a></span><span>
+</span><span id="line-122"></span><span>
+</span><span id="line-123"></span><span class="annot"><a href="Rzk.Main.html#expandInputFiles"><span class="hs-identifier hs-type">expandInputFiles</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Main.html#InputSpec"><span class="hs-identifier hs-type">InputSpec</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span>
+</span><span id="line-124"></span><span id="expandInputFiles"><span class="annot"><span class="annottext">expandInputFiles :: InputSpec -&gt; IO [String]
+</span><a href="Rzk.Main.html#expandInputFiles"><span class="hs-identifier hs-var hs-var">expandInputFiles</span></a></span></span><span> </span><span id="local-6989586621680476410"><span class="annot"><span class="annottext">InputSpec
+</span><a href="#local-6989586621680476410"><span class="hs-identifier hs-var">input</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO (Maybe [String]) -&gt; IO (Maybe [String])
+forall a. ExceptT ParseError IO a -&gt; IO a
+</span><a href="Rzk.Main.html#runInput"><span class="hs-identifier hs-var">runInput</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">InputSpec -&gt; ExceptT ParseError IO (Maybe [String])
+</span><a href="Rzk.Main.html#resolveInput"><span class="hs-identifier hs-var">resolveInput</span></a></span><span> </span><span class="annot"><span class="annottext">InputSpec
+</span><a href="#local-6989586621680476410"><span class="hs-identifier hs-var">input</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">IO (Maybe [String])
+-&gt; (Maybe [String] -&gt; IO [String]) -&gt; IO [String]
+forall a b. IO a -&gt; (a -&gt; IO b) -&gt; IO b
+forall (m :: * -&gt; *) a b. Monad m =&gt; m a -&gt; (a -&gt; m b) -&gt; m b
+</span><span class="hs-operator hs-var">&gt;&gt;=</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-125"></span><span>  </span><span class="annot"><span class="annottext">Maybe [String]
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">String -&gt; IO [String]
+forall a. String -&gt; IO a
+</span><span class="hs-identifier hs-var">die</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;No paths given and no rzk.yaml found&quot;</span></span><span>
+</span><span id="line-126"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680476411"><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476411"><span class="hs-identifier hs-var">files</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">[String] -&gt; IO [String]
+forall a. a -&gt; IO a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476411"><span class="hs-identifier hs-var">files</span></a></span><span>
+</span><span id="line-127"></span><span>
+</span><span id="line-128"></span><span class="annot"><a href="Rzk.Main.html#parseRzkFilesOrStdin"><span class="hs-identifier hs-type">parseRzkFilesOrStdin</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-129"></span><span id="parseRzkFilesOrStdin"><span class="annot"><span class="annottext">parseRzkFilesOrStdin :: [String] -&gt; IO [(String, Module)]
+</span><a href="Rzk.Main.html#parseRzkFilesOrStdin"><span class="hs-identifier hs-var hs-var">parseRzkFilesOrStdin</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">ExceptT ParseError IO [(String, Module)] -&gt; IO [(String, Module)]
+forall a. ExceptT ParseError IO a -&gt; IO a
+</span><a href="Rzk.Main.html#runInput"><span class="hs-identifier hs-var">runInput</span></a></span><span> </span><span class="annot"><span class="annottext">(ExceptT ParseError IO [(String, Module)] -&gt; IO [(String, Module)])
+-&gt; ([String] -&gt; ExceptT ParseError IO [(String, Module)])
+-&gt; [String]
+-&gt; IO [(String, Module)]
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">[String] -&gt; ExceptT ParseError IO [(String, Module)]
+</span><a href="Rzk.Main.html#parseInputs"><span class="hs-identifier hs-var">parseInputs</span></a></span><span>
+</span><span id="line-130"></span><span>
+</span><span id="line-131"></span><span class="annot"><span class="hs-comment">-- | Stop at the first parse error, retaining the file name for diagnostics.</span></span><span>
+</span><span id="line-132"></span><span class="annot"><a href="Rzk.Main.html#parseInputs"><span class="hs-identifier hs-type">parseInputs</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-133"></span><span id="parseInputs"><span class="annot"><span class="annottext">parseInputs :: [String] -&gt; ExceptT ParseError IO [(String, Module)]
+</span><a href="Rzk.Main.html#parseInputs"><span class="hs-identifier hs-var hs-var">parseInputs</span></a></span></span><span> </span><span id="local-6989586621680476414"><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476414"><span class="hs-identifier hs-var">paths</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">((String, (Text, Module)) -&gt; (String, Module))
+-&gt; [(String, (Text, Module))] -&gt; [(String, Module)]
+forall a b. (a -&gt; b) -&gt; [a] -&gt; [b]
+</span><span class="hs-identifier hs-var">map</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">((Text, Module) -&gt; Module)
+-&gt; (String, (Text, Module)) -&gt; (String, Module)
+forall a b. (a -&gt; b) -&gt; (String, a) -&gt; (String, b)
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-identifier hs-var">fmap</span></span><span> </span><span class="annot"><span class="annottext">(Text, Module) -&gt; Module
+forall a b. (a, b) -&gt; b
+</span><span class="hs-identifier hs-var">snd</span></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">([(String, (Text, Module))] -&gt; [(String, Module)])
+-&gt; ExceptT ParseError IO [(String, (Text, Module))]
+-&gt; ExceptT ParseError IO [(String, Module)]
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="annottext">[String] -&gt; ExceptT ParseError IO [(String, (Text, Module))]
+</span><a href="Rzk.Main.html#parseInputsWithSource"><span class="hs-identifier hs-var">parseInputsWithSource</span></a></span><span> </span><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476414"><span class="hs-identifier hs-var">paths</span></a></span><span>
+</span><span id="line-134"></span><span>
+</span><span id="line-135"></span><span class="annot"><span class="hs-comment">-- | Keep the exact input available for diagnostic edits, including stdin.</span></span><span>
+</span><span id="line-136"></span><span class="annot"><a href="Rzk.Main.html#parseInputsWithSource"><span class="hs-identifier hs-type">parseInputsWithSource</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-137"></span><span id="parseInputsWithSource"><span class="annot"><span class="annottext">parseInputsWithSource :: [String] -&gt; ExceptT ParseError IO [(String, (Text, Module))]
+</span><a href="Rzk.Main.html#parseInputsWithSource"><span class="hs-identifier hs-var hs-var">parseInputsWithSource</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">((ParseError, Diagnostic) -&gt; ParseError)
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+-&gt; ExceptT ParseError IO [(String, (Text, Module))]
+forall (m :: * -&gt; *) e e' a.
+Functor m =&gt;
+(e -&gt; e') -&gt; ExceptT e m a -&gt; ExceptT e' m a
+</span><span class="hs-identifier hs-var">withExceptT</span></span><span> </span><span class="annot"><span class="annottext">(ParseError, Diagnostic) -&gt; ParseError
+forall a b. (a, b) -&gt; a
+</span><span class="hs-identifier hs-var">fst</span></span><span> </span><span class="annot"><span class="annottext">(ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+ -&gt; ExceptT ParseError IO [(String, (Text, Module))])
+-&gt; ([String]
+    -&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))])
+-&gt; [String]
+-&gt; ExceptT ParseError IO [(String, (Text, Module))]
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">[String]
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+</span><a href="Rzk.Main.html#parseInputsWithDiagnostics"><span class="hs-identifier hs-var">parseInputsWithDiagnostics</span></a></span><span>
+</span><span id="line-138"></span><span>
+</span><span id="line-139"></span><span class="hs-comment">-- | Keep the CLI error alongside its structured diagnostic so that neither</span><span>
+</span><span id="line-140"></span><span class="hs-comment">-- output format needs to recover information from the other.</span><span>
+</span><span id="line-141"></span><span class="annot"><a href="Rzk.Main.html#parseInputsWithDiagnostics"><span class="hs-identifier hs-type">parseInputsWithDiagnostics</span></a></span><span>
+</span><span id="line-142"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="hs-special">[</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier hs-type">Diagnostic</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-143"></span><span id="parseInputsWithDiagnostics"><span class="annot"><span class="annottext">parseInputsWithDiagnostics :: [String]
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+</span><a href="Rzk.Main.html#parseInputsWithDiagnostics"><span class="hs-identifier hs-var hs-var">parseInputsWithDiagnostics</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">InputSpec
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+</span><a href="Rzk.Main.html#parseInputSpec"><span class="hs-identifier hs-var">parseInputSpec</span></a></span><span> </span><span class="annot"><span class="annottext">(InputSpec
+ -&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))])
+-&gt; ([String] -&gt; InputSpec)
+-&gt; [String]
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">[String] -&gt; InputSpec
+</span><a href="Rzk.Main.html#FilePatterns"><span class="hs-identifier hs-var">FilePatterns</span></a></span><span>
+</span><span id="line-144"></span><span>
+</span><span id="line-145"></span><span class="annot"><a href="Rzk.Main.html#parseInputSpec"><span class="hs-identifier hs-type">parseInputSpec</span></a></span><span>
+</span><span id="line-146"></span><span>  </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Rzk.Main.html#InputSpec"><span class="hs-identifier hs-type">InputSpec</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">ExceptT</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier hs-type">Diagnostic</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span class="hs-special">]</span><span>
+</span><span id="line-147"></span><span id="parseInputSpec"><span class="annot"><span class="annottext">parseInputSpec :: InputSpec
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+</span><a href="Rzk.Main.html#parseInputSpec"><span class="hs-identifier hs-var hs-var">parseInputSpec</span></a></span></span><span> </span><span id="local-6989586621680476419"><span class="annot"><span class="annottext">InputSpec
+</span><a href="#local-6989586621680476419"><span class="hs-identifier hs-var">input</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">(ParseError -&gt; (ParseError, Diagnostic))
+-&gt; ExceptT ParseError IO (Maybe [String])
+-&gt; ExceptT (ParseError, Diagnostic) IO (Maybe [String])
+forall (m :: * -&gt; *) e e' a.
+Functor m =&gt;
+(e -&gt; e') -&gt; ExceptT e m a -&gt; ExceptT e' m a
+</span><span class="hs-identifier hs-var">withExceptT</span></span><span> </span><span class="annot"><span class="annottext">ParseError -&gt; (ParseError, Diagnostic)
+</span><a href="#local-6989586621680476420"><span class="hs-identifier hs-var">inputDiagnostic</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">InputSpec -&gt; ExceptT ParseError IO (Maybe [String])
+</span><a href="Rzk.Main.html#resolveInput"><span class="hs-identifier hs-var">resolveInput</span></a></span><span> </span><span class="annot"><span class="annottext">InputSpec
+</span><a href="#local-6989586621680476419"><span class="hs-identifier hs-var">input</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">ExceptT (ParseError, Diagnostic) IO (Maybe [String])
+-&gt; (Maybe [String]
+    -&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))])
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+forall a b.
+ExceptT (ParseError, Diagnostic) IO a
+-&gt; (a -&gt; ExceptT (ParseError, Diagnostic) IO b)
+-&gt; ExceptT (ParseError, Diagnostic) IO b
+forall (m :: * -&gt; *) a b. Monad m =&gt; m a -&gt; (a -&gt; m b) -&gt; m b
+</span><span class="hs-operator hs-var">&gt;&gt;=</span></span><span> </span><span class="hs-glyph">\</span><span class="hs-glyph">case</span><span>
+</span><span id="line-148"></span><span>  </span><span class="annot"><span class="annottext">Maybe [String]
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">(String, (Text, Module))
+-&gt; [(String, (Text, Module))] -&gt; [(String, (Text, Module))]
+forall a. a -&gt; [a] -&gt; [a]
+</span><span class="hs-glyph hs-var">:</span></span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">((String, (Text, Module)) -&gt; [(String, (Text, Module))])
+-&gt; ExceptT (ParseError, Diagnostic) IO (String, (Text, Module))
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+-&gt; IO Text
+-&gt; ExceptT (ParseError, Diagnostic) IO (String, (Text, Module))
+</span><a href="#local-6989586621680476421"><span class="hs-identifier hs-var">load</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;&lt;stdin&gt;&quot;</span></span><span> </span><span class="annot"><span class="annottext">IO Text
+</span><span class="hs-identifier hs-var">T.getContents</span></span><span>
+</span><span id="line-149"></span><span>  </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span id="local-6989586621680476422"><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476422"><span class="hs-identifier hs-var">files</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-150"></span><span>    </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">InputSpec
+</span><a href="#local-6989586621680476419"><span class="hs-identifier hs-var">input</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-151"></span><span>      </span><span class="annot"><a href="Rzk.Main.html#ProjectFile"><span class="hs-identifier hs-type">ProjectFile</span></a></span><span> </span><span id="local-6989586621680476423"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476423"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">String -&gt; ExceptT (ParseError, Diagnostic) IO ()
+forall {m :: * -&gt; *}. MonadIO m =&gt; String -&gt; m ()
+</span><a href="#local-6989586621680476424"><span class="hs-identifier hs-var">reportProject</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476423"><span class="hs-identifier hs-var">path</span></a></span><span>
+</span><span id="line-152"></span><span>      </span><span class="annot"><a href="Rzk.Main.html#FilePatterns"><span class="hs-identifier hs-type">FilePatterns</span></a></span><span> </span><span class="hs-special">[</span><span class="hs-special">]</span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">String -&gt; ExceptT (ParseError, Diagnostic) IO ()
+forall {m :: * -&gt; *}. MonadIO m =&gt; String -&gt; m ()
+</span><a href="#local-6989586621680476424"><span class="hs-identifier hs-var">reportProject</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="Rzk.Main.html#defaultProject"><span class="hs-identifier hs-var">defaultProject</span></a></span><span>
+</span><span id="line-153"></span><span>      </span><span class="annot"><a href="Rzk.Main.html#FilePatterns"><span class="hs-identifier hs-type">FilePatterns</span></a></span><span> </span><span class="annot"><span class="annottext">[String]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">() -&gt; ExceptT (ParseError, Diagnostic) IO ()
+forall a. a -&gt; ExceptT (ParseError, Diagnostic) IO a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="hs-special">(</span><span class="hs-special">)</span><span>
+</span><span id="line-154"></span><span>    </span><span class="annot"><span class="annottext">[String]
+-&gt; (String
+    -&gt; ExceptT (ParseError, Diagnostic) IO (String, (Text, Module)))
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+forall (t :: * -&gt; *) (m :: * -&gt; *) a b.
+(Traversable t, Monad m) =&gt;
+t a -&gt; (a -&gt; m b) -&gt; m (t b)
+</span><span class="hs-identifier hs-var">forM</span></span><span> </span><span class="annot"><span class="annottext">[String]
+</span><a href="#local-6989586621680476422"><span class="hs-identifier hs-var">files</span></a></span><span> </span><span class="annot"><span class="annottext">((String
+  -&gt; ExceptT (ParseError, Diagnostic) IO (String, (Text, Module)))
+ -&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))])
+-&gt; (String
+    -&gt; ExceptT (ParseError, Diagnostic) IO (String, (Text, Module)))
+-&gt; ExceptT (ParseError, Diagnostic) IO [(String, (Text, Module))]
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-glyph">\</span><span id="local-6989586621680476425"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476425"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-155"></span><span>      </span><span class="annot"><span class="annottext">IO () -&gt; ExceptT (ParseError, Diagnostic) IO ()
+forall a. IO a -&gt; ExceptT (ParseError, Diagnostic) IO a
+forall (m :: * -&gt; *) a. MonadIO m =&gt; IO a -&gt; m a
+</span><span class="hs-identifier hs-var">liftIO</span></span><span> </span><span class="annot"><span class="annottext">(IO () -&gt; ExceptT (ParseError, Diagnostic) IO ())
+-&gt; IO () -&gt; ExceptT (ParseError, Diagnostic) IO ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">Handle -&gt; String -&gt; IO ()
+</span><span class="hs-identifier hs-var">hPutStrLn</span></span><span> </span><span class="annot"><span class="annottext">Handle
+</span><span class="hs-identifier hs-var">stderr</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;Loading file &quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476425"><span class="hs-identifier hs-var">path</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-156"></span><span>      </span><span class="annot"><span class="annottext">String
+-&gt; IO Text
+-&gt; ExceptT (ParseError, Diagnostic) IO (String, (Text, Module))
+</span><a href="#local-6989586621680476421"><span class="hs-identifier hs-var">load</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476425"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; IO Text
+</span><span class="hs-identifier hs-var">T.readFile</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476425"><span class="hs-identifier hs-var">path</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-157"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-158"></span><span>    </span><span id="local-6989586621680476424"><span class="annot"><span class="annottext">reportProject :: String -&gt; m ()
+</span><a href="#local-6989586621680476424"><span class="hs-identifier hs-var hs-var">reportProject</span></a></span></span><span> </span><span id="local-6989586621680476441"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476441"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">IO () -&gt; m ()
+forall a. IO a -&gt; m a
+forall (m :: * -&gt; *) a. MonadIO m =&gt; IO a -&gt; m a
+</span><span class="hs-identifier hs-var">liftIO</span></span><span> </span><span class="annot"><span class="annottext">(IO () -&gt; m ()) -&gt; IO () -&gt; m ()
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">Handle -&gt; String -&gt; IO ()
+</span><span class="hs-identifier hs-var">hPutStrLn</span></span><span> </span><span class="annot"><span class="annottext">Handle
+</span><span class="hs-identifier hs-var">stderr</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;Using Rzk project structure specified in &quot;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; ShowS
+forall a. Semigroup a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-operator hs-var">&lt;&gt;</span></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476441"><span class="hs-identifier hs-var">path</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-159"></span><span>    </span><span id="local-6989586621680476420"><span class="annot"><span class="annottext">inputDiagnostic :: ParseError -&gt; (ParseError, Diagnostic)
+</span><a href="#local-6989586621680476420"><span class="hs-identifier hs-var hs-var">inputDiagnostic</span></a></span></span><span> </span><span id="local-6989586621680476442"><span class="annot"><span class="annottext">e :: ParseError
+</span><a href="#local-6989586621680476442"><span class="hs-identifier hs-var">e</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#InputError"><span class="hs-identifier hs-type">InputError</span></a></span><span> </span><span id="local-6989586621680476443"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476443"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680476444"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476444"><span class="hs-identifier hs-var">msg</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">ParseError
+</span><a href="#local-6989586621680476442"><span class="hs-identifier hs-var">e</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Diagnostic
+</span><a href="Rzk.Diagnostic.html#diagnoseInputError"><span class="hs-identifier hs-var">diagnoseInputError</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476443"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476444"><span class="hs-identifier hs-var">msg</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-160"></span><span>    </span><span class="annot"><a href="#local-6989586621680476420"><span class="hs-identifier hs-var">inputDiagnostic</span></a></span><span> </span><span id="local-6989586621680476445"><span class="annot"><span class="annottext">e :: ParseError
+</span><a href="#local-6989586621680476445"><span class="hs-identifier hs-var">e</span></a></span></span><span class="hs-glyph">@</span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Main.html#ParseError"><span class="hs-identifier hs-type">ParseError</span></a></span><span> </span><span id="local-6989586621680476446"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476446"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680476447"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476447"><span class="hs-identifier hs-var">msg</span></a></span></span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">ParseError
+</span><a href="#local-6989586621680476445"><span class="hs-identifier hs-var">e</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; String -&gt; Diagnostic
+</span><a href="Rzk.Diagnostic.html#diagnoseParseError"><span class="hs-identifier hs-var">diagnoseParseError</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476446"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476447"><span class="hs-identifier hs-var">msg</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-161"></span><span>    </span><span id="local-6989586621680476421"><span class="annot"><span class="annottext">load :: String
+-&gt; IO Text
+-&gt; ExceptT (ParseError, Diagnostic) IO (String, (Text, Module))
+</span><a href="#local-6989586621680476421"><span class="hs-identifier hs-var hs-var">load</span></a></span></span><span> </span><span id="local-6989586621680476453"><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476453"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680476454"><span class="annot"><span class="annottext">IO Text
+</span><a href="#local-6989586621680476454"><span class="hs-identifier hs-var">readSource</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-162"></span><span>      </span><span id="local-6989586621680476455"><span class="annot"><a href="#local-6989586621680476455"><span class="hs-identifier hs-var">src</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">(ParseError -&gt; (ParseError, Diagnostic))
+-&gt; ExceptT ParseError IO Text
+-&gt; ExceptT (ParseError, Diagnostic) IO Text
+forall (m :: * -&gt; *) e e' a.
+Functor m =&gt;
+(e -&gt; e') -&gt; ExceptT e m a -&gt; ExceptT e' m a
+</span><span class="hs-identifier hs-var">withExceptT</span></span><span> </span><span class="annot"><span class="annottext">ParseError -&gt; (ParseError, Diagnostic)
+</span><a href="#local-6989586621680476420"><span class="hs-identifier hs-var">inputDiagnostic</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; IO Text -&gt; ExceptT ParseError IO Text
+forall a. String -&gt; IO a -&gt; ExceptT ParseError IO a
+</span><a href="Rzk.Main.html#readInput"><span class="hs-identifier hs-var">readInput</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><a href="#local-6989586621680476453"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">IO Text
+</span><a href="#local-6989586621680476454"><span class="hs-identifier hs-var">readSource</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-163"></span><span>      </span><span id="local-6989586621680476456"><span class="annot"><a href="#local-6989586621680476456"><span class="hs-identifier hs-var">rzkModule</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><a href="Rzk.Main.html#parseSourceWithDiagnostic"><span class="hs-identifier hs-type">parseSourceWithDiagnostic</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680476453"><span class="hs-identifier hs-type">path</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680476455"><span class="hs-identifier hs-type">src</span></a></span><span>
+</span><span id="line-164"></span><span>      </span><span class="annot"><span class="hs-identifier hs-type">pure</span></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="#local-6989586621680476453"><span class="hs-identifier hs-type">path</span></a></span><span class="hs-special">,</span><span> </span><span class="hs-special">(</span><span class="annot"><a href="#local-6989586621680476455"><span class="hs-identifier hs-type">src</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="#local-6989586621680476456"><span class="hs-identifier hs-type">rzkModule</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-165"></span><span>
+</span><span id="line-166"></span><span class="hs-comment">-- | Check a module using the classic checker. Use 'typecheckStringSafe'</span><span>
+</span><span id="line-167"></span><span class="hs-comment">-- to handle unmatched closing delimiters as well.</span><span>
+</span><span id="line-168"></span><span class="annot"><a href="Rzk.Main.html#typecheckString"><span class="hs-identifier hs-type">typecheckString</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span>
+</span><span id="line-169"></span><span id="typecheckString"><span class="annot"><span class="annottext">typecheckString :: Text -&gt; Either Text Text
+</span><a href="Rzk.Main.html#typecheckString"><span class="hs-identifier hs-var hs-var">typecheckString</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Either Diagnostic Module -&gt; Either Text Text
+</span><a href="Rzk.Main.html#typecheckParsed"><span class="hs-identifier hs-var">typecheckParsed</span></a></span><span> </span><span class="annot"><span class="annottext">(Either Diagnostic Module -&gt; Either Text Text)
+-&gt; (Text -&gt; Either Diagnostic Module) -&gt; Text -&gt; Either Text Text
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; Text -&gt; Either Diagnostic Module
+</span><a href="Rzk.Parse.html#parseModuleWithDiagnostics"><span class="hs-identifier hs-var">parseModuleWithDiagnostics</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;&lt;stdin&gt;&quot;</span></span><span>
+</span><span id="line-170"></span><span>
+</span><span id="line-171"></span><span class="annot"><span class="hs-comment">-- | Check Playground input, returning layout errors as diagnostics.</span></span><span>
+</span><span id="line-172"></span><span class="annot"><a href="Rzk.Main.html#typecheckStringSafe"><span class="hs-identifier hs-type">typecheckStringSafe</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">IO</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span class="hs-special">)</span><span>
+</span><span id="line-173"></span><span id="typecheckStringSafe"><span class="annot"><span class="annottext">typecheckStringSafe :: Text -&gt; IO (Either Text Text)
+</span><a href="Rzk.Main.html#typecheckStringSafe"><span class="hs-identifier hs-var hs-var">typecheckStringSafe</span></a></span></span><span> </span><span id="local-6989586621680476460"><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680476460"><span class="hs-identifier hs-var">source</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Either Diagnostic Module -&gt; Either Text Text
+</span><a href="Rzk.Main.html#typecheckParsed"><span class="hs-identifier hs-var">typecheckParsed</span></a></span><span> </span><span class="annot"><span class="annottext">(Either Diagnostic Module -&gt; Either Text Text)
+-&gt; IO (Either Diagnostic Module) -&gt; IO (Either Text Text)
+forall (f :: * -&gt; *) a b. Functor f =&gt; (a -&gt; b) -&gt; f a -&gt; f b
+</span><span class="hs-operator hs-var">&lt;$&gt;</span></span><span> </span><span class="annot"><span class="annottext">String -&gt; Text -&gt; IO (Either Diagnostic Module)
+</span><a href="Rzk.Parse.html#parseWithDiagnostics"><span class="hs-identifier hs-var">parseWithDiagnostics</span></a></span><span> </span><span class="annot"><span class="annottext">String
+</span><span class="hs-string">&quot;&lt;stdin&gt;&quot;</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><a href="#local-6989586621680476460"><span class="hs-identifier hs-var">source</span></a></span><span>
+</span><span id="line-174"></span><span>
+</span><span id="line-175"></span><span class="annot"><a href="Rzk.Main.html#typecheckParsed"><span class="hs-identifier hs-type">typecheckParsed</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><a href="Rzk.Diagnostic.html#Diagnostic"><span class="hs-identifier hs-type">Diagnostic</span></a></span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Module"><span class="hs-identifier hs-type">Rzk.Module</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Either</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">T.Text</span></span><span>
+</span><span id="line-176"></span><span id="typecheckParsed"><span class="annot"><span class="annottext">typecheckParsed :: Either Diagnostic Module -&gt; Either Text Text
+</span><a href="Rzk.Main.html#typecheckParsed"><span class="hs-identifier hs-var hs-var">typecheckParsed</span></a></span></span><span> </span><span id="local-6989586621680476461"><span class="annot"><span class="annottext">Either Diagnostic Module
+</span><a href="#local-6989586621680476461"><span class="hs-identifier hs-var">parsed</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="hs-keyword">do</span><span>
+</span><span id="line-177"></span><span>  </span><span id="local-6989586621680476462"><span class="annot"><a href="#local-6989586621680476462"><span class="hs-identifier hs-var">rzkModule</span></a></span></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><span class="annottext">(Diagnostic -&gt; Text)
+-&gt; Either Diagnostic Module -&gt; Either Text Module
+forall a b c. (a -&gt; b) -&gt; Either a c -&gt; Either b c
+forall (p :: * -&gt; * -&gt; *) a b c.
+Bifunctor p =&gt;
+(a -&gt; b) -&gt; p a c -&gt; p b c
+</span><span class="hs-identifier hs-var">first</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">String -&gt; Text
+</span><span class="hs-identifier hs-var">T.pack</span></span><span> </span><span class="annot"><span class="annottext">(String -&gt; Text) -&gt; (Diagnostic -&gt; String) -&gt; Diagnostic -&gt; Text
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">Diagnostic -&gt; String
+</span><a href="Rzk.Diagnostic.html#diagnosticMessage"><span class="hs-identifier hs-var">diagnosticMessage</span></a></span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">Either Diagnostic Module
+</span><a href="#local-6989586621680476461"><span class="hs-identifier hs-var">parsed</span></a></span><span>
+</span><span id="line-178"></span><span>  </span><span class="hs-keyword">case</span><span> </span><span class="annot"><a href="Rzk.TypeCheck.Decl.html#typecheckModules"><span class="hs-identifier hs-type">typecheckModules</span></a></span><span> </span><span class="hs-special">[</span><span class="hs-special">(</span><span class="annot"><span class="hs-string">&quot;&lt;stdin&gt;&quot;</span></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="#local-6989586621680476462"><span class="hs-identifier hs-type">rzkModule</span></a></span><span class="hs-special">)</span><span class="hs-special">]</span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-179"></span><span>    </span><span class="annot"><span class="hs-identifier hs-type">Left</span></span><span> </span><span id="local-6989586621680476465"><span class="annot"><span class="annottext">TypeErrorInScopedContext
+</span><a href="#local-6989586621680476465"><span class="hs-identifier hs-var">err</span></a></span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Text -&gt; Either Text Text
+forall a b. a -&gt; Either a b
+</span><span class="hs-identifier hs-var">Left</span></span><span> </span><span class="annot"><span class="annottext">(Text -&gt; Either Text Text) -&gt; Text -&gt; Either Text Text
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">[Text] -&gt; Text
+</span><span class="hs-identifier hs-var">T.unlines</span></span><span>
+</span><span id="line-180"></span><span>      </span><span class="hs-special">[</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;An error occurred when typechecking!&quot;</span></span><span>
+</span><span id="line-181"></span><span>      </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;Rendering type error... (this may take a few seconds)&quot;</span></span><span>
+</span><span id="line-182"></span><span>      </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">[Text] -&gt; Text
+</span><span class="hs-identifier hs-var">T.unlines</span></span><span>
+</span><span id="line-183"></span><span>        </span><span class="hs-special">[</span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;Type Error:&quot;</span></span><span>
+</span><span id="line-184"></span><span>        </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">String -&gt; Text
+</span><span class="hs-identifier hs-var">T.pack</span></span><span> </span><span class="annot"><span class="annottext">(String -&gt; Text) -&gt; String -&gt; Text
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="annot"><span class="annottext">OutputDirection -&gt; TypeErrorInScopedContext -&gt; String
+</span><a href="Rzk.TypeCheck.Error.html#ppTypeErrorInScopedContext"><span class="hs-identifier hs-var">ppTypeErrorInScopedContext</span></a></span><span> </span><span class="annot"><span class="annottext">OutputDirection
+</span><a href="Rzk.TypeCheck.Error.html#BottomUp"><span class="hs-identifier hs-var">BottomUp</span></a></span><span> </span><span class="annot"><span class="annottext">TypeErrorInScopedContext
+</span><a href="#local-6989586621680476465"><span class="hs-identifier hs-var">err</span></a></span><span>
+</span><span id="line-185"></span><span>        </span><span class="hs-special">]</span><span>
+</span><span id="line-186"></span><span>      </span><span class="hs-special">]</span><span>
+</span><span id="line-187"></span><span>    </span><span class="annot"><span class="hs-identifier hs-type">Right</span></span><span> </span><span class="annot"><span class="annottext">Checked
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Text -&gt; Either Text Text
+forall a. a -&gt; Either Text a
+forall (f :: * -&gt; *) a. Applicative f =&gt; a -&gt; f a
+</span><span class="hs-identifier hs-var">pure</span></span><span> </span><span class="annot"><span class="annottext">Text
+</span><span class="hs-string">&quot;Everything is ok!&quot;</span></span><span>
+</span><span id="line-188"></span></pre></body></html>

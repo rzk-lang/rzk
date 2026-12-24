@@ -1,0 +1,25 @@
+/* JuliaMono by cormullion, SIL OFL 1.1.
+   https://github.com/cormullion/juliamono/tree/5c85612615eb521dde5976b032ac259dd976387c */
+@font-face {
+  font-family: "JuliaMono";
+  src: url("../fonts/juliamono/JuliaMono-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --md-code-font: "JuliaMono";
+}
+
+/* pygments-rzk uses .o for operators, .na for modalities, and .nl for holes. */
+.language-rzk .o,
+.language-rzk .na {
+  color: var(--md-code-fg-color);
+}
+
+.language-rzk .na {
+  font-weight: bold;
+}
+
+.language-rzk .nl {
+  color: var(--md-code-hl-special-color);
+}

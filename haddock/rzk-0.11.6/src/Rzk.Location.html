@@ -1,0 +1,180 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" type="text/css" href="style.css" /><script type="text/javascript" src="highlight.js"></script></head><body><pre><span class="hs-pragma">{-# LANGUAGE PatternSynonyms #-}</span><span>
+</span><span id="line-2"></span><span>
+</span><span id="line-3"></span><span class="annot"><span class="hs-comment">-- | Source locations shared by the two checkers.</span></span><span>
+</span><span id="line-4"></span><span class="hs-keyword">module</span><span> </span><span class="annot"><a href="Rzk.Location.html"><span class="hs-identifier">Rzk.Location</span></a></span><span>
+</span><span id="line-5"></span><span>  </span><span class="hs-special">(</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier">LocationInfo</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier">LocationInfo</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#locationFilePath"><span class="hs-identifier">locationFilePath</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#locationLine"><span class="hs-identifier">locationLine</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#locationColumn"><span class="hs-identifier">locationColumn</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#locationEnd"><span class="hs-identifier">locationEnd</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-6"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#fileLocation"><span class="hs-identifier">fileLocation</span></a></span><span>
+</span><span id="line-7"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#atCommandRange"><span class="hs-identifier">atCommandRange</span></a></span><span>
+</span><span id="line-8"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#atPosition"><span class="hs-identifier">atPosition</span></a></span><span>
+</span><span id="line-9"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#atRange"><span class="hs-identifier">atRange</span></a></span><span>
+</span><span id="line-10"></span><span>  </span><span class="hs-special">)</span><span> </span><span class="hs-keyword">where</span><span>
+</span><span id="line-11"></span><span>
+</span><span id="line-12"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><span class="hs-identifier">Data.Foldable</span></span><span>           </span><span class="hs-keyword">as</span><span> </span><span class="annot"><span class="hs-identifier">Foldable</span></span><span>
+</span><span id="line-13"></span><span class="hs-keyword">import</span><span>           </span><span class="annot"><a href="Language.Rzk.Foil.Names.html"><span class="hs-identifier">Language.Rzk.Foil.Names</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#RzkPosition"><span class="hs-identifier">RzkPosition</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><a href="Language.Rzk.Foil.Names.html#rzkRange"><span class="hs-identifier">rzkRange</span></a></span><span class="hs-special">)</span><span class="hs-special">)</span><span>
+</span><span id="line-14"></span><span class="hs-keyword">import</span><span> </span><span class="hs-keyword">qualified</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.html"><span class="hs-identifier">Language.Rzk.Syntax</span></a></span><span>     </span><span class="hs-keyword">as</span><span> </span><span class="annot"><a href="Rzk.html"><span class="hs-identifier">Rzk</span></a></span><span>
+</span><span id="line-15"></span><span>
+</span><span id="line-16"></span><span class="annot"><span class="hs-comment">-- | Lines and columns start at one. The end of a BNFC range is exclusive.</span></span><span>
+</span><span id="line-17"></span><span class="hs-keyword">data</span><span> </span><span id="LocationInfo"><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-var">LocationInfo</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span id="SourceLocation"><span class="annot"><a href="Rzk.Location.html#SourceLocation"><span class="hs-identifier hs-var">SourceLocation</span></a></span></span><span>
+</span><span id="line-18"></span><span>  </span><span class="hs-special">{</span><span> </span><span id="locationFilePath"><span class="annot"><span class="annottext">LocationInfo -&gt; Maybe FilePath
+</span><a href="Rzk.Location.html#locationFilePath"><span class="hs-identifier hs-var hs-var">locationFilePath</span></a></span></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span>
+</span><span id="line-19"></span><span>  </span><span class="hs-special">,</span><span> </span><span id="locationLine"><span class="annot"><span class="annottext">LocationInfo -&gt; Maybe Int
+</span><a href="Rzk.Location.html#locationLine"><span class="hs-identifier hs-var hs-var">locationLine</span></a></span></span><span>     </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span>
+</span><span id="line-20"></span><span>  </span><span class="hs-special">,</span><span> </span><span id="locationColumn"><span class="annot"><span class="annottext">LocationInfo -&gt; Maybe Int
+</span><a href="Rzk.Location.html#locationColumn"><span class="hs-identifier hs-var hs-var">locationColumn</span></a></span></span><span>   </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span>
+</span><span id="line-21"></span><span>  </span><span class="hs-special">,</span><span> </span><span id="locationEnd"><span class="annot"><span class="annottext">LocationInfo -&gt; Maybe (Int, Int)
+</span><a href="Rzk.Location.html#locationEnd"><span class="hs-identifier hs-var hs-var">locationEnd</span></a></span></span><span>      </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span class="hs-special">)</span><span>
+</span><span id="line-22"></span><span>  </span><span class="hs-special">}</span><span> </span><span class="hs-keyword">deriving</span><span> </span><span class="hs-special">(</span><span id="local-6989586621680435612"><span id="local-6989586621680435622"><span class="annot"><span class="annottext">LocationInfo -&gt; LocationInfo -&gt; Bool
+(LocationInfo -&gt; LocationInfo -&gt; Bool)
+-&gt; (LocationInfo -&gt; LocationInfo -&gt; Bool) -&gt; Eq LocationInfo
+forall a. (a -&gt; a -&gt; Bool) -&gt; (a -&gt; a -&gt; Bool) -&gt; Eq a
+$c== :: LocationInfo -&gt; LocationInfo -&gt; Bool
+== :: LocationInfo -&gt; LocationInfo -&gt; Bool
+$c/= :: LocationInfo -&gt; LocationInfo -&gt; Bool
+/= :: LocationInfo -&gt; LocationInfo -&gt; Bool
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var">Eq</span></span></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680435632"><span id="local-6989586621680435643"><span id="local-6989586621680435647"><span class="annot"><span class="annottext">Int -&gt; LocationInfo -&gt; ShowS
+[LocationInfo] -&gt; ShowS
+LocationInfo -&gt; FilePath
+(Int -&gt; LocationInfo -&gt; ShowS)
+-&gt; (LocationInfo -&gt; FilePath)
+-&gt; ([LocationInfo] -&gt; ShowS)
+-&gt; Show LocationInfo
+forall a.
+(Int -&gt; a -&gt; ShowS) -&gt; (a -&gt; FilePath) -&gt; ([a] -&gt; ShowS) -&gt; Show a
+$cshowsPrec :: Int -&gt; LocationInfo -&gt; ShowS
+showsPrec :: Int -&gt; LocationInfo -&gt; ShowS
+$cshow :: LocationInfo -&gt; FilePath
+show :: LocationInfo -&gt; FilePath
+$cshowList :: [LocationInfo] -&gt; ShowS
+showList :: [LocationInfo] -&gt; ShowS
+</span><span class="hs-identifier hs-var hs-var hs-var hs-var hs-var hs-var hs-var hs-var">Show</span></span></span></span></span><span class="hs-special">)</span><span>
+</span><span id="line-23"></span><span>
+</span><span id="line-24"></span><span class="annot"><span class="hs-comment">-- | Construct a point location or match the start of any location.</span></span><span>
+</span><span id="line-25"></span><span class="hs-keyword">pattern</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Maybe</span></span><span> </span><span class="annot"><span class="hs-identifier hs-type">Int</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span>
+</span><span id="line-26"></span><span class="hs-keyword">pattern</span><span> </span><span id="LocationInfo"><span id="%24mLocationInfo"><span id="%24bLocationInfo"><span class="annot"><span class="annottext">$mLocationInfo :: forall {r}.
+LocationInfo
+-&gt; (Maybe FilePath -&gt; Maybe Int -&gt; Maybe Int -&gt; r)
+-&gt; ((# #) -&gt; r)
+-&gt; r
+$bLocationInfo :: Maybe FilePath -&gt; Maybe Int -&gt; Maybe Int -&gt; LocationInfo
+</span><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-var hs-var hs-var">LocationInfo</span></a></span></span></span></span><span> </span><span class="annot"><a href="#local-6989586621680435658"><span class="hs-identifier hs-type">path</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680435659"><span class="hs-identifier hs-type">line</span></a></span><span> </span><span class="annot"><a href="#local-6989586621680435660"><span class="hs-identifier hs-type">column</span></a></span><span> </span><span class="hs-glyph">&lt;-</span><span> </span><span class="annot"><a href="Rzk.Location.html#SourceLocation"><span class="hs-identifier hs-type">SourceLocation</span></a></span><span> </span><span id="local-6989586621680435658"><span class="annot"><a href="#local-6989586621680435658"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680435659"><span class="annot"><a href="#local-6989586621680435659"><span class="hs-identifier hs-var">line</span></a></span></span><span> </span><span id="local-6989586621680435660"><span class="annot"><a href="#local-6989586621680435660"><span class="hs-identifier hs-var">column</span></a></span></span><span> </span><span class="annot"><span class="hs-identifier">_</span></span><span>
+</span><span id="line-27"></span><span>  </span><span class="hs-keyword">where</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-var">LocationInfo</span></a></span><span> </span><span id="local-6989586621680435661"><span class="annot"><span class="annottext">Maybe FilePath
+</span><a href="#local-6989586621680435661"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span id="local-6989586621680435662"><span class="annot"><span class="annottext">Maybe Int
+</span><a href="#local-6989586621680435662"><span class="hs-identifier hs-var">line</span></a></span></span><span> </span><span id="local-6989586621680435663"><span class="annot"><span class="annottext">Maybe Int
+</span><a href="#local-6989586621680435663"><span class="hs-identifier hs-var">column</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe FilePath
+-&gt; Maybe Int -&gt; Maybe Int -&gt; Maybe (Int, Int) -&gt; LocationInfo
+</span><a href="Rzk.Location.html#SourceLocation"><span class="hs-identifier hs-var">SourceLocation</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe FilePath
+</span><a href="#local-6989586621680435661"><span class="hs-identifier hs-var">path</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe Int
+</span><a href="#local-6989586621680435662"><span class="hs-identifier hs-var">line</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe Int
+</span><a href="#local-6989586621680435663"><span class="hs-identifier hs-var">column</span></a></span><span> </span><span class="annot"><span class="annottext">Maybe (Int, Int)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-28"></span><span class="hs-pragma">{-# COMPLETE</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-pragma hs-type">LocationInfo</span></a></span><span> </span><span class="hs-pragma">#-}</span><span>
+</span><span id="line-29"></span><span>
+</span><span id="line-30"></span><span class="annot"><span class="hs-comment">-- | The initial location before checking the first command in a file.</span></span><span>
+</span><span id="line-31"></span><span class="annot"><a href="Rzk.Location.html#fileLocation"><span class="hs-identifier hs-type">fileLocation</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><span class="hs-identifier hs-type">FilePath</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span>
+</span><span id="line-32"></span><span id="fileLocation"><span class="annot"><span class="annottext">fileLocation :: FilePath -&gt; LocationInfo
+</span><a href="Rzk.Location.html#fileLocation"><span class="hs-identifier hs-var hs-var">fileLocation</span></a></span></span><span> </span><span id="local-6989586621680435664"><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680435664"><span class="hs-identifier hs-var">path</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><a href="Rzk.Location.html#SourceLocation"><span class="hs-identifier hs-type">SourceLocation</span></a></span><span>
+</span><span id="line-33"></span><span>  </span><span class="hs-special">{</span><span> </span><span class="annot"><span class="annottext">locationFilePath :: Maybe FilePath
+</span><a href="Rzk.Location.html#locationFilePath"><span class="hs-identifier hs-var">locationFilePath</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">FilePath -&gt; Maybe FilePath
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="annot"><span class="annottext">FilePath
+</span><a href="#local-6989586621680435664"><span class="hs-identifier hs-var">path</span></a></span><span>
+</span><span id="line-34"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">locationLine :: Maybe Int
+</span><a href="Rzk.Location.html#locationLine"><span class="hs-identifier hs-var">locationLine</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe Int
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-35"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">locationColumn :: Maybe Int
+</span><a href="Rzk.Location.html#locationColumn"><span class="hs-identifier hs-var">locationColumn</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe Int
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-36"></span><span>  </span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">locationEnd :: Maybe (Int, Int)
+</span><a href="Rzk.Location.html#locationEnd"><span class="hs-identifier hs-var">locationEnd</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">Maybe (Int, Int)
+forall a. Maybe a
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>
+</span><span id="line-37"></span><span>  </span><span class="hs-special">}</span><span>
+</span><span id="line-38"></span><span>
+</span><span id="line-39"></span><span class="annot"><a href="Rzk.Location.html#atPosition"><span class="hs-identifier hs-type">atPosition</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Language.Rzk.Foil.Names.html#RzkPosition"><span class="hs-identifier hs-type">RzkPosition</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span>
+</span><span id="line-40"></span><span id="atPosition"><span class="annot"><span class="annottext">atPosition :: RzkPosition -&gt; LocationInfo -&gt; LocationInfo
+</span><a href="Rzk.Location.html#atPosition"><span class="hs-identifier hs-var hs-var">atPosition</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">BNFC'Position -&gt; LocationInfo -&gt; LocationInfo
+</span><a href="Rzk.Location.html#atRange"><span class="hs-identifier hs-var">atRange</span></a></span><span> </span><span class="annot"><span class="annottext">(BNFC'Position -&gt; LocationInfo -&gt; LocationInfo)
+-&gt; (RzkPosition -&gt; BNFC'Position)
+-&gt; RzkPosition
+-&gt; LocationInfo
+-&gt; LocationInfo
+forall b c a. (b -&gt; c) -&gt; (a -&gt; b) -&gt; a -&gt; c
+</span><span class="hs-operator hs-var">.</span></span><span> </span><span class="annot"><span class="annottext">RzkPosition -&gt; BNFC'Position
+</span><a href="Language.Rzk.Foil.Names.html#rzkRange"><span class="hs-identifier hs-var">rzkRange</span></a></span><span>
+</span><span id="line-41"></span><span>
+</span><span id="line-42"></span><span class="annot"><span class="hs-comment">-- | A generated node without a range inherits its enclosing location.</span></span><span>
+</span><span id="line-43"></span><span class="annot"><a href="Rzk.Location.html#atRange"><span class="hs-identifier hs-type">atRange</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#BNFC%27Position"><span class="hs-identifier hs-type">Rzk.BNFC'Position</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span>
+</span><span id="line-44"></span><span id="atRange"><span class="annot"><span class="annottext">atRange :: BNFC'Position -&gt; LocationInfo -&gt; LocationInfo
+</span><a href="Rzk.Location.html#atRange"><span class="hs-identifier hs-var hs-var">atRange</span></a></span></span><span> </span><span class="annot"><span class="annottext">BNFC'Position
+</span><span class="hs-identifier hs-var">Nothing</span></span><span> </span><span id="local-6989586621680435666"><span class="annot"><span class="annottext">LocationInfo
+</span><a href="#local-6989586621680435666"><span class="hs-identifier hs-var">loc</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">LocationInfo
+</span><a href="#local-6989586621680435666"><span class="hs-identifier hs-var">loc</span></a></span><span>
+</span><span id="line-45"></span><span class="annot"><a href="Rzk.Location.html#atRange"><span class="hs-identifier hs-var">atRange</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="hs-special">(</span><span class="hs-special">(</span><span id="local-6989586621680435667"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680435667"><span class="hs-identifier hs-var">line</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680435668"><span class="annot"><span class="annottext">Int
+</span><a href="#local-6989586621680435668"><span class="hs-identifier hs-var">col</span></a></span></span><span class="hs-special">)</span><span class="hs-special">,</span><span> </span><span id="local-6989586621680435669"><span class="annot"><span class="annottext">(Int, Int)
+</span><a href="#local-6989586621680435669"><span class="hs-identifier hs-var">end</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span id="local-6989586621680435670"><span class="annot"><span class="annottext">LocationInfo
+</span><a href="#local-6989586621680435670"><span class="hs-identifier hs-var">loc</span></a></span></span><span> </span><span class="hs-glyph">=</span><span>
+</span><span id="line-46"></span><span>  </span><span class="annot"><span class="annottext">LocationInfo
+</span><a href="#local-6989586621680435670"><span class="hs-identifier hs-var">loc</span></a></span><span> </span><span class="hs-special">{</span><span> </span><span class="annot"><a href="Rzk.Location.html#locationLine"><span class="hs-identifier hs-var">locationLine</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="annot"><a href="#local-6989586621680435667"><span class="hs-identifier hs-type">line</span></a></span><span>
+</span><span id="line-47"></span><span>      </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#locationColumn"><span class="hs-identifier hs-var">locationColumn</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="annot"><a href="#local-6989586621680435668"><span class="hs-identifier hs-type">col</span></a></span><span>
+</span><span id="line-48"></span><span>      </span><span class="hs-special">,</span><span> </span><span class="annot"><a href="Rzk.Location.html#locationEnd"><span class="hs-identifier hs-var">locationEnd</span></a></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="annot"><a href="#local-6989586621680435669"><span class="hs-identifier hs-type">end</span></a></span><span>
+</span><span id="line-49"></span><span>      </span><span class="hs-special">}</span><span>
+</span><span id="line-50"></span><span>
+</span><span id="line-51"></span><span class="hs-comment">-- | BNFC combines the first and last symbols of a production. A @#data@</span><span>
+</span><span id="line-52"></span><span class="hs-comment">-- declaration can end in several empty productions (e.g. no eliminators</span><span>
+</span><span id="line-53"></span><span class="hs-comment">-- after the constructors), so include the ends of its children as well.</span><span>
+</span><span id="line-54"></span><span class="annot"><a href="Rzk.Location.html#atCommandRange"><span class="hs-identifier hs-type">atCommandRange</span></a></span><span> </span><span class="hs-glyph">::</span><span> </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#Command"><span class="hs-identifier hs-type">Rzk.Command</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><a href="Rzk.Location.html#LocationInfo"><span class="hs-identifier hs-type">LocationInfo</span></a></span><span>
+</span><span id="line-55"></span><span id="atCommandRange"><span class="annot"><span class="annottext">atCommandRange :: Command -&gt; LocationInfo -&gt; LocationInfo
+</span><a href="Rzk.Location.html#atCommandRange"><span class="hs-identifier hs-var hs-var">atCommandRange</span></a></span></span><span> </span><span id="local-6989586621680435671"><span class="annot"><span class="annottext">Command
+</span><a href="#local-6989586621680435671"><span class="hs-identifier hs-var">command</span></a></span></span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">BNFC'Position -&gt; LocationInfo -&gt; LocationInfo
+</span><a href="Rzk.Location.html#atRange"><span class="hs-identifier hs-var">atRange</span></a></span><span> </span><span class="annot"><span class="annottext">(BNFC'Position -&gt; LocationInfo -&gt; LocationInfo)
+-&gt; BNFC'Position -&gt; LocationInfo -&gt; LocationInfo
+forall a b. (a -&gt; b) -&gt; a -&gt; b
+</span><span class="hs-operator hs-var">$</span></span><span> </span><span class="hs-keyword">case</span><span> </span><span class="annot"><span class="annottext">Command
+</span><a href="#local-6989586621680435671"><span class="hs-identifier hs-var">command</span></a></span><span> </span><span class="hs-keyword">of</span><span>
+</span><span id="line-56"></span><span>  </span><span class="annot"><a href="Language.Rzk.Syntax.Abs.html#CommandData"><span class="hs-identifier hs-type">Rzk.CommandData</span></a></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="hs-special">(</span><span id="local-6989586621680435673"><span class="annot"><span class="annottext">(Int, Int)
+</span><a href="#local-6989586621680435673"><span class="hs-identifier hs-var">start</span></a></span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680435674"><span class="annot"><span class="annottext">(Int, Int)
+</span><a href="#local-6989586621680435674"><span class="hs-identifier hs-var">end</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="annot"><span class="annottext">VarIdent' BNFC'Position
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">DeclUsedVars' BNFC'Position
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">[Param' BNFC'Position]
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">DataSort' BNFC'Position
+</span><span class="hs-identifier">_</span></span><span> </span><span class="annot"><span class="annottext">DataBody' BNFC'Position
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span>
+</span><span id="line-57"></span><span>    </span><span class="annot"><span class="annottext">((Int, Int), (Int, Int)) -&gt; BNFC'Position
+forall a. a -&gt; Maybe a
+</span><span class="hs-identifier hs-var">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">(Int, Int)
+</span><a href="#local-6989586621680435673"><span class="hs-identifier hs-var">start</span></a></span><span class="hs-special">,</span><span> </span><span class="annot"><span class="annottext">((Int, Int) -&gt; BNFC'Position -&gt; (Int, Int))
+-&gt; (Int, Int) -&gt; Command -&gt; (Int, Int)
+forall b a. (b -&gt; a -&gt; b) -&gt; b -&gt; Command' a -&gt; b
+forall (t :: * -&gt; *) b a.
+Foldable t =&gt;
+(b -&gt; a -&gt; b) -&gt; b -&gt; t a -&gt; b
+</span><span class="hs-identifier hs-var">Foldable.foldl'</span></span><span> </span><span class="annot"><span class="annottext">(Int, Int) -&gt; BNFC'Position -&gt; (Int, Int)
+forall {p} {a}. Ord p =&gt; p -&gt; Maybe (a, p) -&gt; p
+</span><a href="#local-6989586621680435676"><span class="hs-identifier hs-var">extend</span></a></span><span> </span><span class="annot"><span class="annottext">(Int, Int)
+</span><a href="#local-6989586621680435674"><span class="hs-identifier hs-var">end</span></a></span><span> </span><span class="annot"><span class="annottext">Command
+</span><a href="#local-6989586621680435671"><span class="hs-identifier hs-var">command</span></a></span><span class="hs-special">)</span><span>
+</span><span id="line-58"></span><span>  </span><span class="annot"><span class="annottext">Command
+</span><span class="hs-identifier">_</span></span><span> </span><span class="hs-glyph">-&gt;</span><span> </span><span class="annot"><span class="annottext">Command -&gt; BNFC'Position
+forall a. HasPosition a =&gt; a -&gt; BNFC'Position
+</span><a href="Language.Rzk.Syntax.Abs.html#hasPosition"><span class="hs-identifier hs-var">Rzk.hasPosition</span></a></span><span> </span><span class="annot"><span class="annottext">Command
+</span><a href="#local-6989586621680435671"><span class="hs-identifier hs-var">command</span></a></span><span>
+</span><span id="line-59"></span><span>  </span><span class="hs-keyword">where</span><span>
+</span><span id="line-60"></span><span>    </span><span id="local-6989586621680435676"><span class="annot"><span class="annottext">extend :: p -&gt; Maybe (a, p) -&gt; p
+</span><a href="#local-6989586621680435676"><span class="hs-identifier hs-var hs-var">extend</span></a></span></span><span> </span><span id="local-6989586621680435683"><span class="annot"><span class="annottext">p
+</span><a href="#local-6989586621680435683"><span class="hs-identifier hs-var">end</span></a></span></span><span> </span><span class="annot"><span class="annottext">Maybe (a, p)
+</span><span class="hs-identifier hs-var">Nothing</span></span><span>          </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">p
+</span><a href="#local-6989586621680435683"><span class="hs-identifier hs-var">end</span></a></span><span>
+</span><span id="line-61"></span><span>    </span><span class="annot"><a href="#local-6989586621680435676"><span class="hs-identifier hs-var">extend</span></a></span><span> </span><span id="local-6989586621680435684"><span class="annot"><span class="annottext">p
+</span><a href="#local-6989586621680435684"><span class="hs-identifier hs-var">end</span></a></span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="hs-identifier hs-type">Just</span></span><span> </span><span class="hs-special">(</span><span class="annot"><span class="annottext">a
+</span><span class="hs-identifier">_</span></span><span class="hs-special">,</span><span> </span><span id="local-6989586621680435685"><span class="annot"><span class="annottext">p
+</span><a href="#local-6989586621680435685"><span class="hs-identifier hs-var">end'</span></a></span></span><span class="hs-special">)</span><span class="hs-special">)</span><span> </span><span class="hs-glyph">=</span><span> </span><span class="annot"><span class="annottext">p -&gt; p -&gt; p
+forall a. Ord a =&gt; a -&gt; a -&gt; a
+</span><span class="hs-identifier hs-var">max</span></span><span> </span><span class="annot"><span class="annottext">p
+</span><a href="#local-6989586621680435684"><span class="hs-identifier hs-var">end</span></a></span><span> </span><span class="annot"><span class="annottext">p
+</span><a href="#local-6989586621680435685"><span class="hs-identifier hs-var">end'</span></a></span><span>
+</span><span id="line-62"></span></pre></body></html>
