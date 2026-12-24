@@ -9,6 +9,7 @@ import           Control.Monad        (forM, when)
 import           Control.Monad.Except (ExceptT (..), runExceptT,
                                        throwError, withExceptT)
 import           Control.Monad.IO.Class (liftIO)
+import           Data.Bifunctor       (first)
 import qualified Data.ByteString      as BS
 import           Data.List            (sort)
 import           Data.Maybe           (fromMaybe)
@@ -24,7 +25,7 @@ import           System.IO.Error      (ioeSetFileName, tryIOError)
 
 import qualified Language.Rzk.Syntax  as Rzk
 import           Rzk.Diagnostic       (Diagnostic (..), diagnoseInputError, diagnoseParseError)
-import           Rzk.Parse            (parseWithDiagnostics)
+import           Rzk.Parse            (parseModuleWithDiagnostics, parseWithDiagnostics)
 import           Rzk.Project.Config
 import           Rzk.TypeCheck
 
@@ -162,9 +163,18 @@ parseInputSpec input = withExceptT inputDiagnostic (resolveInput input) >>= \cas
       rzkModule <- parseSourceWithDiagnostic path src
       pure (path, (src, rzkModule))
 
+-- | Check a module using the classic checker. Use 'typecheckStringSafe'
+-- to handle unmatched closing delimiters as well.
 typecheckString :: T.Text -> Either T.Text T.Text
-typecheckString moduleString = do
-  rzkModule <- Rzk.parseModule moduleString
+typecheckString = typecheckParsed . parseModuleWithDiagnostics "<stdin>"
+
+-- | Check Playground input, returning layout errors as diagnostics.
+typecheckStringSafe :: T.Text -> IO (Either T.Text T.Text)
+typecheckStringSafe source = typecheckParsed <$> parseWithDiagnostics "<stdin>" source
+
+typecheckParsed :: Either Diagnostic Rzk.Module -> Either T.Text T.Text
+typecheckParsed parsed = do
+  rzkModule <- first (T.pack . diagnosticMessage) parsed
   case typecheckModules [("<stdin>", rzkModule)] of
     Left err -> Left $ T.unlines
       [ "An error occurred when typechecking!"

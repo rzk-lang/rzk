@@ -13,6 +13,7 @@ import qualified Data.Text                  as T
 import qualified Language.Rzk.Syntax        as Rzk
 import qualified Rzk.Check                 as NbE
 import           Rzk.Diagnostic
+import           Rzk.Main                   (typecheckString, typecheckStringSafe)
 import           Rzk.Parse                  (parseWithDiagnostics)
 import           Rzk.QuickFix               (quickFixes)
 import           Rzk.TypeCheck
@@ -41,8 +42,8 @@ diagnoseWithNbE src =
 spec :: Spec
 spec = do
   describe "parse errors" $ do
-    let parse body = parseWithDiagnostics "example.rzk"
-          ("#lang rzk-1\n#def f (t s : 2) : TOPE := (" <> body <> ")\n")
+    let source body = "#lang rzk-1\n#def f (t s : 2) : TOPE := (" <> body <> ")\n"
+        parse body = parseWithDiagnostics "example.rzk" (source body)
         check body start end message = parse body >>= either
           (\d -> do
             diagnosticCode d `shouldBe` "parse-error"
@@ -50,6 +51,14 @@ spec = do
               (atRange (Just ((2, start), (2, end))) (fileLocation "example.rzk"))
             diagnosticMessage d `shouldContain` message)
           (const (expectationFailure "Expected a parse error"))
+    it "reports the offending token in string and Playground checks" $ do
+      let src = source "t - s"
+          expected = Left "lexical error at line 2, column 31: unexpected `-'"
+      typecheckString src `shouldBe` expected
+      typecheckStringSafe src `shouldReturn` expected
+    it "returns a Playground error for an unmatched closing delimiter" $ do
+      typecheckStringSafe "#lang rzk-1\n#check U)\n" `shouldReturn`
+        Left "Layout error: found ) at line 2, column 9 without an explicit layout block."
     it "marks a failed token from its start" $ do
       check "1 - t" 31 32 "unexpected `-'"
       check "t < s" 31 32 "unexpected `<'"
