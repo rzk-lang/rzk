@@ -33,31 +33,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: "Build and test with GHC"
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Full OS coverage on tags and main. Everything else (PRs and develop
-        # pushes) skips macos-15-intel: the Intel runner pool is small and
-        # slow, its caches rarely survive, and an Intel-macOS-only breakage
-        # is still caught before users see it, by the tag run here and by the
-        # release workflow. develop pushes build the same trio as PRs even
-        # though a PR has already validated them: GitHub only lets a PR
-        # restore caches created on its own ref or on the base branch, so
-        # without develop-side builds the Windows/macOS stack caches are
-        # never shared and every new PR starts those jobs cold.
-        # macos-15 rather than macos-latest: the macos-26 image of 2026-10-13
-        # ships the MacOSX 27.0 SDK, whose library stubs its linker rejects
-        # ("unknown architecture arm64e.x1-macos"), so GHC cannot link.
-        os: >-
-          ${{ (github.ref_name == 'main'
-               || startsWith(github.ref, 'refs/tags/'))
-              && fromJSON('["ubuntu-latest","windows-latest","macos-15-intel","macos-15"]')
-              || fromJSON('["ubuntu-latest","windows-latest","macos-15"]') }}
-
-    steps:
+  # MkDocs and the formalisation checks use only the Linux artifact.
+  build-linux:
+    name: "Build and test with GHC (ubuntu-latest)"
+    runs-on: ubuntu-latest
+    steps: &build-steps
       - name: 📥 Checkout repository
         uses: actions/checkout@v4
 
@@ -78,8 +58,22 @@ jobs:
           name: rzk-${{ runner.os }}-${{ runner.arch }}.tar.gz
           if-no-files-found: error
 
+  build:
+    name: "Build and test with GHC"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Check Intel macOS on release PRs. release.yml builds its binary.
+        # Pin macos-15 because GHC cannot link against the macOS 27 SDK.
+        os: >-
+          ${{ startsWith(github.head_ref, 'release-v')
+              && fromJSON('["windows-latest","macos-15","macos-15-intel"]')
+              || fromJSON('["windows-latest","macos-15"]') }}
+    steps: *build-steps
+
   haddock:
-    needs: [build]
+    needs: [build-linux]
     if: ${{ github.ref_name == 'develop' }}
     name: "Build and upload Haddock documentation (develop)"
     runs-on: ubuntu-latest
@@ -110,7 +104,7 @@ jobs:
           single-commit: true
 
   rzk:
-    needs: [build]
+    needs: [build-linux]
     name: "Check Rzk formalizations"
     runs-on: ubuntu-latest
 
@@ -163,7 +157,7 @@ jobs:
         shell: bash
 
   mkdocs:
-    needs: [build]
+    needs: [build-linux]
     name: "Build and Deploy MkDocs to GitHub Pages"
     runs-on: ubuntu-latest
     # Serialise gh-pages writes with the haddock job (both push the same branch).
