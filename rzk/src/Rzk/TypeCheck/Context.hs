@@ -236,6 +236,8 @@ data MetaPrefixSensitivity
 data SectionInfo n = SectionInfo
   { sectionName    :: Maybe Rzk.SectionName
   , sectionEntries :: [Foil.Name n]
+  , sectionCommandUses :: [Foil.Name n]
+    -- ^ Free names of successful @#check@ and @#compute@ commands.
   }
 
 emptyContext :: Context Foil.VoidS
@@ -244,7 +246,7 @@ emptyContext = Context
   , ctxVars = Foil.emptyNameMap
   , ctxNamed = Map.empty
   , ctxBound = []
-  , ctxSections = [SectionInfo Nothing []]
+  , ctxSections = [SectionInfo Nothing [] []]
   , ctxDiscreteTopes = []
   , ctxTopes = emptyTopeContext
   , ctxTopesNF = emptyTopeContext

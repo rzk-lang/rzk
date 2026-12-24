@@ -168,7 +168,7 @@ withTopLevel name ty mval isAssumption usedVars mrole k = do
 recordInSection :: Foil.Name n -> Context n -> Context n
 recordInSection name ctx = ctx
   { ctxSections = case ctxSections ctx of
-      []       -> [SectionInfo Nothing [name]]
+      []       -> [SectionInfo Nothing [name] []]
       s : rest -> s { sectionEntries = name : sectionEntries s } : rest
   }
 
@@ -176,7 +176,26 @@ recordInSection name ctx = ctx
 
 startSection :: Maybe Rzk.SectionName -> TypeCheck n a -> TypeCheck n a
 startSection name = local $ \ctx -> ctx
-  { ctxSections = SectionInfo name [] : ctxSections ctx }
+  { ctxSections = SectionInfo name [] [] : ctxSections ctx }
+
+-- | Include dependencies through types, e.g. @#compute x@ uses both
+-- @x : A@ and @A : U@.
+closeUnderTypes :: (Foil.Name n -> [Foil.Name n]) -> [Foil.Name n] -> Foil.NameSet n
+closeUnderTypes typeNames = go Foil.emptyNameSet
+  where
+    go seen [] = seen
+    go seen (x : xs)
+      | Foil.nameSetMember x seen = go seen xs
+      | otherwise = go (Foil.nameSetInsert x seen) (typeNames x <> xs)
+
+-- | These commands do not introduce declarations. Keep their uses separate
+-- so they never add parameters to definitions or discharge a @uses@ clause.
+withCommandUses :: [Term n] -> TypeCheck n a -> TypeCheck n a
+withCommandUses terms = local $ \ctx -> ctx
+  { ctxSections = case ctxSections ctx of
+      [] -> []
+      s : rest -> s { sectionCommandUses = concatMap freeVarsOfTerm terms <> sectionCommandUses s } : rest
+  }
 
 -- | Close a section: abstract each of its assumptions out of the definitions that
 -- used it, report the ones that went unused, and take the assumptions back out of
@@ -193,9 +212,10 @@ endSection
   -> TypeCheck n ([Decl n], [TypeErrorInScopedContext], Context n)
 endSection errs = do
   ctx <- ask
-  let entries = case ctxSections ctx of
-        []    -> []
-        s : _ -> sectionEntries s          -- newest first
+  let (entries, uses) = case ctxSections ctx of
+        []    -> ([], [])
+        s : _ -> (sectionEntries s, sectionCommandUses s)
+      commandUses = closeUnderTypes (freeVarsOfTermT . varType . (`lookupVarInfo` ctx)) uses
       infos = [ (name, lookupVarInfo name ctx) | name <- entries ]
 
   -- In lenient (hole-checking) mode an as-yet-unfilled hole may still come to use a
@@ -209,7 +229,7 @@ endSection errs = do
   let sectionHasHole = any (maybe False containsHole . varValue . snd) infos
       tolerateUnused = lenient && sectionHasHole
 
-  (kept0, errs') <- collectSectionDecls tolerateUnused errs [] infos
+  (kept0, errs') <- collectSectionDecls commandUses tolerateUnused errs [] infos
   -- Section abstraction changes dependency signatures and applications.
   modifyLog $ \log -> log { logSchematicCache = IntSet.empty, logSchematicObjectFamilies = IntMap.empty }
 
@@ -242,7 +262,12 @@ endSection errs = do
       -- assumptions in turn.
       closeInnermost sections = case drop 1 sections of
         []       -> []
-        s : rest -> s { sectionEntries = reverse (map fst kept) <> sectionEntries s } : rest
+        s : rest -> s
+          { sectionEntries = reverse (map fst kept) <> sectionEntries s
+          , sectionCommandUses = outerUses <> sectionCommandUses s
+          } : rest
+      outerUses = [ v | v <- Foil.nameSetToList commandUses
+                      , varIsAssumption (lookupVarInfo v ctx), not (isAssumption v) ]
 
   -- only issue unused-variable errors if there were none before in the section
   unusedErrors <- fmap concat $ forM decls $ \decl -> do
@@ -287,25 +312,26 @@ typeErrorHere err = do
 -- exactly those that could have used the assumption currently being processed.
 collectSectionDecls
   :: Distinct n
-  => Bool                                -- ^ tolerate unused variables
+  => Foil.NameSet n                      -- ^ assumptions used by commands
+  -> Bool                                -- ^ tolerate unused variables
   -> [TypeErrorInScopedContext]
   -> [(Foil.Name n, VarInfo n)]          -- ^ the definitions seen so far (oldest last)
   -> [(Foil.Name n, VarInfo n)]          -- ^ the entries still to process (newest first)
   -> TypeCheck n ([(Foil.Name n, VarInfo n)], [TypeErrorInScopedContext])
-collectSectionDecls _tolerate errs recent [] = pure (recent, errs)
-collectSectionDecls tolerate errs recent (entry@(name, info) : rest)
+collectSectionDecls _ _tolerate errs recent [] = pure (recent, errs)
+collectSectionDecls commandUses tolerate errs recent (entry@(name, info) : rest)
   | varIsAssumption info = do
       (use, recent') <- makeAssumptionExplicit entry recent
       unusedErr <- case use of
         AssumptionUsed -> return []
         AssumptionUnused
-          | null errs && not tolerate ->
+          | null errs && not tolerate && not (Foil.nameSetMember name commandUses) ->
               local (\c -> c { ctxLocation = varLocation info }) $
                 pure <$> typeErrorHere (TypeErrorUnusedVariable name (varType info))
           | otherwise -> return []
-      collectSectionDecls tolerate (errs <> unusedErr) recent' rest
+      collectSectionDecls commandUses tolerate (errs <> unusedErr) recent' rest
   | otherwise =
-      collectSectionDecls tolerate errs (entry : recent) rest
+      collectSectionDecls commandUses tolerate errs (entry : recent) rest
 
 -- | Whether an assumption was taken up by (abstracted into) any definition
 -- that followed it in its section.
@@ -1341,10 +1367,10 @@ checkCommands path i total commands k = case commands of
           recordMetaPrefixUses "#check" ty' (Just term')
           RSTT.recordFragmentUses "#check" ty' (Just term') False
           _ <- recordSchematicDeclaration "#check" ty' (Just term')
-          pure ()
+          pure [termTerm, tyTerm]
         case result of
           Left err -> skippingCommand err path i total more k
-          Right () -> checkCommands path (i + 1) total more k
+          Right terms -> withCommandUses terms $ checkCommands path (i + 1) total more k
 
   Rzk.CommandCompute loc term : more ->
     checkCommands path i total (Rzk.CommandComputeWHNF loc term : more) k
@@ -1353,30 +1379,34 @@ checkCommands path i total commands k = case commands of
     announce (" Computing NF for " <> Rzk.printTree term) $
       withCommand command k $ do
         result <- tryCheck $ do
-          term' <- atSurface term $ elaborateChecked term >>= infer
+          raw <- atSurface term $ elaborateChecked term
+          term' <- atSurface term $ infer raw
           ty' <- typeOfUncomputed term'
           recordMetaPrefixUses "#compute-nf" ty' (Just term')
           RSTT.recordFragmentUses "#compute-nf" ty' (Just term') False
           _ <- recordSchematicDeclaration "#compute-nf" ty' (Just term')
-          nfT term' >>= ppInContext
+          shown <- nfT term' >>= ppInContext
+          pure (raw, shown)
         case result of
           Left err -> skippingCommand err path i total more k
-          Right shown -> traceTypeCheck Normal ("  " <> shown) $
+          Right (raw, shown) -> withCommandUses [raw] $ traceTypeCheck Normal ("  " <> shown) $
             checkCommands path (i + 1) total more k
 
   command@(Rzk.CommandComputeWHNF _loc term) : more ->
     announce (" Computing WHNF for " <> Rzk.printTree term) $
       withCommand command k $ do
         result <- tryCheck $ do
-          term' <- atSurface term $ elaborateChecked term >>= infer
+          raw <- atSurface term $ elaborateChecked term
+          term' <- atSurface term $ infer raw
           ty' <- typeOfUncomputed term'
           recordMetaPrefixUses "#compute" ty' (Just term')
           RSTT.recordFragmentUses "#compute" ty' (Just term') False
           _ <- recordSchematicDeclaration "#compute" ty' (Just term')
-          whnfT term' >>= ppInContext
+          shown <- whnfT term' >>= ppInContext
+          pure (raw, shown)
         case result of
           Left err -> skippingCommand err path i total more k
-          Right shown -> traceTypeCheck Normal ("  " <> shown) $
+          Right (raw, shown) -> withCommandUses [raw] $ traceTypeCheck Normal ("  " <> shown) $
             checkCommands path (i + 1) total more k
 
   command@(Rzk.CommandSection _loc name) : more ->
