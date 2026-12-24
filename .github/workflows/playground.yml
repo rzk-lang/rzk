@@ -69,6 +69,7 @@ jobs:
         run: |
           cd rzk-playground
           npm ci
+          npm test
           npm run build
 
       # Deploy notes, learned the hard way at v0.11.0:

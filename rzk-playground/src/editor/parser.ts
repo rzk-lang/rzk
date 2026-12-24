@@ -5,23 +5,24 @@ import { LRLanguage } from '@codemirror/language'
 const parserWithMetadata = parser.configure({
     props: [
         styleTags({
-            "LineComment!": t.lineComment,
-            "BlockComment!": t.blockComment,
-            "String!": t.string,
+            LineComment: t.lineComment,
+            BlockComment: t.blockComment,
+            String: t.string,
             "#lang": t.moduleKeyword,
-            "Rzk1!": t.namespace,
-            "#assume #check #compute-nf \
-            #compute-whnf #compute #def #define \
-            #end #postulate #section #set-option \
-            #unset-option #variable #variables": t.definitionKeyword,
-            "→ ↦ ∑ × < <= -> =_{ = === > |-> | ∧ ∨ ≡ ≤": t.operatorKeyword,
-            ":": t.definitionOperator,
-            "π₁ π₂ Σ ⊤ ⊥ 0_2 0₂ 1_2 1 1₂ 2 \
-            as BOT Cube first idJ recBot recOR \
-            refl_{ refl second Sigma TOP \
-            TOPE U unit Unit uses": t.keyword,
-            "{ }": t.brace,
+            "rzk-1": t.namespace,
+            "#assume #check #compute-nf #compute-whnf #compute #data #def #define \
+            #end #postulate #section #set-option #unset-option #variable #variables": t.definitionKeyword,
+            "as uses let in match into mod eliminate compute with": t.keyword,
+            "unit recBOT recOR refl refl_{ idJ $extract$ Projection Inversion": t.keyword,
+            "Universe Cube Tope Unit": t.typeName,
+            "Modality! ModalColon!": t.modifier,
+            "LambdaStart Arrow! BranchArrow! Mapsto! Compose! Σ Sigma ∑ =_{ = |": t.operatorKeyword,
+            "Comparison And! Or! CubeOperator sup inf": t.operatorKeyword,
+            ": :=": t.definitionOperator,
+            "} [ ]": t.brace,
             "( )": t.paren,
+            ConstructorName: t.constant(t.variableName),
+            HoleIdent: t.special(t.variableName),
             VarIdent: t.variableName
         })
     ]
