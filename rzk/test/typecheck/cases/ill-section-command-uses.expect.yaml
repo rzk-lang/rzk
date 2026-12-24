@@ -1,0 +1,5 @@
+status: error
+error_tag: TypeErrorUnusedUsedVariables
+range: {start: [5, 1], end: [5, 41]}
+regression_for:
+  - issue-94

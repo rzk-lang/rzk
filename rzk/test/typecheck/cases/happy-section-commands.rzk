@@ -1,0 +1,16 @@
+#lang rzk-1
+
+#section commands
+#assume A : U
+#assume x : A
+#assume y z w : Unit
+
+#check x : A
+#compute y
+#compute-nf (\ (_ : Unit) → unit) z
+#compute-whnf w
+
+#def independent : Unit := unit
+#end commands
+
+#check independent : Unit

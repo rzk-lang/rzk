@@ -137,6 +137,9 @@ extra-source-files:
     test/typecheck/cases/happy-rstt-tau-flip.rzk
     test/typecheck/cases/happy-rstt-tope-terms.rzk
     test/typecheck/cases/happy-rstt-trusted-postulate.rzk
+    test/typecheck/cases/happy-section-command-expected.rzk
+    test/typecheck/cases/happy-section-command-nested.rzk
+    test/typecheck/cases/happy-section-commands.rzk
     test/typecheck/cases/happy-set-option-warn-overhang.rzk
     test/typecheck/cases/happy-shadowing-across-groups.rzk
     test/typecheck/cases/happy-shape-top-normalisation.rzk
@@ -333,6 +336,8 @@ extra-source-files:
     test/typecheck/cases/ill-rstt-shape-domain.rzk
     test/typecheck/cases/ill-rstt-uncovered-endpoints.rzk
     test/typecheck/cases/ill-rstt-unsupported.rzk
+    test/typecheck/cases/ill-section-command-shadow.rzk
+    test/typecheck/cases/ill-section-command-uses.rzk
     test/typecheck/cases/ill-section-end-mismatch.rzk
     test/typecheck/cases/ill-section-not-closed.rzk
     test/typecheck/cases/ill-section-unexpected-end.rzk
@@ -532,6 +537,9 @@ extra-source-files:
     test/typecheck/cases/happy-rstt-tau-flip.expect.yaml
     test/typecheck/cases/happy-rstt-tope-terms.expect.yaml
     test/typecheck/cases/happy-rstt-trusted-postulate.expect.yaml
+    test/typecheck/cases/happy-section-command-expected.expect.yaml
+    test/typecheck/cases/happy-section-command-nested.expect.yaml
+    test/typecheck/cases/happy-section-commands.expect.yaml
     test/typecheck/cases/happy-set-option-warn-overhang.expect.yaml
     test/typecheck/cases/happy-shadowing-across-groups.expect.yaml
     test/typecheck/cases/happy-shape-top-normalisation.expect.yaml
@@ -728,6 +736,8 @@ extra-source-files:
     test/typecheck/cases/ill-rstt-shape-domain.expect.yaml
     test/typecheck/cases/ill-rstt-uncovered-endpoints.expect.yaml
     test/typecheck/cases/ill-rstt-unsupported.expect.yaml
+    test/typecheck/cases/ill-section-command-shadow.expect.yaml
+    test/typecheck/cases/ill-section-command-uses.expect.yaml
     test/typecheck/cases/ill-section-end-mismatch.expect.yaml
     test/typecheck/cases/ill-section-not-closed.expect.yaml
     test/typecheck/cases/ill-section-unexpected-end.expect.yaml

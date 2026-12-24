@@ -1,0 +1,4 @@
+#lang rzk-1
+
+#assume x : Unit
+#check refl : x = x
