@@ -64,19 +64,41 @@ spec = do
         out `shouldBe` ""
         err `shouldContain` "Usage:"
 
-  describe "input errors" $ do
+  describe "input files" $ do
     let run dir args = readCreateProcessWithExitCode
           (proc exe args) { cwd = Just ("test" </> "files" </> dir) } ""
+        project = ".." </> "check.yaml"
+        unmatched = "unmatched-project" </> "rzk.yaml"
         missing = "missing-*.rzk"
         noMatch = "No files match '" ++ missing ++ "'"
         cases :: [(FilePath, [FilePath], FilePath, String)]
         cases = [ (".", [missing], missing, noMatch)
+                , (".", ["--rzk-yaml", unmatched], unmatched, noMatch)
+                , (".", ["--rzk-yaml=missing.yaml"], "missing.yaml", "missing.yaml")
                 , ("unmatched-project", [], "rzk.yaml", noMatch)
                 , ("invalid-project", [], "rzk.yaml", "Invalid project configuration")
                 , ("empty-project", [], "rzk.yaml", "Expected at least one path in 'include'")
                 ]
+    it "resolves globs relative to the selected project instead of the local rzk.yaml" $ do
+      (code, out, err) <- run "invalid-project" ["typecheck", "--json", "--rzk-yaml=" ++ project]
+      code `shouldBe` ExitSuccess
+      out `shouldBe` "[]\n"
+      err `shouldContain` ("Using Rzk project structure specified in " ++ project)
+      err `shouldContain` "lib.rzk"
+      err `shouldContain` "user.rzk"
+
+    it "formats the files from the selected project" $
+      run "invalid-project" ["format", "--rzk-yaml", project, "--check"]
+        `shouldReturn` (ExitSuccess, "", "")
+
+    forM_ ["typecheck", "format"] $ \command ->
+      it ("rejects --rzk-yaml with positional files for " ++ command) $ do
+        (code, _, err) <- run "." [command, "--rzk-yaml=check.yaml", "unfinished.rzk"]
+        code `shouldBe` ExitFailure 1
+        err `shouldContain` "Usage:"
+
     forM_ cases $ \(dir, paths, file, reason) -> do
-      let label = if null paths then dir else missing
+      let label = if null paths then dir else unwords paths
       it ("reports " ++ label ++ " as a JSON input error") $ do
         (code, out, err) <- run dir (["typecheck", "--json"] ++ paths)
         code `shouldBe` ExitFailure 1
@@ -99,7 +121,15 @@ spec = do
           out `shouldBe` ""
           err `shouldContain` file
           err `shouldContain` reason
+          err `shouldNotContain` "Usage:"
           err `shouldNotContain` "CallStack"
+
+    it "does not fall back to the local project when the selected file is missing" $ do
+      (code, _, err) <- run "invalid-project" ["typecheck", "--rzk-yaml=missing.yaml"]
+      code `shouldBe` ExitFailure 1
+      err `shouldContain` "missing.yaml"
+      err `shouldNotContain` "Invalid project configuration"
+
     it "requires a file or project for format" $ do
       (code, out, err) <- run "." ["format"]
       code `shouldBe` ExitFailure 1

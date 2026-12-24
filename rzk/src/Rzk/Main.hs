@@ -9,6 +9,7 @@ import           Control.Monad        (forM, when)
 import           Control.Monad.Except (ExceptT (..), runExceptT,
                                        throwError, withExceptT)
 import           Control.Monad.IO.Class (liftIO)
+import qualified Data.ByteString      as BS
 import           Data.List            (sort)
 import           Data.Maybe           (fromMaybe)
 import qualified Data.Text            as T
@@ -16,7 +17,8 @@ import qualified Data.Text.IO         as T
 import qualified Data.Yaml            as Yaml
 import           System.Directory     (doesPathExist)
 import           System.Exit          (die)
-import           System.FilePath.Glob (glob)
+import           System.FilePath      (isAbsolute, takeDirectory)
+import           System.FilePath.Glob (compile, glob, globDir1)
 import           System.IO            (hPutStrLn, stderr)
 import           System.IO.Error      (ioeSetFileName, tryIOError)
 
@@ -66,40 +68,59 @@ readInput path action = liftIO (tryIOError action) >>= \case
 
 -- | Expand one pattern, reporting the project file when it supplied the glob.
 expandPattern :: Maybe FilePath -> FilePath -> ExceptT ParseError IO [FilePath]
-expandPattern project patternPath = readInput patternPath (glob patternPath) >>= \case
+expandPattern project patternPath = readInput patternPath matches >>= \case
   [] -> do
     let message = "No files match '" <> patternPath <> "'"
         prefix = maybe "" (<> ": ") project
     throwError (InputError (fromMaybe patternPath project) (prefix <> message))
   paths -> pure (sort paths)
+  where
+    -- The directory itself may contain glob metacharacters.
+    matches = case takeDirectory <$> project of
+      Just dir | dir /= "." && not (isAbsolute patternPath) -> globDir1 (compile patternPath) dir
+      _ -> glob patternPath
 
 globNonEmpty :: FilePath -> IO [FilePath]
 globNonEmpty = runInput . expandPattern Nothing
 
 readProject :: FilePath -> ExceptT ParseError IO [FilePath]
-readProject path = readInput path (Yaml.decodeFileEither @ProjectConfig path) >>= \case
-  Left err -> throwError (InputError path
-    (path <> ": Invalid project configuration\n" <> Yaml.prettyPrintParseException err))
-  Right config -> pure (include config)
+readProject path = do
+  contents <- readInput path (BS.readFile path)
+  case Yaml.decodeEither' @ProjectConfig contents of
+    Left err -> throwError (InputError path
+      (path <> ": Invalid project configuration\n" <> Yaml.prettyPrintParseException err))
+    Right config -> pure (include config)
 
 extractFilesFromRzkYaml :: FilePath -> IO [FilePath]
 extractFilesFromRzkYaml = runInput . readProject
 
--- | Only the absence of both arguments and a project allows stdin.
+-- | With no file patterns, look for rzk.yaml before falling back to stdin.
+data InputSpec = FilePatterns [FilePath] | ProjectFile FilePath
+  deriving (Eq, Show)
+
+defaultProject :: FilePath
+defaultProject = "rzk.yaml"
+
 resolvePaths :: [FilePath] -> ExceptT ParseError IO (Maybe [FilePath])
-resolvePaths [] = do
-  let path = "rzk.yaml"
-  exists <- readInput path (doesPathExist path)
-  if not exists then pure Nothing else do
-    patterns <- readProject path
-    when (null patterns) $
-      throwError (InputError path (path <> ": Expected at least one path in 'include'"))
-    Just . concat <$> mapM (expandPattern (Just path)) patterns
-resolvePaths paths = Just . concat <$> mapM (expandPattern Nothing) paths
+resolvePaths = resolveInput . FilePatterns
+
+resolveInput :: InputSpec -> ExceptT ParseError IO (Maybe [FilePath])
+resolveInput (FilePatterns []) = do
+  exists <- readInput defaultProject (doesPathExist defaultProject)
+  if exists then resolveInput (ProjectFile defaultProject) else pure Nothing
+resolveInput (FilePatterns paths) = Just . concat <$> mapM (expandPattern Nothing) paths
+resolveInput (ProjectFile path) = do
+  patterns <- readProject path
+  when (null patterns) $
+    throwError (InputError path (path <> ": Expected at least one path in 'include'"))
+  Just . concat <$> mapM (expandPattern (Just path)) patterns
 
 -- | Formatting requires file paths, either explicit or from the project.
 expandRzkPathsOrYaml :: [FilePath] -> IO [FilePath]
-expandRzkPathsOrYaml paths = runInput (resolvePaths paths) >>= \case
+expandRzkPathsOrYaml = expandInputFiles . FilePatterns
+
+expandInputFiles :: InputSpec -> IO [FilePath]
+expandInputFiles input = runInput (resolveInput input) >>= \case
   Nothing -> die "No paths given and no rzk.yaml found"
   Just files -> pure files
 
@@ -118,15 +139,22 @@ parseInputsWithSource = withExceptT fst . parseInputsWithDiagnostics
 -- output format needs to recover information from the other.
 parseInputsWithDiagnostics
   :: [FilePath] -> ExceptT (ParseError, Diagnostic) IO [(FilePath, (T.Text, Rzk.Module))]
-parseInputsWithDiagnostics paths = withExceptT inputDiagnostic (resolvePaths paths) >>= \case
+parseInputsWithDiagnostics = parseInputSpec . FilePatterns
+
+parseInputSpec
+  :: InputSpec -> ExceptT (ParseError, Diagnostic) IO [(FilePath, (T.Text, Rzk.Module))]
+parseInputSpec input = withExceptT inputDiagnostic (resolveInput input) >>= \case
   Nothing -> (: []) <$> load "<stdin>" T.getContents
   Just files -> do
-    when (null paths) $
-      liftIO $ hPutStrLn stderr "Using Rzk project structure specified in rzk.yaml"
+    case input of
+      ProjectFile path -> reportProject path
+      FilePatterns [] -> reportProject defaultProject
+      FilePatterns _ -> pure ()
     forM files $ \path -> do
       liftIO $ hPutStrLn stderr ("Loading file " <> path)
       load path (T.readFile path)
   where
+    reportProject path = liftIO $ hPutStrLn stderr ("Using Rzk project structure specified in " <> path)
     inputDiagnostic e@(InputError path msg) = (e, diagnoseInputError path msg)
     inputDiagnostic e@(ParseError path msg) = (e, diagnoseParseError path msg)
     load path readSource = do

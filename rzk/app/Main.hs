@@ -48,29 +48,45 @@ import           Rzk.TypeCheck.Fragment.RSTT (parseRSTTSafeMode)
 import           Rzk.Version             (ppVersionInfo, versionInfo,
                                           versionString)
 
+inputParser :: O.Parser InputSpec
+inputParser =
+  ProjectFile <$> O.strOption (O.long "rzk-yaml" <> O.metavar "FILE"
+    <> O.help "Read include patterns relative to this project file")
+  <|> FilePatterns <$> O.many (O.strArgument (O.metavar "FILE"))
+
 data FormatOptions = FormatOptions
-  { check :: Bool
-  , write :: Bool
-  } deriving (Generic, Show, ParseRecord, Read, ParseField)
+  { check       :: Bool
+  , write       :: Bool
+  , formatInput :: InputSpec
+  } deriving (Show)
 
 instance ParseFields FormatOptions where
-  parseFields _ _ _ _ = FormatOptions
+  parseFields _ _ _ _ = parseRecord
+
+instance ParseRecord FormatOptions where
+  parseRecord = FormatOptions
     <$> parseFields (Just "Check if the files are correctly formatted") (Just "check") (Just 'c') Nothing
     <*> parseFields (Just "Write formatted file to disk") (Just "write") (Just 'w') Nothing
+    <*> inputParser
 
 data TypecheckOptions = TypecheckOptions
   { typecheckAllowHoles :: Bool
   , typecheckJson       :: Bool
   , typecheckRSTTSafe   :: Maybe String
   , typecheckChecker    :: Maybe String
-  } deriving (Generic, Show, ParseRecord, Read, ParseField)
+  , typecheckInput      :: InputSpec
+  } deriving (Show)
 
 instance ParseFields TypecheckOptions where
-  parseFields _ _ _ _ = TypecheckOptions
+  parseFields _ _ _ _ = parseRecord
+
+instance ParseRecord TypecheckOptions where
+  parseRecord = TypecheckOptions
     <$> parseFields (Just "Allow unsolved holes: report each hole's goal and local context instead of failing") (Just "allow-holes") (Just 'H') Nothing
     <*> parseFields (Just "Output diagnostics as JSON on stdout") (Just "json") (Just 'j') Nothing
     <*> parseFields (Just "Enforce RSTT fragment checks throughout the run: warn, error, or off") (Just "rstt-safe") Nothing Nothing
     <*> parseFields (Just "The checker to run: nbe (the default) or classic") (Just "checker") Nothing Nothing
+    <*> inputParser
 
 data VersionOptions = VersionOptions
   { versionFull :: Bool
@@ -90,9 +106,9 @@ instance ParseFields LspOptions where
     <$> parseFields (Just "The checker to run: nbe (the default) or classic") (Just "checker") Nothing Nothing
 
 data Command
-  = Typecheck TypecheckOptions [FilePath]
+  = Typecheck TypecheckOptions
   | Lsp LspOptions
-  | Format FormatOptions [FilePath]
+  | Format FormatOptions
   | Version VersionOptions
   deriving (Generic, Show, ParseRecord)
 
@@ -111,7 +127,7 @@ main = do
   withUtf8 $
 #endif
     O.customExecParser (O.prefs (O.multiSuffix "...")) commandParser >>= \case
-    Typecheck options paths -> do
+    Typecheck options -> do
       nbeRequested <- case typecheckChecker options of
         Just "nbe"     -> pure True
         Just "classic" -> pure False
@@ -120,7 +136,7 @@ main = do
       safeOverride <- forM (typecheckRSTTSafe options) $
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
           . parseRSTTSafeMode
-      runExceptT (parseInputsWithDiagnostics paths) >>= \case
+      runExceptT (parseInputSpec (typecheckInput options)) >>= \case
         Left (err, diagnostic)
           | typecheckJson options -> emitDiagnostics [] [diagnostic]
           | otherwise -> reportParseError err
@@ -139,9 +155,9 @@ main = do
     Lsp _ -> error "rzk lsp is not supported with this build"
 #endif
 
-    Format (FormatOptions {check, write}) paths -> do
+    Format FormatOptions{check, write, formatInput} -> do
       when (check && write) (die "Options --check and --write are mutually exclusive")
-      filePaths <- expandRzkPathsOrYaml paths
+      filePaths <- expandInputFiles formatInput
       when (not check && not write) $ forM_ filePaths (formatFile >=> T.putStrLn)
       when write $ forM_ filePaths formatFileWrite
       when check $ do
