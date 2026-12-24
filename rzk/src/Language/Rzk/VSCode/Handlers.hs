@@ -545,9 +545,9 @@ provideSemanticTokens req responder = do
       -- Fixed symbols (commands, keywords, operators) are highlighted from
       -- the lexer token stream, so they survive parse failures; identifiers
       -- need the parsed module.
-      astTokens <- liftIO (parseModuleSafe src) >>= \case
+      astTokens <- liftIO (parseWithDiagnostics currentFile src) >>= \case
         Left err -> do
-          logWarning ("Failed to parse file for semantic tokens: " <> err)
+          logWarning ("Failed to parse file for semantic tokens: " <> T.pack (Diag.diagnosticMessage err))
           return []
         Right rzkModule -> return (tokenizeModule rzkModule)
       -- On overlapping positions: the AST walk wins (it has the declaration

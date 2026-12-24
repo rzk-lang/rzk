@@ -29,7 +29,8 @@ foreign export javascript "rzkTypecheck"
 rzkTypecheck :: JSString -> IO JSString
 rzkTypecheck jsInput = do
   let input = T.pack (fromJSString jsInput)
-      (status, result) = case Rzk.typecheckString input of
+  checked <- Rzk.typecheckStringSafe input
+  let (status, result) = case checked of
         Left err -> ("error" :: T.Text, err)
         Right ok -> ("ok" :: T.Text, ok)
       json = encode (object ["status" .= status, "result" .= result])

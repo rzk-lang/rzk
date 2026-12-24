@@ -1,10 +1,10 @@
-{-# LANGUAGE LambdaCase        #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Source ranges for errors from the BNFC lexer, layout resolver, and parser.
-module Rzk.Parse (parseWithDiagnostics) where
+module Rzk.Parse (parseWithDiagnostics, parseModuleWithDiagnostics) where
 
 import           Control.Exception       (ErrorCall (..), catchJust, evaluate)
+import           Data.Bifunctor          (first)
 import           Data.List               (isPrefixOf, isSuffixOf)
 import qualified Data.Text               as T
 
@@ -13,19 +13,26 @@ import qualified Language.Rzk.Syntax.Lex as Lex
 import           Rzk.Diagnostic          (Diagnostic (..), diagnoseParseError)
 import           Rzk.Location
 
--- | Parse the same source as 'Rzk.parseModule'. Only inspect the tokens
--- again on failure, starting from the error reported by the parser.
+-- | Also handle the exceptions BNFC throws for unmatched closing delimiters.
 parseWithDiagnostics :: FilePath -> T.Text -> IO (Either Diagnostic Rzk.Module)
 parseWithDiagnostics path source =
-  catchJust layoutError (evaluate (Rzk.parseModule source)) (pure . Left) >>= \case
-    Right m -> pure (Right m)
-    Left message -> pure (Left (locate (diagnoseParseError path (T.unpack message))))
+  catchJust layoutError (evaluate (parseModuleWithDiagnostics path source))
+    (pure . Left . diagnoseModuleError path source)
   where
-    -- BNFC throws for an unmatched closing delimiter.
     layoutError (ErrorCall msg)
-      | "Layout error" `isPrefixOf` msg = Just (T.pack msg)
+      | "Layout error" `isPrefixOf` msg = Just msg
       | otherwise = Nothing
 
+-- | Like 'Rzk.parseModule', this can throw a layout error. Prefer
+-- 'parseWithDiagnostics' when checking user input in IO.
+parseModuleWithDiagnostics :: FilePath -> T.Text -> Either Diagnostic Rzk.Module
+parseModuleWithDiagnostics path source =
+  first (diagnoseModuleError path source . T.unpack) (Rzk.parseModule source)
+
+-- Only scan the tokens again on failure.
+diagnoseModuleError :: FilePath -> T.Text -> String -> Diagnostic
+diagnoseModuleError path source = locate . diagnoseParseError path
+  where
     locate d@Diagnostic { diagnosticLocation = Just loc@(LocationInfo _ (Just line) (Just col)) } =
       scan Nothing (Lex.alexStartPos, '\n', [], Rzk.tryExtractMarkdownCodeBlocks "rzk" source)
       where
