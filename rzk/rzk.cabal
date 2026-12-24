@@ -20,6 +20,7 @@ build-type:     Simple
 extra-source-files:
     grammar/Syntax.cf
     test/files/unfinished.rzk
+    test/files/check.yaml
     test/files/empty-project/rzk.yaml
     test/files/invalid-project/rzk.yaml
     test/files/unmatched-project/rzk.yaml
