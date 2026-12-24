@@ -14,7 +14,7 @@ Fixed:
 
 - **Breaking change to extension types and λ annotations in NbE** (see [#422](https://github.com/rzk-lang/rzk/pull/422)). Boundary values must be definitionally equal wherever the restrictions overlap, even when the values are types. A λ annotation must agree with the domain of the expected function type.
 
-- **Conversion in NbE** (see [#408](https://github.com/rzk-lang/rzk/pull/408) and [#409](https://github.com/rzk-lang/rzk/pull/409)). Comparing a stuck `#!rzk recOR` with another term could crash the checker. With `--allow-holes`, an unfinished definition now computes on its declared boundaries.
+- **Conversion in NbE** (see [#408](https://github.com/rzk-lang/rzk/pull/408) and [#409](https://github.com/rzk-lang/rzk/pull/409)). The checker no longer crashes when comparing a stuck `#!rzk recOR` with another term. If the terms fail to unify, it reports a type error. With `--allow-holes`, an unfinished definition now computes on its declared boundaries.
 
 - **Section assumptions** (see [#436](https://github.com/rzk-lang/rzk/pull/436)). Using an assumption only in `#!rzk #check` or `#!rzk #compute` now counts as a use at `#!rzk #end`. This also applies to `#!rzk #compute-nf` and `#!rzk #compute-whnf`.
 
