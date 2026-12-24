@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnaccessibleVar
+range: {start: [8, 6], end: [8, 35]}
 message_contains:
   - "variable x is inaccessible"
   - "declared modality: _id"

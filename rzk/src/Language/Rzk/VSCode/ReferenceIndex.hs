@@ -11,6 +11,7 @@ module Language.Rzk.VSCode.ReferenceIndex (
   ReferenceIndex (..),
   indexModules,
   lookupAt,
+  lookupOccurrence,
   bindingSites,
   locationPath,
   fileOccurrences,
@@ -107,13 +108,11 @@ varText :: Rzk.VarIdent' a -> T.Text
 varText (Rzk.VarIdent _ (Rzk.VarIdentToken t)) = t
 
 identLoc :: FilePath -> Rzk.VarIdent -> Maybe Location
-identLoc file (Rzk.VarIdent pos (Rzk.VarIdentToken name)) = case pos of
-  Just (l, c) ->
-    let l0 = max 0 (l - 1)
-        c0 = max 0 (c - 1)
-        c1 = c0 + T.length name
-    in Just (Location (Uri { uriPath = file }) (Range (Position l0 c0) (Position l0 c1)))
-  Nothing -> Nothing
+identLoc file (Rzk.VarIdent pos _) = do
+  (start, end) <- pos
+  pure (Location (Uri file) (Range (zeroBased start) (zeroBased end)))
+  where
+    zeroBased (l, c) = Position (max 0 (l - 1)) (max 0 (c - 1))
 
 locationPath :: Location -> FilePath
 locationPath (Location u _) = uriPath u
@@ -122,10 +121,17 @@ bindingSites :: Binding -> [Location]
 bindingSites b = bindingDef b : bindingRefs b
 
 lookupAt :: ReferenceIndex -> Uri -> Position -> Maybe Binding
-lookupAt index (Uri path) (Position l c) =
-  case Map.lookup (path, l) (occurrences index) of
-    Nothing    -> Nothing
-    Just spans -> listToMaybe [ b | (s, e, b) <- spans, s <= c, c < e ]
+lookupAt index uri pos = snd <$> lookupOccurrence index uri pos
+
+-- | Return the range under the cursor together with its binding. The
+-- definition may be in a different file from the occurrence.
+lookupOccurrence :: ReferenceIndex -> Uri -> Position -> Maybe (Range, Binding)
+lookupOccurrence index (Uri path) (Position l c) = do
+  spans <- Map.lookup (path, l) (occurrences index)
+  listToMaybe
+    [ (Range (Position l s) (Position l e), b)
+    | (s, e, b) <- spans, s <= c, c < e
+    ]
 
 -- | Every occurrence recorded for a file, with the binding it resolves to:
 -- 0-based line and column span. Zero-width spans (the derived def entries of

@@ -1,7 +1,7 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [9, 1], end: [9, 22]}
 message_contains:
   - "a parameter of a #data must be a type, CUBE, TOPE, or a tope family, got a shape: D1"
-line: 9
 regression_for:
   - data-shape-fields-reject-shape-param

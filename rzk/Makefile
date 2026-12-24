@@ -5,10 +5,8 @@
 # commit the result. The `Parser up-to-date` CI workflow regenerates from the
 # grammar and fails if the committed files drift, so this must stay in sync.
 #
-# Tool versions matter: different BNFC/happy versions emit different output
-# (e.g. a version string in the header), which the drift guard sees as a diff.
-# The guard pins BNFC 2.9.6.3 and happy 2.2; regenerate with those locally
-# (e.g. `cabal install BNFC-2.9.6.3 happy-2.2 alex`).
+# The Haskell backend needs BNFC's --positions=range. See the README for
+# the exact BNFC revision and the Alex and Happy versions used in CI.
 
 GRAMMAR    = grammar/Syntax.cf
 SYNTAX_DIR = src/Language/Rzk/Syntax
@@ -27,7 +25,7 @@ SYNTAX_DIR = src/Language/Rzk/Syntax
 # them, so hpack does not discover them out of source-dirs and nobody has to
 # exclude them again.
 regen-parser:
-	bnfc -d -p Language.Rzk --generic --functor --text-token -o src/ $(GRAMMAR)
+	bnfc -d -p Language.Rzk --generic --positions=range --text-token -o src/ $(GRAMMAR)
 	alex --ghc $(SYNTAX_DIR)/Lex.x
 	happy --array --info --ghc --coerce $(SYNTAX_DIR)/Par.y
 	rm -f $(SYNTAX_DIR)/Lex.x $(SYNTAX_DIR)/Par.y

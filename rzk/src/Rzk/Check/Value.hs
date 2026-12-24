@@ -272,6 +272,7 @@ instance Eval Context Pattern Sig where
     SecondF p -> secondValueIn scope ctx (ev p)
     AnnF term ty -> NbE.eliminate (ev term) $ \case
       VRecOr rs -> NbE.vnode (AnnF (NbE.vnode (RecOrF rs)) (ev ty))
+      VHole name -> NbE.vnode (AnnF (vhole name) (ev ty))
       other -> NbE.fromWhnf other
     LetF _mty val body -> evalScope scope ctx env body (ev val)
     LambdaF param body ->
@@ -533,16 +534,14 @@ instance Eval Context Pattern Sig where
       -- under each face of the supertype, the subtype's topes cover the
       -- context, and the boundary terms agree under each overlap. An equal
       -- tope gives coverage immediately and, by coherence, makes comparisons
-      -- with the other faces unnecessary. The sides of the comparison are
-      -- kept whichever side is the supertype.
+      -- with the other faces unnecessary. Variance determines coverage.
+      -- Boundary values are terms, even when they are types (see #420).
       facesCovered superRs subRs =
         let superRs' = [ (topeOf scope ctx tope, (tope, term0)) | (tope, term0) <- superRs ]
             subRs' = [ (topeOf scope ctx tope, (tope, term')) | (tope, term') <- subRs ]
-            sided term0 term' ctx' = case ctxVariance ctx of
-              Contravariant -> term term' term0 ctx'
-              _             -> term term0 term' ctx'
+            agree term0 term' overlap = term term0 term' (withVariance Invariant overlap)
         in fmap mconcat $ sequence $ compareRestrictionsWith
-          (\_ (tope, term0) (_, term') -> Just (underOverlap tope (sided term0 term')))
+          (\_ (tope, term0) (_, term') -> Just (underOverlap tope (agree term0 term')))
           (\_ (tope, term0) allActual ->
             let face = assumeValue scope ctx tope
             in if entailsBottom (ctxTopes face) then Just mempty
@@ -550,7 +549,7 @@ instance Eval Context Pattern Sig where
                  [ topeOf scope face tope' | (_, (tope', _)) <- allActual ]
                  then Just $ mconcat
                    [ let overlap = assumeValue scope face tope'
-                     in if entailsBottom (ctxTopes overlap) then mempty else sided term0 term' overlap
+                     in if entailsBottom (ctxTopes overlap) then mempty else agree term0 term' overlap
                    | (_, (tope', term')) <- allActual ]
                  else Nothing)
           superRs' subRs'
@@ -1068,12 +1067,13 @@ annotated scope ctx v = case asNeutral v of
 isNeutralValue :: Value n -> Bool
 isNeutralValue v = case NbE.forceFolded v of
   NbE.VVar _ -> True
-  VAnn n _ -> isNeutralValue n
+  -- Evaluation annotates only neutrals. Conversion also compares the
+  -- bare recOR under an annotation, where its type is no longer available.
+  VAnn _ _ -> True
   VApp f _ -> isNeutralValue f
   VFirst p -> isNeutralValue p
   VSecond p -> isNeutralValue p
   VIdJ _ _ _ _ _ p -> isNeutralValue p
-  VRecOr _ -> True
   _ -> False
 
 -- | A value known to be a semantic neutral. The constructor is internal;
@@ -1473,6 +1473,7 @@ topeOf scope ctx v = case NbE.force v of
   VTypeModal md t -> TModal md (topeOf scope ctx t)
   VModApp md t -> TModApp md (topeOf scope ctx t)
   VModExtract app inn t -> TExtract app inn (topeOf scope ctx t)
+  VAnn term _ -> topeOf scope ctx term
   VHole m -> THole m
   _ -> TNeutral (pointOf scope ctx v)
 

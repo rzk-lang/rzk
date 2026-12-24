@@ -58,6 +58,7 @@ import qualified Rzk.Check.Safe as Safe
 import           Rzk.Check.Syntax
 import           Rzk.Check.Topes
 import           Rzk.Check.Value
+import qualified Rzk.Infix                as Infix
 import           Rzk.Data.Match
 import           Rzk.TypeCheck.BinderTypes (BinderTypeView (..))
 import           Rzk.TypeCheck.Display (Rendered (..))
@@ -191,20 +192,39 @@ underRawScopeBody md dom mshape body k =
   underRawScope md dom mshape body $ \pat bodyTerm ->
     ScopedAST pat <$> k pat bodyTerm
 
--- | Check a λ parameter written with a shape, @(t : cube | shape)@, against
--- the expected domain and, if there is one, the expected shape: the cube
--- and the shape, as values.
-checkShapedParam
-  :: (Distinct n)
-  => TModality -> Value n -> Maybe (Value n) -> Raw n -> Raw n -> Check n (Value n, Value n)
-checkShapedParam md dom mexpectedShape param shape = do
-  cubeV <- underLock md $ do
-    (_, cubeV) <- checkEval param cubeUniverse
-    convertTypes dom cubeV
-    pure cubeV
-  (_, shapeV) <- checkEval shape (familyType md cubeV Nothing)
-  forM_ mexpectedShape $ \s -> convertTypes s shapeV
-  pure (cubeV, shapeV)
+-- | Check a written λ annotation against the expected binder. A named
+-- shape and an inline restriction specify the same kind of predicate.
+-- Only the expected binder supplies assumptions for the body (#421).
+checkLambdaParam
+  :: Distinct n
+  => TModality -> Value n -> Maybe (Value n) -> Param (Raw n) -> Check n ()
+checkLambdaParam expectedMd dom expectedShape (Param md param mshape) = do
+  when (md /= expectedMd) $ issueTypeError (TypeErrorModalityMismatch expectedMd md)
+  scope <- askScope
+  let checkShape = convertTerms (fromMaybe (topShapeValue scope dom) expectedShape)
+  case mshape of
+    Just shape -> do
+      cube <- underLock md $ do
+        (_, cube) <- checkEval param cubeUniverse
+        convertTypes dom cube
+        pure cube
+      (_, shapeV) <- checkEval shape (familyType md cube Nothing)
+      checkShape shapeV
+    Nothing -> do
+      (param', paramTy) <- underLock md (infer param)
+      case familyOf paramTy of
+        Just (Family familyMd cube mdomShape) -> do
+          underLock md (convertTypes dom cube)
+          cubeC <- quoteM cube
+          mdomC <- traverse quoteM mdomShape
+          evalM (familyShape scope md familyMd cubeC param' mdomC) >>= checkShape
+        Nothing -> underLock md (evalM param' >>= convertTypes dom)
+
+-- | Once the body carries its domain, a tope family is a predicate on
+-- the whole cube. Keeping the shape on the lambda would make conversion
+-- compare two such predicates only on the intersection of their domains.
+familyLambda :: TModality -> Core n -> ScopedCore n -> Core n
+familyLambda md cube = Lambda (Just (Param md cube Nothing))
 
 -- | A tope family over a shape carries its domain: the body of the family
 -- becomes the conjunction of the shape at the pattern and the body, unless
@@ -447,7 +467,9 @@ checkHole mname goal mshape = do
           , holeLocation = ctxLocation ctx
           }
       Safe.onSafe (Safe.report RSTTHoleWarning "Unfinished RSTT obligation")
-      pure (Hole mname)
+      -- A later substitution can make a face of the goal hold, even
+      -- when the hole stands for the whole function.
+      Ann (Hole mname) <$> quoteM goal
 
 -- | Display a shape goal with the same fresh name in its binder and face.
 renderHoleShape :: Distinct n => Foil.Scope n -> Context n -> Value n -> Value n -> (String, String)
@@ -497,60 +519,22 @@ check term ty = performing (ActionCheck term ty) $ case term of
         -- a λ against a family type: its body is a tope under the binder,
         -- carrying the family's domain
         RLambda mparam body | Just (Family md' cube' mshape') <- familyOf (NbE.fromWhnf tyW) -> do
-          mparam' <- forM mparam $ \(Param md param mshape) -> do
-            when (md /= md') $ issueTypeError (TypeErrorModalityMismatch md' md)
-            cubeV <- case mshape of
-              Nothing -> do
-                (param', paramTy) <- underLock md (infer param)
-                paramV <- underLock md (evalM param')
-                case familyOf paramTy of
-                  Just (Family _ cube _) -> underLock md (convertTypes cube' cube) >> pure cube
-                  Nothing -> underLock md (convertTypes cube' paramV) >> pure paramV
-              Just shape -> fst <$> checkShapedParam md cube' mshape' param shape
-            pure (Param md cubeV mshape')
-          let mshapeAssumed = maybe mshape' paramShape mparam'
-          body' <- underRawScopeBody md' cube' mshapeAssumed body $ \pat bodyTerm -> do
+          forM_ mparam (checkLambdaParam md' cube' mshape')
+          body' <- underRawScopeBody md' cube' mshape' body $ \pat bodyTerm -> do
             bodyIn <- check bodyTerm topeUniverse
-            case mshapeAssumed of
+            case mshape' of
               Just shape -> carryFamilyDomain pat shape bodyIn
               Nothing -> pure bodyIn
           cubeC <- quoteM cube'
-          mshapeC <- traverse quoteM mshapeAssumed
-          pure (Lambda (Just (Param md' cubeC mshapeC)) body')
+          pure (familyLambda md' cubeC body')
 
         RLambda mparam body -> case piOf (NbE.fromWhnf tyW) of
           Just (Pi env md' dom' mshape' ret) -> do
-            -- the λ's own parameter, if written, must agree with the Π's
-            mparam' <- forM mparam $ \(Param md param mshape) -> do
-              when (md /= md') $ issueTypeError (TypeErrorModalityMismatch md' md)
-              case mshape of
-                Nothing -> do
-                  (param', paramTy) <- underLock md (infer param)
-                  paramV <- underLock md (evalM param')
-                  -- a shape written as the parameter type: the domain is its cube
-                  case familyOf paramTy of
-                    Just (Family familyMd cube mdomShape) -> do
-                      underLock md (convertTypes dom' cube)
-                      cubeC <- quoteM cube
-                      mdomC <- traverse quoteM mdomShape
-                      shapeV <- evalM (familyShape scope md familyMd cubeC param' mdomC)
-                      case mshape' of
-                        Just shape' -> subtypeValues shape' shapeV
-                        Nothing -> pure ()
-                      pure (Param md cube (Just shapeV))
-                    Nothing -> do
-                      underLock md (convertTypes dom' paramV)
-                      pure (Param md paramV (shapeOrTop scope ctx paramV Nothing))
-                Just shape -> do
-                  (cubeV, shapeV) <- checkShapedParam md dom' mshape' param shape
-                  pure (Param md cubeV (Just shapeV))
-            let mshapeAssumed = case mparam' of
-                  Just (Param _ _ (Just s)) -> Just s
-                  _ -> mshape'
+            forM_ mparam (checkLambdaParam md' dom' mshape')
             Fragment.binder dom'
             Fragment.checkType dom'
             Fragment.checkLambda ty
-            body' <- underRawScopeBody md' dom' mshapeAssumed body $ \pat bodyTerm -> do
+            body' <- underRawScopeBody md' dom' mshape' body $ \pat bodyTerm -> do
               ctxIn <- askContext
               scopeIn <- askScope
               let retIn = codomainAt scopeIn ctxIn (Foil.sink env) ret (patternValue pat)
@@ -558,11 +542,11 @@ check term ty = performing (ActionCheck term ty) $ case term of
               -- A tope family checked against a shape domain carries the
               -- domain: its body becomes the conjunction, unless the body
               -- already entails the domain
-              case (force retIn, mshapeAssumed) of
+              case (force retIn, mshape') of
                 (VUniverseTope, Just shape) -> carryFamilyDomain pat shape bodyIn
                 _ -> pure bodyIn
             domC <- quoteM dom'
-            mshapeC <- traverse quoteM mshapeAssumed
+            mshapeC <- traverse quoteM mshape'
             pure (Lambda (Just (Param md' domC mshapeC)) body')
           Nothing -> issueTypeError (TypeErrorUnexpectedLambda term ty)
 
@@ -628,7 +612,17 @@ check term ty = performing (ActionCheck term ty) $ case term of
         -- a neutral term is inferred, then its type compared with the
         -- expected one
         _ -> do
-          (term', inferred) <- infer term
+          (term', inferred) <- case (term, tyW) of
+            (RTypeId x Nothing y, VUniverseTope) -> attempt (infer term) >>= \case
+              Right result -> pure result
+              Left err -> do
+                -- Check the proposed tope without recording holes or hints.
+                let probe = withOptions (\o -> o { optHoles = HolesAreErrors }) $
+                      infer (rawNode noPosition (TopeEQF x y))
+                case runCheck (ContextWithScope scope ctx) probe of
+                  (Right _, _) -> issueTypeError TypeErrorPointEquality
+                  _ -> rethrow err
+            _ -> infer term
           subtype term' ty inferred
           pure term'
 
@@ -1168,6 +1162,13 @@ inferTerm tt = case tt of
     tA' <- quoteM tAV
     pure (TypeId x' (Just tA') y', universe)
 
+  -- The ≥ fix replaces the whole comparison. Otherwise underline just the symbol.
+  RApp (RApp _ arg@(RHole (Just name))) _
+    | Just op <- Infix.unboundSymbol name ->
+        if op == "≥"
+          then issueTypeError TypeErrorUnboundGreaterEqual
+          else performing (ActionInfer arg) $ issueTypeError (TypeErrorUnboundInfix op)
+
   RApp f x -> do
     (f', fTy) <- Fragment.function f (inferAs universe f)
     ctx <- askContext
@@ -1352,15 +1353,17 @@ inferLambda
 inferLambda md dom mshape body = do
   Fragment.binder dom
   Fragment.checkType dom
-  (body', retScoped, isTope) <- underRawScope md dom mshape body $ \pat bodyTerm -> do
+  (body', retScoped, isFamily) <- underRawScope md dom mshape body $ \pat bodyTerm -> do
     (bodyIn, retIn) <- infer bodyTerm
     retC <- quoteM retIn
-    let isTope = case force retIn of
-          VUniverseTope -> True
-          _ -> False
-    pure (ScopedAST pat bodyIn, ScopedAST pat retC, isTope)
+    (bodyC, isFamily) <- case (force retIn, mshape) of
+      (VUniverseTope, Just shape) -> (, True) <$> carryFamilyDomain pat shape bodyIn
+      _ -> pure (bodyIn, False)
+    pure (ScopedAST pat bodyC, ScopedAST pat retC, isFamily)
   domC <- quoteM dom
-  mshapeC <- traverse quoteM mshape
-  let ty | isTope, Just _ <- mshape = familyType md dom mshape
-         | otherwise = NbE.vsuspended Foil.identitySubst (TypeFunF md dom mshape retScoped)
-  pure (Lambda (Just (Param md domC mshapeC)) body', ty)
+  if isFamily
+    then pure (familyLambda md domC body', familyType md dom mshape)
+    else do
+      mshapeC <- traverse quoteM mshape
+      let ty = NbE.vsuspended Foil.identitySubst (TypeFunF md dom mshape retScoped)
+      pure (Lambda (Just (Param md domC mshapeC)) body', ty)

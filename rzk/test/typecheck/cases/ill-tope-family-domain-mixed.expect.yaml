@@ -1,0 +1,5 @@
+status: error
+error_tag: TypeErrorUnify
+range: {start: [6, 6], end: [6, 7]}
+regression_for:
+  - https://github.com/rzk-lang/rzk/issues/397

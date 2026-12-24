@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [8, 26], end: [8, 65]}
 message_contains:
   - "recOR cannot be used as a tope"
 regression_for:

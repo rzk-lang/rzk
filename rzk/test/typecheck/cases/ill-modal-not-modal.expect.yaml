@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorNotModal
+range: {start: [7, 3], end: [8, 4]}
 message_contains:
   - "cannot eliminate a non-modal value"
   - "value: x"

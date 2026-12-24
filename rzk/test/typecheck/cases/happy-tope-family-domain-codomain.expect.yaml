@@ -1,0 +1,6 @@
+status: ok
+warnings:
+  - tag: TopeFamilyDomainWarning
+    range: {start: [11, 59], end: [11, 68]}
+regression_for:
+  - https://github.com/rzk-lang/rzk/issues/397

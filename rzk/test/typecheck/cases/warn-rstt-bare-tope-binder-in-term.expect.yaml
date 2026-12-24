@@ -1,7 +1,14 @@
 status: ok
 warnings:
-  - MetaBinderWarning
-  - MetaBinderWarning
+  - tag: MetaBinderWarning
+    range: {start: [7, 1], end: [8, 65]}
+  - tag: MetaBinderWarning
+    range: {start: [10, 1], end: [11, 31]}
+nbe_warnings:
+  - tag: MetaBinderWarning
+    range: {start: [8, 18], end: [8, 28]}
+  - tag: MetaBinderWarning
+    range: {start: [11, 7], end: [11, 26]}
 regression_for:
   - rstt-safe-mode
   - bare-tope-parameter

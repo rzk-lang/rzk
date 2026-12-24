@@ -1,0 +1,11 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#section test
+#assume T : U
+
+#data Bad (a : T)
+  := point
+   | edge (t : 2) : Bad a [t === 0_2 |-> point a]
+
+#end test

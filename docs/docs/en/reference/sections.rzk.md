@@ -128,5 +128,18 @@ Now, once outside of the section, `compose₄` and `twice₄` obtain correspondi
   := twice₄ T (\ t → t)
 ```
 
+### Variables used only in commands
+
+A variable counts as used if it occurs in the term or the expected type of `#check`, or in the argument of `#compute`, `#compute-nf`, or `#compute-whnf`. For example, this section needs no definitions.
+
+```rzk
+#section example-2
+#assume T : U
+#assume t : T
+#check t : T
+#compute t
+#end example-2
+```
+
 !!! warning "Lack of indentation"
     `rzk` currently does not support indentation, so all definitions and commands inside a section (including nested sections) have to start at the beginning of a line.

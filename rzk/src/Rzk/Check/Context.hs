@@ -19,8 +19,7 @@ module Rzk.Check.Context
   , Variance (..)
   , opposite
   , Verbosity (..)
-  , LocationInfo (..)
-  , atPosition
+  , module Rzk.Location
   , HoleMode (..)
   , Options (..)
   , RSTTSafeMode (..)
@@ -74,7 +73,7 @@ import qualified Data.Map                    as Map
 import qualified FreeFoil.NbE                as NbE
 import           FreeFoil.NbE.Definitions    (Unfolding (..))
 
-import           Language.Rzk.Foil.Names     (RzkPosition (..), TModality (..),
+import           Language.Rzk.Foil.Names     (TModality (..),
                                               VarIdent)
 import           Rzk.Check.Foil.Extras       (mapNameMap, replaceName)
 import           Rzk.Check.Modality         (comp)
@@ -83,6 +82,7 @@ import           Rzk.Check.Topes             (Tope, TopeContext,
                                               applyModality, emptyTopeContext)
 import           Rzk.TypeCheck.Context    (MetaPrefixSensitivity (..), RSTTSafeMode (..))
 import           Rzk.Data.Role
+import           Rzk.Location
 
 -- * Values
 
@@ -105,20 +105,6 @@ opposite = \case
 
 data Verbosity = Debug | Normal | Silent
   deriving (Eq, Ord, Show)
-
--- | Where a diagnostic points: the start of the declaration being checked,
--- narrowed to the sub-term as the checker descends into it.
-data LocationInfo = LocationInfo
-  { locationFilePath :: Maybe FilePath
-  , locationLine     :: Maybe Int
-  , locationColumn   :: Maybe Int
-  } deriving (Eq, Show)
-
--- | Point a location at a position in the same file.
-atPosition :: RzkPosition -> LocationInfo -> LocationInfo
-atPosition pos loc = case rzkLineCol pos of
-  Nothing          -> loc
-  Just (line, col) -> loc { locationLine = Just line, locationColumn = Just col }
 
 -- | How a user hole is treated.
 data HoleMode
@@ -298,10 +284,13 @@ localEntry md mname loc ty = Entry
 data Section n = Section
   { sectionName    :: Maybe String
   , sectionEntries :: [Foil.Name n]
+  , sectionCommandUses :: [Foil.Name n]
+    -- ^ Free names of successful @#check@ and @#compute@ commands.
   }
 
 instance Foil.Sinkable Section where
-  sinkabilityProof rename (Section name entries) = Section name (map rename entries)
+  sinkabilityProof rename (Section name entries uses) =
+    Section name (map rename entries) (map rename uses)
 
 sinkEntryValues :: DExt n l => NameMap n (Entry n) -> NameMap n (Entry l)
 sinkEntryValues = Foil.sink1

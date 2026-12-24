@@ -1,0 +1,28 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+-- Adapted from the VeHa example of moving a reference during a scan.
+#data Slot := in-old | in-new
+#data Mark := missed | found
+#data State := state (slot : Slot) (mark : Mark)
+#define initial : State := state in-old missed
+
+#define scan-old (s : State) : State
+  := match s (state slot mark =>
+       match slot (in-old => state in-old found | in-new => state in-new mark))
+
+-- Without the barrier, the two routes to (1, 1) give missed and found.
+#define move-ref (s : State) : State
+  := match s (state slot mark => state in-new mark)
+
+#data Process
+  := at (s : State)
+   | move (s : State) (t : 2)
+       : Process [t === 0_2 |-> at s, t === 1_2 |-> at (move-ref s)]
+   | scan (s : State) (u : 2)
+       : Process [u === 0_2 |-> at s, u === 1_2 |-> at (scan-old s)]
+   | square ((t, u) : 2 * 2)
+       : Process [u === 0_2 |-> move initial t,
+                  t === 1_2 |-> scan (move-ref initial) u,
+                  t === 0_2 |-> scan initial u,
+                  u === 1_2 |-> move (scan-old initial) t]

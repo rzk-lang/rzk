@@ -37,7 +37,7 @@ import qualified Data.Set                    as Set
 import           Language.Rzk.Foil.Names     (TModality (..), VarIdent,
                                               defaultVarIdents, fromMod,
                                               fromTModalityToModalColon,
-                                              fromVarIdent, holeIdentToken,
+                                              fromHole, fromVarIdent,
                                               refreshVar, refreshVarIn)
 import qualified Language.Rzk.Syntax         as Rzk
 import           Rzk.Check.Context
@@ -144,7 +144,7 @@ fromCore used supply names = go
       TopeUninv t -> Rzk.TopeUninv loc (go t)
       RecBottom -> Rzk.RecBottom loc
       RecOr rs -> Rzk.RecOr loc [ Rzk.Restriction loc (go tope) (go term) | (tope, term) <- rs ]
-      Hole mname -> Rzk.Hole loc (Rzk.HoleIdent loc (Rzk.HoleIdentToken (holeIdentToken mname)))
+      Hole mname -> fromHole mname
 
       -- an anonymous binder the codomain does not use is not shown
       TypeFun Id arg Nothing ret@(ScopedAST (PatternVar Nothing _) _)

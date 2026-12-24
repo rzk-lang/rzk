@@ -377,7 +377,7 @@ mkToken :: (HasPosition a, Print a) => a -> SemanticTokenTypes -> [SemanticToken
 mkToken x tokenType tokenModifiers =
   case hasPosition x of
     Nothing -> []
-    Just (line, col) -> do
+    Just ((line, col), _) -> do
       [ SemanticTokenAbsolute
         { _tokenType = tokenType
         , _tokenModifiers = tokenModifiers
@@ -408,7 +408,7 @@ tokenizeSyntaxSymbols input =
       , _startChar = fromIntegral col - 1  -- NOTE: 0-indexed output for LSP
       , _length = fromIntegral (T.length sym)
       }
-  | PT (Pn _ line col) tok <- Lex.tokens (tryExtractMarkdownCodeBlocks "rzk" input)
+  | PT (Pn _ line col) _ tok <- Lex.tokens (tryExtractMarkdownCodeBlocks "rzk" input)
   , Just (sym, tokenType) <- [classifyToken tok]
   ]
 

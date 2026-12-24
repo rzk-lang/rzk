@@ -12,7 +12,9 @@ module Main (main) where
 import           Main.Utf8               (withUtf8)
 #endif
 
+import           Control.Applicative     ((<|>))
 import           Control.Monad           (forM, forM_, unless, when, (>=>))
+import           Control.Monad.Except    (runExceptT)
 
 #ifdef LSP_ENABLED
 import           Data.Functor            (void)
@@ -20,51 +22,71 @@ import           Language.Rzk.VSCode.Checker (EditorChecker (..))
 import           Language.Rzk.VSCode.Lsp (runLsp, runLspWithChecker)
 #endif
 
+import qualified Options.Applicative     as O
 import           Options.Generic
-import           System.Exit             (exitFailure, exitSuccess)
+import           System.Exit             (die, exitFailure, exitSuccess)
 
 import           Data.Aeson              (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import           Data.Functor            ((<&>))
+import           Data.Maybe              (maybeToList)
+import qualified Data.Text               as T
 import qualified Data.Text.IO            as T
 
 import qualified Language.Rzk.Syntax    as Syntax
 import           Rzk.Diagnostic          (Diagnostic (..), Severity (..),
-                                          diagnoseCheckWarning, diagnoseHole, diagnoseNbE,
-                                          diagnoseTypeError, ppCheckWarning,
-                                          ppHoleInfo)
+                                          diagnosticJSON, diagnoseCheckWarning, diagnoseHole, diagnoseNbE,
+                                          diagnoseTypeError,
+                                          ppCheckWarning, ppHoleInfo)
 import           Rzk.Format              (formatFile, formatFileWrite,
                                           isWellFormattedFile)
 import qualified Rzk.Check               as Check
 import           Rzk.Main
+import           Rzk.QuickFix            (quickFixes)
 import           Rzk.TypeCheck
 import           Rzk.TypeCheck.Fragment.RSTT (parseRSTTSafeMode)
 import           Rzk.Version             (ppVersionInfo, versionInfo,
                                           versionString)
 
+inputParser :: O.Parser InputSpec
+inputParser =
+  ProjectFile <$> O.strOption (O.long "rzk-yaml" <> O.metavar "FILE"
+    <> O.help "Read include patterns relative to this project file")
+  <|> FilePatterns <$> O.many (O.strArgument (O.metavar "FILE"))
+
 data FormatOptions = FormatOptions
-  { check :: Bool
-  , write :: Bool
-  } deriving (Generic, Show, ParseRecord, Read, ParseField)
+  { check       :: Bool
+  , write       :: Bool
+  , formatInput :: InputSpec
+  } deriving (Show)
 
 instance ParseFields FormatOptions where
-  parseFields _ _ _ _ = FormatOptions
+  parseFields _ _ _ _ = parseRecord
+
+instance ParseRecord FormatOptions where
+  parseRecord = FormatOptions
     <$> parseFields (Just "Check if the files are correctly formatted") (Just "check") (Just 'c') Nothing
     <*> parseFields (Just "Write formatted file to disk") (Just "write") (Just 'w') Nothing
+    <*> inputParser
 
 data TypecheckOptions = TypecheckOptions
   { typecheckAllowHoles :: Bool
   , typecheckJson       :: Bool
   , typecheckRSTTSafe   :: Maybe String
   , typecheckChecker    :: Maybe String
-  } deriving (Generic, Show, ParseRecord, Read, ParseField)
+  , typecheckInput      :: InputSpec
+  } deriving (Show)
 
 instance ParseFields TypecheckOptions where
-  parseFields _ _ _ _ = TypecheckOptions
+  parseFields _ _ _ _ = parseRecord
+
+instance ParseRecord TypecheckOptions where
+  parseRecord = TypecheckOptions
     <$> parseFields (Just "Allow unsolved holes: report each hole's goal and local context instead of failing") (Just "allow-holes") (Just 'H') Nothing
-    <*> parseFields (Just "Output diagnostics (type errors and holes) as JSON on stdout") (Just "json") (Just 'j') Nothing
+    <*> parseFields (Just "Output diagnostics as JSON on stdout") (Just "json") (Just 'j') Nothing
     <*> parseFields (Just "Enforce RSTT fragment checks throughout the run: warn, error, or off") (Just "rstt-safe") Nothing Nothing
     <*> parseFields (Just "The checker to run: nbe (the default) or classic") (Just "checker") Nothing Nothing
+    <*> inputParser
 
 data VersionOptions = VersionOptions
   { versionFull :: Bool
@@ -84,19 +106,28 @@ instance ParseFields LspOptions where
     <$> parseFields (Just "The checker to run: nbe (the default) or classic") (Just "checker") Nothing Nothing
 
 data Command
-  = Typecheck TypecheckOptions [FilePath]
+  = Typecheck TypecheckOptions
   | Lsp LspOptions
-  | Format FormatOptions [FilePath]
+  | Format FormatOptions
   | Version VersionOptions
   deriving (Generic, Show, ParseRecord)
+
+commandParser :: O.ParserInfo Command
+commandParser = O.info (versionFlag <|> parseRecord) (O.fullDesc <> O.header description)
+  where
+    description = "rzk: an experimental proof assistant for synthetic ∞-categories"
+    -- Parse --version as an alternative to the subcommands, with the same
+    -- options as version, so it cannot bypass typechecking.
+    versionFlag = O.flag' Version (O.long "version" <> O.help "Show version")
+      <*> parseFields Nothing Nothing Nothing Nothing
 
 main :: IO ()
 main = do
 #ifndef __GHCJS__
   withUtf8 $
 #endif
-    getRecord "rzk: an experimental proof assistant for synthetic ∞-categories" >>= \case
-    Typecheck options paths -> do
+    O.customExecParser (O.prefs (O.multiSuffix "...")) commandParser >>= \case
+    Typecheck options -> do
       nbeRequested <- case typecheckChecker options of
         Just "nbe"     -> pure True
         Just "classic" -> pure False
@@ -105,10 +136,13 @@ main = do
       safeOverride <- forM (typecheckRSTTSafe options) $
         maybe (putStrLn "Unknown --rstt-safe mode (use warn, error, or off)" >> exitFailure) pure
           . parseRSTTSafeMode
-      modules <- parseRzkFilesOrStdin paths
-      if nbeRequested
-        then typecheckNbE options safeOverride modules
-        else typecheckClassic options safeOverride modules
+      runExceptT (parseInputSpec (typecheckInput options)) >>= \case
+        Left (err, diagnostic)
+          | typecheckJson options -> emitDiagnostics [] [diagnostic]
+          | otherwise -> reportParseError err
+        Right modules
+          | nbeRequested -> typecheckNbE options safeOverride modules
+          | otherwise -> typecheckClassic options safeOverride modules
 
 #ifdef LSP_ENABLED
     Lsp (LspOptions checker) ->
@@ -121,22 +155,19 @@ main = do
     Lsp _ -> error "rzk lsp is not supported with this build"
 #endif
 
-    Format (FormatOptions {check, write}) paths -> do
-      when (check && write) (error "Options --check and --write are mutually exclusive")
-      expandedPaths <- expandRzkPathsOrYaml paths
-      case expandedPaths of
-        [] -> error "No files found"
-        filePaths -> do
-          when (not check && not write) $ forM_ filePaths (formatFile >=> T.putStrLn)
-          when write $ forM_ filePaths formatFileWrite
-          when check $ do
-            results <- forM filePaths $ \path -> isWellFormattedFile path <&> (path,)
-            let notFormatted = map fst $ filter (not . snd) results
-            unless (null notFormatted) $ do
-              putStrLn "Some files are not well formatted:"
-              forM_ notFormatted $ \path -> putStrLn ("  " <> path)
-              exitFailure
-            exitSuccess
+    Format FormatOptions{check, write, formatInput} -> do
+      when (check && write) (die "Options --check and --write are mutually exclusive")
+      filePaths <- expandInputFiles formatInput
+      when (not check && not write) $ forM_ filePaths (formatFile >=> T.putStrLn)
+      when write $ forM_ filePaths formatFileWrite
+      when check $ do
+        results <- forM filePaths $ \path -> isWellFormattedFile path <&> (path,)
+        let notFormatted = map fst $ filter (not . snd) results
+        unless (null notFormatted) $ do
+          putStrLn "Some files are not well formatted:"
+          forM_ notFormatted $ \path -> putStrLn ("  " <> path)
+          exitFailure
+        exitSuccess
 
     -- The bare version is the default on purpose: tools (the VS Code
     -- extension among them) run `rzk version` and read stdout as the version
@@ -146,14 +177,17 @@ main = do
       | versionFull -> putStr (ppVersionInfo versionInfo)
       | otherwise   -> putStrLn versionString
 
-typecheckNbE :: TypecheckOptions -> Maybe RSTTSafeMode -> [(FilePath, Syntax.Module)] -> IO ()
-typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride modules = do
-  let options = Check.defaultOptions
+type Input = (FilePath, (T.Text, Syntax.Module))
+
+typecheckNbE :: TypecheckOptions -> Maybe RSTTSafeMode -> [Input] -> IO ()
+typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride inputs = do
+  let modules = map (fmap snd) inputs
+      options = Check.defaultOptions
         { Check.optRSTTSafeOverride = safeOverride
         , Check.optHoles = if typecheckAllowHoles || typecheckJson then Check.HolesDeferred else Check.HolesAreErrors }
       checked = Check.checkModules options modules
   if typecheckJson
-    then emitDiagnostics (diagnoseNbE checked)
+    then emitDiagnostics inputs (diagnoseNbE checked)
     else case checked of
       Check.Checked _ctx _decls errors warnings hints holes -> do
         forM_ warnings (putStrLn . Check.ppWarning)
@@ -168,9 +202,10 @@ typecheckNbE TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride m
               , Check.ppErrorInContext err ]
             exitFailure
 
-typecheckClassic :: TypecheckOptions -> Maybe RSTTSafeMode -> [(FilePath, Syntax.Module)] -> IO ()
-typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride modules = do
-  let baseContext = if typecheckJson || typecheckAllowHoles then allowHoles emptyContext else emptyContext
+typecheckClassic :: TypecheckOptions -> Maybe RSTTSafeMode -> [Input] -> IO ()
+typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverride inputs = do
+  let modules = map (fmap snd) inputs
+      baseContext = if typecheckJson || typecheckAllowHoles then allowHoles emptyContext else emptyContext
       result = checkedModules modules (baseContext { ctxRSTTSafeOverride = safeOverride })
       reportError err = do
         putStrLn "An error occurred when typechecking!"
@@ -189,7 +224,7 @@ typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverri
               map (diagnoseTypeError BottomUp) errors
                 ++ map diagnoseCheckWarning warnings
                 ++ map diagnoseHole holes
-      emitDiagnostics diagnostics
+      emitDiagnostics inputs diagnostics
     else if typecheckAllowHoles
       then case result of
         Left err -> reportError err >> exitFailure
@@ -207,7 +242,11 @@ typecheckClassic TypecheckOptions{typecheckAllowHoles, typecheckJson} safeOverri
             [] -> putStrLn "Everything is ok!"
             _ -> do forM_ errors reportError; exitFailure
 
-emitDiagnostics :: [Diagnostic] -> IO ()
-emitDiagnostics diagnostics = do
-  BL8.putStrLn (encode diagnostics)
+emitDiagnostics :: [Input] -> [Diagnostic] -> IO ()
+emitDiagnostics inputs diagnostics = do
+  let withFixes d = diagnosticJSON d $ do
+        path <- maybeToList (diagnosticLocation d >>= locationFilePath)
+        (src, _) <- maybeToList (lookup path inputs)
+        quickFixes src d
+  BL8.putStrLn (encode (map withFixes diagnostics))
   when (any ((== SeverityError) . diagnosticSeverity) diagnostics) exitFailure

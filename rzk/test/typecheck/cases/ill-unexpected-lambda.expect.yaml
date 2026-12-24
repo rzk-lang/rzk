@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnexpectedLambda
+range: {start: [3, 9], end: [3, 17]}
 message_contains:
   - "unexpected lambda"
 regression_for:

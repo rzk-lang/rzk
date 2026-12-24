@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorTopeNotSatisfied
+nbe_error_tag: TypeErrorUnifyTerms
+range: {start: [7, 6], end: [7, 10]}
+regression_for:
+  - recOR-conversion-outside-guard

@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorUnaccessibleVar
+range: {start: [8, 37], end: [8, 41]}
 message_contains:
   - "is inaccessible in the current modal context"

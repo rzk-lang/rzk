@@ -1,7 +1,14 @@
 status: error
 api: collect
-error_tag: TypeErrorTopeNotSatisfied
-error_count: 4
+errors:
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [5, 13], end: [5, 54]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [9, 13], end: [9, 54]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [13, 13], end: [13, 58]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [20, 15], end: [20, 46]}
 regression_for:
   - modal-sharp-does-not-distribute-over-nested-disjunction
   - modal-tope-alternatives-do-not-escape-a-lock

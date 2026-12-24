@@ -1,0 +1,3 @@
+#lang rzk-1
+-- The second guard in Tashi Walde's example in rzk-lang/rzk#142.
+#def le (t s : 2) : TOPE := t ≥ s

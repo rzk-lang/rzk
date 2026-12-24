@@ -24,7 +24,7 @@ compute with <name> : <type>
 
 ## Description
 
-The declaration introduces the type former, one ordinary top-level name per constructor, and the generated eliminators: the induction principle `ind-<name>` and its non-dependent version `rec-<name>`, and, for eligible non-recursive declarations with neither path constructors nor directed faces, their [modal variants](../match.rzk.md#modal-matching) `ind-op-<name>`, `rec-op-<name>`, `ind-b-<name>` and `rec-b-<name>`. All of them live in the same namespace as every other top-level name, so a clash with an existing name is an error. The second form (no `:=`) declares the empty family.
+The declaration introduces the type former, one ordinary top-level name per constructor, and the generated eliminators: the induction principle `ind-<name>` and its non-dependent version `rec-<name>`, and, for non-recursive declarations without path constructors, their [modal variants](../match.rzk.md#modal-matching) `ind-op-<name>`, `rec-op-<name>`, `ind-b-<name>` and `rec-b-<name>`. All of them live in the same namespace as every other top-level name, so a clash with an existing name is an error. The second form (no `:=`) declares the empty family.
 
 For example:
 
@@ -95,35 +95,81 @@ The parameters (before the sort) are uniform: every constructor returns the decl
 Both checkers support finite directed cell attachments. A constructor result can use an [extension-type restriction](../tope-layer.rzk.md) to give definitional face equations.
 
 ```rzk
-#data Arrow
+#data Arrow (A : U)
   :=
     src
   | dst
   | arrow-edge (t : 2)
-    : Arrow [ t ≡ 0₂ ↦ src
-            , t ≡ 1₂ ↦ dst ]
+    : Arrow A [ t ≡ 0₂ ↦ src A
+              , t ≡ 1₂ ↦ dst A ]
 ```
 
-Consequently `#!rzk arrow-edge 0₂` is definitionally `#!rzk src`, and `#!rzk arrow-edge 1₂` is definitionally `#!rzk dst`. For a generic `t`, the eliminator computes by applying the method for `arrow-edge` to `t`.
+Consequently `#!rzk arrow-edge A 0₂` is definitionally `#!rzk src A`, and `#!rzk arrow-edge A 1₂` is definitionally `#!rzk dst A`. For a generic `t`, the eliminator computes by applying the method for `arrow-edge` to `t`.
 
 The ordinary eliminators have correspondingly restricted methods:
 
 ```rzk
 #check rec-Arrow
-  : ( C : U)
+  : ( A : U)
+  → ( C : U)
   → ( m-src : C)
   → ( m-dst : C)
   → ( m-arrow-edge : (t : 2 | ⊤) → C [t ≡ 0₂ ↦ m-src , t ≡ 1₂ ↦ m-dst])
-  → Arrow → C
+  → Arrow A → C
 ```
 
-A declaration with directed faces has sort `U` and is closed, with no parameters. A vertex has no fields. A cell takes one point of a fixed shape in a finite product of copies of `2`. For example, a triangle can bind `((t, s) : 2 × 2 | s ≤ t)`. Shape predicates and face guards use equality, order, and the tope connectives on the coordinates and endpoints. Earlier definitions of shapes can be used if they unfold to this form.
+A declaration with directed faces has sort `U` and may have uniform parameters. It cannot depend on section assumptions. Both vertices and cells may take ordinary fields. Each field may depend on the parameters and earlier fields, but not on the type being defined or its constructors. A cell takes one further argument, a point of a fixed shape in a finite product of copies of `2`. For example, a triangle can bind `((t, s) : 2 × 2 | s ≤ t)`. Shape predicates and face guards use equality, order, and the tope connectives on the coordinates and endpoints. Earlier definitions of shapes can be used if they unfold to this form.
 
-Each face is a fully applied earlier constructor, with point arguments built from the cell's coordinates and endpoints. The faces must agree definitionally where they overlap. A triangle can use earlier edge constructors for its three faces.
+Each face is a fully applied earlier constructor. Its first arguments must be the parameter variables in declaration order. The arguments for ordinary fields may be expressions. Rzk checks syntactically that these expressions do not mention the type being defined or its constructors. The point argument of a cell is built from the coordinates and endpoints. The eliminator already takes the parameters, so the face `#!rzk src A` gives the method `m-src`. The faces must agree definitionally where they overlap. A triangle can use earlier edge constructors for its three faces.
 
-The ordinary `rec` and `ind` methods must have the corresponding face equations. A `match` branch is checked as such a method, binding the cell's point argument. The resulting eliminator computes definitionally on vertices and cells. Any Segal structure, such as a composition operation obtained from `is-segal`, must be supplied separately.
+For example, the edge `#!rzk step x t` goes from `#!rzk at x` to `#!rzk at (next x)`.
 
-The restricted constructor syntax is due to [Islam Talipov](https://github.com/rzk-lang/rzk/pull/396).
+```rzk
+#data State := start | end
+
+#define next
+  ( x : State)
+  : State
+  := match x
+      ( start ⇒ end
+      | end ⇒ start)
+
+#data Run
+  :=
+    at (x : State)
+  | step (x : State) (t : 2)
+    : Run [ t ≡ 0₂ ↦ at x
+          , t ≡ 1₂ ↦ at (next x) ]
+
+#define copy-run
+  ( r : Run)
+  : Run
+  := match r
+      ( at x ⇒ at x
+      | step x t ⇒ step x t)
+```
+
+The `rec` and `ind` methods and the corresponding `match` branches must satisfy the face equations. In `copy-run`, the branch for `step` binds both the state `x` and the coordinate `t`. At `#!rzk t ≡ 1₂`, its result must agree with the branch for `at` applied to `#!rzk next x`. Thus `#!rzk copy-run (step start 1₂)` reduces to `#!rzk at end`. Any Segal structure, such as a composition operation obtained from `is-segal`, must be supplied separately.
+
+[Modal matching](../match.rzk.md#modal-matching) also respects the face equations. For example, we can read the state of a run at a discrete time. In the branch for `step`, the coordinate `t :♭ 2` is either `0₂` or `1₂`, so `recOR` covers both cases.
+
+```rzk
+#define run-state
+  ( r :♭ Run)
+  : State
+  := match ♭ r
+      ( at x ⇒ x
+      | step x t ⇒ recOR (t ≡ 0₂ ↦ x , t ≡ 1₂ ↦ next x))
+
+#define run-start
+  : run-state (step start 0₂) = start
+  := refl
+#define run-end
+  : run-state (step start 1₂) = end
+  := refl
+```
+
+The restricted constructor syntax and modal eliminators follow [Islam Talipov’s implementation](https://github.com/rzk-lang/rzk/pull/396).
 
 ## Path constructors
 

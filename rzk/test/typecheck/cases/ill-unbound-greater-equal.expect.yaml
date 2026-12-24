@@ -1,0 +1,8 @@
+status: error
+error_tag: TypeErrorUnboundGreaterEqual
+range: {start: [3, 29], end: [3, 34]}
+message_contains:
+  - "undefined variable: ≥"
+  - "write s ≤ t in place of t ≥ s"
+regression_for:
+  - https://github.com/rzk-lang/rzk/issues/142

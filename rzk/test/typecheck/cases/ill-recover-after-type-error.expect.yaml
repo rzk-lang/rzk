@@ -1,9 +1,12 @@
 status: error
 api: collect
-error_tag: TypeErrorNotFunction
-line: 6
-column: 28
-error_count: 3
+errors:
+  - error_tag: TypeErrorNotFunction
+    range: {start: [6, 28], end: [6, 31]}
+  - error_tag: TypeErrorUndefined
+    range: {start: [10, 13], end: [10, 21]}
+  - error_tag: TypeErrorUnify
+    range: {start: [13, 6], end: [13, 7]}
 regression_for:
   - "continue-checking-after-a-failed-declaration-type"
   - "https://github.com/rzk-lang/rzk/issues/81"

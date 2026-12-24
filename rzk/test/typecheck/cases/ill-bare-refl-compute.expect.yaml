@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorCannotInferBareRefl
+range: {start: [3, 10], end: [3, 14]}
 message_contains:
   - "cannot infer the type of term"
 regression_for:

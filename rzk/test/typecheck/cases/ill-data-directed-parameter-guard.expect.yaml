@@ -1,0 +1,7 @@
+status: error
+error_tag: TypeErrorOther
+range: {start: [4, 1], end: [6, 55]}
+message_contains:
+  - "fixed face guards"
+regression_for:
+  - directed-data-parameter-independent-guards

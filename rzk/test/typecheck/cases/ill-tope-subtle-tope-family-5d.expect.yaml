@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [14, 8], end: [14, 13]}
 message_contains:
   - "unifying"
   - "does not entail"

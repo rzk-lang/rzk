@@ -35,7 +35,7 @@ import           Language.Rzk.Foil.Names (Binder (..), Display, Proj (..),
                                            binderLeaves, binderPaths,
                                            binderToPattern, defaultVarIdents,
                                            fromTModalityToModalColon,
-                                           fromVarIdent, fromMod, holeIdentToken,
+                                           fromHole, fromVarIdent, fromMod,
                                            patternToTerm,
                                            refreshVar)
 import qualified Language.Rzk.Syntax      as Rzk
@@ -135,7 +135,7 @@ fromTerm used supply names = go
     go (TopeUninv t) = Rzk.TopeUninv loc (go t)
     go RecBottom = Rzk.RecBottom loc
     go (RecOr rs) = Rzk.RecOr loc [Rzk.Restriction loc (go tope) (go term) | (tope, term) <- rs]
-    go (Hole mname) = Rzk.Hole loc (Rzk.HoleIdent loc (Rzk.HoleIdentToken (holeIdentToken mname)))
+    go (Hole mname) = fromHole mname
 
     -- An anonymous binder the codomain does not use is not shown: @(x₁ : A) → B@
     -- reads better as @A → B@. A user-written name is kept even when unused.

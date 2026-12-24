@@ -1,0 +1,61 @@
+name: Set up GHC Wasm
+description: Restore or install the GHC Wasm toolchain and refresh the Cabal index.
+
+inputs:
+  flavour:
+    description: GHC Wasm version targeted by haskell-miso
+    default: "9.12"
+  revision:
+    description: Pinned ghc-wasm-meta commit
+    default: "ec050b490a8499a1d1d1a3c093b8e760a20d4ebf"
+
+runs:
+  using: composite
+  steps:
+    # Only reuse an exact toolchain match. Cache the Cabal store separately
+    # so a change to the project dependencies does not reinstall GHC.
+    - name: 💾 Restore cached wasm toolchain
+      id: toolchain-cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.ghc-wasm
+          !~/.ghc-wasm/.cabal/store
+        key: wasm-toolchain-${{ runner.os }}-ghc${{ inputs.flavour }}-${{ inputs.revision }}
+
+    - name: 🧰 Install the GHC WASM toolchain (ghc-wasm-meta)
+      if: steps.toolchain-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        FLAVOUR: ${{ inputs.flavour }}
+        GHC_WASM_META_REV: ${{ inputs.revision }}
+      run: |
+        cd "$(mktemp -d)"
+        # A bot challenge can return HTTP 200. Only accept a readable archive.
+        fetch() {
+          curl -fsSL --retry 5 --connect-timeout 15 \
+            --speed-limit 1024 --speed-time 30 --max-time 120 \
+            -o ghc-wasm-meta.tar.gz "$1" &&
+            tar -tzf ghc-wasm-meta.tar.gz > /dev/null
+        }
+        fetch "https://github.com/haskell-wasm/ghc-wasm-meta/archive/${GHC_WASM_META_REV}.tar.gz" \
+          || fetch "https://gitlab.haskell.org/haskell-wasm/ghc-wasm-meta/-/archive/${GHC_WASM_META_REV}/ghc-wasm-meta-${GHC_WASM_META_REV}.tar.gz"
+        tar xzf ghc-wasm-meta.tar.gz --strip-components=1
+        ./setup.sh
+
+    - name: 🧰 Add the toolchain to PATH
+      shell: bash
+      run: ~/.ghc-wasm/add_to_github_path.sh
+
+    - name: 💾 Restore cached wasm cabal store
+      uses: actions/cache@v4
+      with:
+        path: ~/.ghc-wasm/.cabal/store
+        key: wasm-cabal-${{ runner.os }}-ghc${{ inputs.flavour }}-${{ hashFiles('rzk/rzk.cabal', 'cabal.project') }}
+        restore-keys: |
+          wasm-cabal-${{ runner.os }}-ghc${{ inputs.flavour }}-
+
+    - name: 🔄 Refresh the Hackage index
+      # The toolchain cache includes the index snapshot from setup.sh.
+      shell: bash
+      run: wasm32-wasi-cabal update

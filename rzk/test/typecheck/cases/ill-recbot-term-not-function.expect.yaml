@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorNotFunction
+range: {start: [8, 6], end: [8, 9]}
 regression_for:
   - recBOT-term-must-be-well-typed

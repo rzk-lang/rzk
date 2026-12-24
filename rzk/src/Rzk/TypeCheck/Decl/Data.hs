@@ -70,6 +70,7 @@ data DataConSurface = DataConSurface
   , dataConRetIndices :: [Rzk.Term]
     -- ^ the index terms of the constructor's return type
   , dataConFaces      :: [(Rzk.Term, Rzk.Term)]
+    -- ^ the faces for method generation, with uniform parameters removed
   , dataConType       :: Rzk.Term
     -- ^ the constructor's full surface type, including any directed faces
   , dataConProbe      :: Rzk.Term
@@ -105,9 +106,7 @@ surfaceLambda vs = Rzk.Lambda Nothing
 underscoreIdent :: Rzk.VarIdent
 underscoreIdent = Rzk.VarIdent Nothing (Rzk.VarIdentToken "_")
 
--- | Every variable-occurrence token in a surface term, collected
--- generically. Used for the endpoint well-formedness check of path
--- constructors, which is deliberately syntactic.
+-- | Every variable-occurrence token in a surface term, including under binders.
 surfaceVarTokens :: Data a => a -> [Rzk.VarIdentToken]
 surfaceVarTokens = foldData (maybe [] varTok . cast)
   where
@@ -115,6 +114,12 @@ surfaceVarTokens = foldData (maybe [] varTok . cast)
     varTok = \case
       Rzk.Var _ v -> [identTokenOf v]
       _           -> []
+
+-- | The eliminator copies ordinary arguments of endpoints and faces
+-- unchanged. Check syntactically that they do not refer to the datatype
+-- or its constructors, even in a subterm that reduces away.
+avoidsNames :: [Rzk.VarIdentToken] -> Rzk.Term -> Bool
+avoidsNames names = all (`notElem` names) . surfaceVarTokens
 
 surfaceApps :: Rzk.Term -> [Rzk.Term] -> Rzk.Term
 surfaceApps f []       = f
@@ -153,12 +158,18 @@ dataAppliedIndices :: Rzk.VarIdent -> [Rzk.VarIdent] -> Int -> Rzk.Term -> Maybe
 dataAppliedIndices dataName paramVars arity t = case surfaceAppSpine t of
   (Rzk.Var _ h, args)
     | identTokenOf h == identTokenOf dataName
-    , (paramArgs, indexArgs) <- splitAt (length paramVars) args
-    , map (Just . identTokenOf) paramVars == map varTokenOf paramArgs
+    , Just indexArgs <- afterParameters paramVars args
     , length indexArgs == arity
     -> Just indexArgs
   _ -> Nothing
+
+-- | Strip the uniform parameter prefix of a type or constructor application.
+afterParameters :: [Rzk.VarIdent] -> [Rzk.Term] -> Maybe [Rzk.Term]
+afterParameters paramVars args
+  | map varTokenOf paramArgs == map (Just . identTokenOf) paramVars = Just rest
+  | otherwise = Nothing
   where
+    (paramArgs, rest) = splitAt (length paramVars) args
     varTokenOf (Rzk.Var _ v) = Just (identTokenOf v)
     varTokenOf _             = Nothing
 
@@ -183,6 +194,11 @@ modalityPrefix = \case
 elimIdent :: T.Text -> TModality -> Rzk.VarIdent -> Rzk.VarIdent
 elimIdent kind md = prefixedIdent (kind <> "-" <> modalityPrefix md)
 
+-- | Shape guards and directed faces use the same modality as the field.
+modalizeTope :: TModality -> Rzk.Term -> Rzk.Term
+modalizeTope Id tope = tope
+modalizeTope md tope = Rzk.ModType Nothing (fromMod md) tope
+
 modalizeParamDecl :: TModality -> Rzk.ParamDecl -> Rzk.ParamDecl
 modalizeParamDecl Id param = param
 modalizeParamDecl md param = case param of
@@ -193,14 +209,14 @@ modalizeParamDecl md param = case param of
     Rzk.ParamTermModalType loc pat (fromTModalityToModalColon md) ty
   Rzk.ParamTermShape loc pat cube tope ->
     Rzk.ParamTermModalShape loc pat (fromTModalityToModalColon md) cube
-      (Rzk.ModType Nothing (fromMod md) tope)
+      (modalizeTope md tope)
   Rzk.ParamTermModalType loc pat mc ty ->
     Rzk.ParamTermModalType loc pat
       (fromTModalityToModalColon (comp md (modalColonToTModality mc))) ty
   Rzk.ParamTermModalShape loc pat mc cube tope ->
     Rzk.ParamTermModalShape loc pat
       (fromTModalityToModalColon (comp md (modalColonToTModality mc))) cube
-      (Rzk.ModType Nothing (fromMod md) tope)
+      (modalizeTope md tope)
 
 surfaceArrowModal :: TModality -> Rzk.Term -> Rzk.Term -> Rzk.Term
 surfaceArrowModal Id = surfaceArrow
@@ -229,43 +245,75 @@ recPositionsOf = map fst . dataConRecursive
 hasDirectedConstructors :: [DataConSurface] -> Bool
 hasDirectedConstructors = any (not . null . dataConFaces)
 
--- | The modal eliminators supported for an ordinary nonrecursive declaration.
--- Path and directed constructors use the ordinary eliminators.
-dataElimModalities :: [DataConSurface] -> [TModality]
-dataElimModalities cons
-  | hasDirectedConstructors cons = [Id]
-  | any hasPath cons || any (not . null . dataConRecursive) cons = [Id]
-  | [_] <- cons = [Id, Op, Flat, Sharp]
-  | otherwise   = [Id, Op, Flat]
+-- | The field checks and generated methods depend on the whole declaration.
+data DataDeclKind = OrdinaryData | DataWithPaths | DataWithDirectedFaces
+  deriving (Eq, Show)
+
+dataDeclKind :: [DataConSurface] -> DataDeclKind
+dataDeclKind cons
+  | hasDirectedConstructors cons = DataWithDirectedFaces
+  | any hasPath cons             = DataWithPaths
+  | otherwise                    = OrdinaryData
   where
     hasPath con = case dataConSort con of
       DataConPath{} -> True
       DataConPoint  -> False
 
--- | The finite-cell fragment of Talipov's directed constructor schema.
--- Actual cube and tope types are checked after elaboration.
+-- | Modalities for which the declaration admits elimination.
+-- A directed face refers to an earlier constructor, so only ordinary
+-- declarations can have a single constructor and admit sharp elimination.
+dataElimModalities :: [DataConSurface] -> [TModality]
+dataElimModalities cons
+  | dataDeclKind cons == DataWithPaths = [Id]
+  | any (not . null . dataConRecursive) cons = [Id]
+  | [_] <- cons = [Id, Op, Flat, Sharp]
+  | otherwise   = [Id, Op, Flat]
+
+-- | Check the surface syntax of a directed HIT declaration.
+-- Cube and tope types are checked after elaboration.
 validateDirectedData :: Bool -> [Rzk.ParamDecl] -> [DataConSurface] -> Either String ()
 validateDirectedData usesAssumptions params cons = when (hasDirectedConstructors cons) $ do
-  when (usesAssumptions || not (null params)) $
-    Left "experimental directed HITs must be closed and have no parameters"
+  when usesAssumptions $
+    Left "experimental directed HITs cannot use section assumptions"
+  let names = [ identTokenOf v | Rzk.ParamTermType _ (Rzk.Var _ v) _ <- params ]
   forM_ cons $ \con -> do
     case dataConSort con of
       DataConPath{} -> Left "experimental directed HITs cannot include path constructors"
       DataConPoint  -> pure ()
-    case (dataConFaces con, dataConFields con) of
-      ([], [])                       -> pure ()
-      (_, [Rzk.ParamTermType{}])      -> pure ()
-      (_, [Rzk.ParamTermShape{}])     -> pure ()
-      _ -> Left $
-        "experimental directed HIT constructor " <> Rzk.printTree (dataConName con)
-          <> " must be a vertex or a cell with one unmodalised shape argument"
-    let coordinates = drop 1 (dataConLocalNames con)
-    forM_ (dataConFaces con) $ \(_, rhs) -> do
-      let (_, args) = surfaceAppSpine rhs
-      unless (all (isFacePoint coordinates) args) $ Left $
-        "a face right-hand side in an experimental directed HIT must use only coordinates and endpoints as arguments: "
+    unless (null (dataConRecursive con)) $
+      Left "experimental directed HITs cannot have recursive fields"
+    forM_ (dataConFields con) $ \case
+      Rzk.ParamTermType{}  -> pure ()
+      Rzk.ParamTermShape{} -> pure ()
+      _ -> Left "experimental directed HITs cannot have modal fields"
+    when (any (`elem` names) (drop 1 (dataConLocalNames con))) $
+      Left "a directed constructor field cannot shadow a parameter"
+
+-- | A bare cube, a named shape and an ordinary type can have the same
+-- binder syntax. Only the elaborated domain tells us which layer to use.
+data DataFieldLayer = TypeField | ShapeField
+  deriving (Eq, Show)
+
+-- | Check each face argument against the corresponding field of the
+-- earlier constructor. Only shape fields take coordinates and endpoints.
+validateDirectedFields
+  :: Rzk.VarIdent -> [(Rzk.VarIdentToken, [DataFieldLayer])]
+  -> DataConSurface -> [DataFieldLayer] -> Either String ()
+validateDirectedFields name earlier con layers = do
+  unless (null (dataConFaces con) || ShapeField `elem` layers) $
+    Left (directedShapeError (dataConName con))
+  forM_ (dataConFaces con) $ \(_, rhs) -> do
+    (fields, args) <- directedFaceApplication length earlier con rhs
+    forM_ (zip fields args) $ \case
+      (TypeField, t) -> unless (avoidsNames forbidden t) $ Left $
+        "an ordinary argument in a face cannot mention the declared type or its constructors: "
+          <> Rzk.printTree rhs
+      (ShapeField, t) -> unless (isFacePoint coordinates t) $ Left $
+        "a shape argument in a face right-hand side must use only coordinates and endpoints: "
           <> Rzk.printTree rhs
   where
+    coordinates = drop 1 (dataConLocalNames con)
+    forbidden = identTokenOf name : map fst earlier
     isFacePoint coords = go
       where
         go = \case
@@ -378,8 +426,9 @@ dataConSurface dataName paramVars paramDecls indexArity (Rzk.Constructor _loc cn
       | indexArity /= 0 -> Left $
           "directed constructor " <> Rzk.printTree cname
             <> " in an indexed family is not supported"
-      | Just [] <- recIndicesOf carrier ->
-          pure (ret, [], map faceOf restrictions, DataConPoint)
+      | Just [] <- recIndicesOf carrier -> do
+          faces <- mapM (methodFace . faceOf) restrictions
+          pure (ret, [], faces, DataConPoint)
     Rzk.SomeConstructorType _ ret@(Rzk.TypeId _ l carrier r)
       | Just _ <- recIndicesOf carrier ->
           if indexArity == 0
@@ -426,6 +475,17 @@ dataConSurface dataName paramVars paramDecls indexArity (Rzk.Constructor _loc cn
     , dataConSort = sort
     }
   where
+    -- The method already has the parameters in scope. Keep the full
+    -- application in the constructor type.
+    methodFace face@(tope, rhs)
+      | null paramVars = pure face
+      | (h, args) <- surfaceAppSpine rhs
+      , Just fields <- afterParameters paramVars args =
+          pure (tope, surfaceApps h fields)
+      | otherwise = Left $
+          "a face of " <> Rzk.printTree cname
+            <> " must apply the constructor to the declared parameters in order: "
+            <> Rzk.printTree rhs
     faceOf = \case
       Rzk.Restriction _ tope rhs       -> (tope, rhs)
       Rzk.ASCII_Restriction _ tope rhs -> (tope, rhs)
@@ -480,8 +540,7 @@ pathEndpointImages name paramVars consData ihNames methodVars = forM consData $ 
         <> Rzk.printTree t <> " is not"
     ensureDFree c t =
       let bad = dataTok : conToks <> map fst (ihByFieldTok c)
-       in unless (null [ () | tk <- surfaceVarTokens t, tk `elem` bad ])
-            (endpointErr c t)
+       in unless (avoidsNames bad t) (endpointErr c t)
     imageOf c t = case surfaceAppSpine t of
       (Rzk.Var _ v, args)
         | Just (m, target) <- lookup (identTokenOf v) conMethods -> do
@@ -504,7 +563,20 @@ pathEndpointImages name paramVars consData ihNames methodVars = forM consData $ 
             pure (surfaceVar ih)
       _ -> endpointErr c t
 
--- | Apply each earlier method to the same point arguments as its constructor.
+-- | Look up an earlier constructor by name and check its field arity.
+-- Uniform parameters have already been removed by 'dataConSurface'.
+directedFaceApplication
+  :: (a -> Int) -> [(Rzk.VarIdentToken, a)] -> DataConSurface -> Rzk.Term
+  -> Either String (a, [Rzk.Term])
+directedFaceApplication arity earlier con rhs = case surfaceAppSpine rhs of
+  (Rzk.Var _ v, args)
+    | Just target <- lookup (identTokenOf v) earlier
+    , length args == arity target -> pure (target, args)
+  _ -> Left $
+    "a face right-hand side in directed constructor " <> Rzk.printTree (dataConName con)
+      <> " must be a fully applied earlier constructor, got " <> Rzk.printTree rhs
+
+-- | Apply each earlier method to the same fields as its constructor.
 directedFaceImages
   :: [DataConSurface] -> Maybe [Rzk.VarIdent] -> Either String [[(Rzk.Term, Rzk.Term)]]
 directedFaceImages consData = \case
@@ -513,14 +585,9 @@ directedFaceImages consData = \case
   where
     go _ [] = pure []
     go earlier ((method, con) : rest) = do
-      faces <- forM (dataConFaces con) $ \(tope, rhs) ->
-        case surfaceAppSpine rhs of
-          (Rzk.Var _ v, args)
-            | Just (m, arity) <- lookup (identTokenOf v) earlier
-            , length args == arity -> pure (tope, surfaceApps (surfaceVar m) args)
-          _ -> Left $
-            "a face right-hand side in directed constructor " <> Rzk.printTree (dataConName con)
-              <> " must be a fully applied earlier constructor, got " <> Rzk.printTree rhs
+      faces <- forM (dataConFaces con) $ \(tope, rhs) -> do
+        ((m, _), args) <- directedFaceApplication snd earlier con rhs
+        pure (tope, surfaceApps (surfaceVar m) args)
       let entry = (identTokenOf (dataConName con), (method, length (dataConFields con)))
       (faces :) <$> go (entry : earlier) rest
 
@@ -688,7 +755,7 @@ elimTerms spec = ElimTerms
         restrictFaces codomain = case faces of
           [] -> codomain
           _  -> Rzk.TypeRestricted Nothing codomain
-            [ Rzk.Restriction Nothing tope image
+            [ Rzk.Restriction Nothing (modalizeTope elimMd tope) image
             | (tope, image) <- faces ]
     elimTail dependent = addParamDecls (map (modalizeParamDecl elimMd) indexDecls) $
       if dependent

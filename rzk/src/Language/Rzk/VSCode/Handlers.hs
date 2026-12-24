@@ -5,11 +5,13 @@
 {-# LANGUAGE OverloadedStrings   #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications    #-}
-{-# LANGUAGE ViewPatterns        #-}
 {-# LANGUAGE RecordWildCards     #-}
 
 module Language.Rzk.VSCode.Handlers (
   typecheckFromConfigFile,
+  diagnosticRange,
+  provideCodeActions,
+  quickFixActions,
   provideCompletions,
   provideSymbols,
   provideWorkspaceSymbols,
@@ -21,6 +23,7 @@ module Language.Rzk.VSCode.Handlers (
   provideSemanticTokens,
   useSiteTokens,
   handleFilesChanged,
+  handleFileSaved,
 ) where
 
 import           Control.Applicative           ((<|>))
@@ -56,14 +59,14 @@ import           Language.LSP.VFS              (virtualFileText)
 import           System.FilePath               (makeRelative, (</>))
 import           System.FilePath.Glob          (compile, globDir)
 
-import           Data.Char                     (isDigit)
-import           Language.Rzk.Foil.Names       (RzkPosition (RzkPosition),
+import           Language.Rzk.Foil.Names       (RzkPosition (RzkPosition), rzkLineCol,
                                                 VarIdent (getVarIdent))
 import           Language.Rzk.Syntax           (Module, Term,
                                                 Term' (ASCII_TypeFun, TypeFun),
                                                 VarIdent' (VarIdent),
                                                 parseModuleFile,
                                                 parseModuleSafe, printTree)
+import qualified Language.Rzk.Syntax.Lex       as Lex
 import           Language.Rzk.VSCode.Checker
 import qualified Language.Rzk.VSCode.Config    as RzkConfig
 import           Language.Rzk.VSCode.Env
@@ -74,9 +77,10 @@ import           Language.Rzk.VSCode.Tokenize  (mergeTokens, tokenizeModule,
                                                 tokenizeSyntaxSymbols)
 import qualified Rzk.Diagnostic                as Diag
 import qualified Rzk.Format                    as Fmt
+import           Rzk.Parse                     (parseWithDiagnostics)
 import           Rzk.Project.Config            (ProjectConfig (include))
+import           Rzk.QuickFix                  (quickFixes)
 import           Rzk.TypeCheck
-import           Text.Read                     (readMaybe)
 
 -- | Like 'try', but re-throws asynchronous exceptions (a worker restart) and
 -- 'ProgressCancelledException' (a client-side progress cancel; delivered by
@@ -90,19 +94,17 @@ tryTypecheck action = try action >>= \case
     | Just cancelled <- fromException @ProgressCancelledException e -> throwIO cancelled
   result -> return result
 
--- | Given a list of file paths, reads them and parses them as Rzk modules,
---   returning the same list of file paths but with the parsed module (or parse error)
-parseFiles :: [FilePath] -> IO [(FilePath, Either T.Text Module)]
-parseFiles [] = pure []
-parseFiles (x:xs) = do
-  errOrMod <- parseModuleFile x
-  rest <- parseFiles xs
-  return $ (x, errOrMod) : rest
+-- | Keep the exact text that was parsed for checking proposed edits.
+parseFiles :: [FilePath] -> IO [(FilePath, Either Diag.Diagnostic (T.Text, Module))]
+parseFiles paths = forM paths $ \path -> do
+  src <- T.pack <$> readFile path
+  parsed <- parseWithDiagnostics path src
+  pure (path, fmap ((,) src) parsed)
 
 -- | Given the list of possible modules returned by `parseFiles`, this segregates the errors
 --   from the successfully parsed modules and returns them in separate lists so the errors
 --   can be reported and the modules can be typechecked.
-collectErrors :: [(FilePath, Either T.Text Module)] -> ([(FilePath, T.Text)], [(FilePath, Module)])
+collectErrors :: [(FilePath, Either e a)] -> ([(FilePath, e)], [(FilePath, a)])
 collectErrors [] = ([], [])
 collectErrors ((path, result) : paths) =
   case result of
@@ -147,17 +149,40 @@ sourceOfFile path = do
         Left _    -> ""
         Right src -> T.filter (/= '\r') (T.pack src)
 
--- | The lines of a document, by 0-based line number, for reading the token a
--- diagnostic marks.
-newtype SourceLines = SourceLines (Map.Map Int T.Text)
+-- | Prepare the line index and UTF-16 conversion once per document.
+-- A point diagnostic marks its first token when no extent is available.
+diagnosticRange :: T.Text -> Maybe LocationInfo -> Range
+diagnosticRange src = Enc.rangeToUtf16 als . rangeOf
+  where
+    als = Enc.astralLines src
+    sourceLines = Map.fromDistinctAscList (zip [0 :: Int ..] (T.lines src))
+    lineOf line = Map.findWithDefault "" line sourceLines
+    rangeOf (Just loc@(LocationInfo _ (Just line) (Just col))) =
+      let start@(Position l c) = point (line, col)
+          end = case locationEnd loc of
+            Just stop | stop > (line, col) -> point stop
+            _ -> Position l (c + tokenWidth (T.drop (fromIntegral c) (lineOf (line - 1))))
+      in Range start end
+    rangeOf loc =
+      let line = fromIntegral (fromMaybe 1 (loc >>= locationLine) - 1)
+          width = T.length (lineOf (fromIntegral line))
+      in Range (Position line 0) (Position line (fromIntegral width))
 
-sourceLinesOf :: T.Text -> SourceLines
-sourceLinesOf src = SourceLines (Map.fromDistinctAscList (zip [0 ..] (T.lines src)))
+    point (line, col) =
+      let l = line - 1
+          c = if hasTabs then sourceColumn col (lineOf l) else col - 1
+      in Position (fromIntegral l) (fromIntegral c)
 
--- | A line outside the document is empty, as is one in a file that could not be
--- read; a marking there falls back to a single character.
-lineOf :: SourceLines -> Int -> T.Text
-lineOf (SourceLines ls) line = Map.findWithDefault "" line ls
+    -- Alex advances to a tab stop. In the document a tab is one character.
+    hasTabs = T.any (== '\t') src
+    sourceColumn target = go Lex.alexStartPos
+      where
+        go pos@(Lex.Pn offset _ col) text
+          | col < target, Just (ch, rest) <- T.uncons text = go (Lex.alexMove pos ch) rest
+          | otherwise = offset + max 0 (target - col)
+
+    tokenWidth = max 1 . fromIntegral . T.length . T.takeWhile (not . isDelimiter)
+    isDelimiter c = c `elem` (" \t()[]{},;" :: String)
 
 fromLspPosition :: Enc.AstralLines -> LSP.Position -> RefInd.Position
 fromLspPosition als (LSP.Position l c) =
@@ -238,10 +263,8 @@ typecheckFromConfigFile = do
           publishBlockedDiagnostics rootPath path (map fst inputs)
         _ -> do
           let (parseErrors, parsedModules) = collectErrors inputs
-          forM_ parseErrors $ \(path, err) -> do
-            als <- astralLinesOfFile path
-            publishDiagnostics maxDiagnosticCount (filePathToNormalizedUri path) Nothing
-              (partitionBySource [diagnosticOfParseError als err])
+          forM_ parseErrors $ \(path, err) ->
+            publishModuleDiagnostics path [err]
 
           case parseErrors of
             [] -> pure ()
@@ -258,14 +281,14 @@ typecheckFromConfigFile = do
       -> (ProgressAmount -> LSP ())
       -> FilePath                -- ^ Workspace root (for progress messages).
       -> RzkTypecheckCache       -- ^ Cached results for the unchanged prefix.
-      -> [(FilePath, Module)]    -- ^ Modified modules, in project order.
+      -> [(FilePath, (T.Text, Module))] -- ^ Modified modules, in project order.
       -> LSP ()
     checkModulesInProject checker reportProgress rootPath cache modules = go (0 :: Int) cache modules
       where
         total = length modules
 
         go _ _ [] = return ()
-        go i checked ((path, module_) : rest) = do
+        go i checked ((path, (src, module_)) : rest) = do
           reportProgress (ProgressAmount
             (Just (fromIntegral (100 * i `div` total)))
             (Just (T.pack (makeRelative rootPath path))))
@@ -283,7 +306,12 @@ typecheckFromConfigFile = do
               publishModuleDiagnostics path [err]
               publishBlockedDiagnostics rootPath path (map fst rest)
             Right (Right entry) -> do
-              let checked' = checked ++ [(path, entry)]
+              let fixes = [ (d, fix)
+                          | d <- cachedModuleDiagnostics entry
+                          , (Diag.diagnosticLocation d >>= locationFilePath) == Just path
+                          , fix <- quickFixes src d ]
+                  snapshot = if null fixes then Nothing else Just (src, fixes)
+                  checked' = checked ++ [(path, entry { cachedModuleFixes = snapshot })]
               cacheTypecheckedModules checked'
               publishModuleDiagnostics path (cachedModuleDiagnostics entry)
               if cachedModuleHasErrors entry
@@ -306,17 +334,12 @@ typecheckFromConfigFile = do
       let fileOf d = fromMaybe path (Diag.diagnosticLocation d >>= locationFilePath)
           diagnosticsByFile = Map.insertWith (flip (<>)) path [] $
             Map.fromListWith (flip (<>)) [ (fileOf d, [d]) | d <- diagnostics ]
-      -- The source of each file with something to report, read once: a
-      -- diagnostic marks the token it points at, and its column is converted
-      -- to the UTF-16 the client counts in.
       forM_ (Map.toList diagnosticsByFile) $ \(path', diags) -> do
         lspDiags <- case diags of
           [] -> return []
           _  -> do
             src <- sourceOfFile path'
-            let als = Enc.astralLines src
-                sourceLines = sourceLinesOf src
-            return (map (lspDiagnosticOf als sourceLines) diags)
+            return (map (lspDiagnosticOf (diagnosticRange src)) diags)
         publishDiagnostics (if null lspDiags then 0 else maxDiagnosticCount)
           (filePathToNormalizedUri path') Nothing (partitionBySource lspDiags)
 
@@ -345,95 +368,74 @@ typecheckFromConfigFile = do
           (Just [])                 -- related information
           Nothing                   -- data that is preserved between different calls
 
-    -- Map a structured library diagnostic to an LSP diagnostic, marking the
-    -- term it is about in the given source.
-    lspDiagnosticOf :: Enc.AstralLines -> SourceLines -> Diag.Diagnostic -> Diagnostic
-    lspDiagnosticOf als sourceLines d = Diagnostic
-                      (Enc.rangeToUtf16 als (diagnosticRange sourceLines d))
-                      (Just (lspSeverity (Diag.diagnosticSeverity d)))
-                      (Just (InR (T.pack (Diag.diagnosticCode d))))
-                      Nothing                   -- diagnostic description
-                      (Just "rzk")              -- A human-readable string describing the source of this diagnostic
-                      (T.pack (Diag.diagnosticMessage d))
-                      Nothing                   -- tags
-                      (Just [])                 -- related information
-                      Nothing                   -- data that is preserved between different calls
+-- Map a structured library diagnostic to an LSP diagnostic, marking the
+-- term it is about in the given source.
+lspDiagnosticOf :: (Maybe LocationInfo -> Range) -> Diag.Diagnostic -> Diagnostic
+lspDiagnosticOf rangeOf d = Diagnostic
+                  (rangeOf (Diag.diagnosticLocation d))
+                  (Just (lspSeverity (Diag.diagnosticSeverity d)))
+                  (Just (InR (T.pack (Diag.diagnosticCode d))))
+                  Nothing                   -- diagnostic description
+                  (Just "rzk")              -- A human-readable string describing the source of this diagnostic
+                  (T.pack (Diag.diagnosticMessage d))
+                  Nothing                   -- tags
+                  (Just [])                 -- related information
+                  Nothing                   -- data that is preserved between different calls
 
-    -- What the diagnostic marks: the token the term it is about starts with.
-    --
-    -- The checker knows where a term begins and not where it ends (the surface
-    -- syntax records only the start of a node), so the marked span is the head
-    -- token. That puts the squiggle on the right thing without claiming an
-    -- extent that was never measured, and a hole is marked exactly, since @?@
-    -- and @?name@ are the whole term. A diagnostic that has no column is about
-    -- a whole declaration and still marks the line.
-    diagnosticRange :: SourceLines -> Diag.Diagnostic -> Range
-    diagnosticRange sourceLines d = case Diag.diagnosticLocation d of
-      Just loc
-        | Just lineNo <- locationLine loc
-        , Just col <- locationColumn loc
-        , let line = fromIntegral (lineNo - 1)  -- LSP counts lines from 0
-        , let start = fromIntegral (col - 1)    -- and columns too
-        -> Range (Position line start)
-                 (Position line (start + tokenWidth sourceLines line start))
-      Just loc
-        | Just lineNo <- locationLine loc
-        , let line = fromIntegral (lineNo - 1)
-        -> Range (Position line 0) (Position line 99) -- to the end of the line
-      _ -> Range (Position 0 0) (Position 0 99)
+lspSeverity :: Diag.Severity -> DiagnosticSeverity
+lspSeverity = \case
+  Diag.SeverityError       -> DiagnosticSeverity_Error
+  Diag.SeverityWarning     -> DiagnosticSeverity_Warning
+  Diag.SeverityInformation -> DiagnosticSeverity_Information
+  Diag.SeverityHint        -> DiagnosticSeverity_Hint
 
-    -- The width of the token starting at a position, in code points, and never
-    -- zero: an empty marking shows nothing at all. A token that opens with a
-    -- bracket or a separator is one character wide, since those delimit rather
-    -- than name; anything else runs to the next space or delimiter.
-    tokenWidth :: SourceLines -> UInt -> UInt -> UInt
-    tokenWidth sourceLines line start =
-      case T.drop (fromIntegral start) (lineOf sourceLines (fromIntegral line)) of
-        rest | Just (c, _) <- T.uncons rest, not (isDelimiter c)
-             -> max 1 (fromIntegral (T.length (T.takeWhile (not . isDelimiter) rest)))
-        _    -> 1
-      where
-        isDelimiter c = c `elem` (" \t()[]{},;" :: String)
+-- | LSP 3.17, textDocument/codeAction. Only offer edits from the checked
+-- snapshot while the open document still matches it.
+provideCodeActions :: Handler LSP 'Method_TextDocumentCodeAction
+provideCodeActions req res = do
+  let CodeActionParams _ _ (TextDocumentIdentifier doc) requested (CodeActionContext _ requestedKinds _) =
+        req ^. params
+  cache <- getCachedTypecheckedModules
+  buffer <- getVirtualFile (toNormalizedUri doc)
+  let actions = do
+        path <- uriToFilePath doc
+        entry <- lookup path cache
+        snapshot <- cachedModuleFixes entry
+        current <- virtualFileText <$> buffer
+        pure (quickFixActions doc requested requestedKinds current snapshot)
+  res (Right (InL (map InR (fromMaybe [] actions))))
 
-    lspSeverity :: Diag.Severity -> DiagnosticSeverity
-    lspSeverity = \case
-      Diag.SeverityError       -> DiagnosticSeverity_Error
-      Diag.SeverityWarning     -> DiagnosticSeverity_Warning
-      Diag.SeverityInformation -> DiagnosticSeverity_Information
-      Diag.SeverityHint        -> DiagnosticSeverity_Hint
-
-    diagnosticOfParseError :: Enc.AstralLines -> T.Text -> Diagnostic
-    diagnosticOfParseError als err = Diagnostic (Enc.rangeToUtf16 als (Range (Position errLine errColumnStart) (Position errLine errColumnEnd)))
-                      (Just DiagnosticSeverity_Error)
-                      (Just $ InR "parse-error")
-                      Nothing
-                      (Just "rzk")
-                      err
-                      Nothing
-                      (Just [])
-                      Nothing
-      where
-        errStr = T.unpack err
-        (errLine, errColumnStart, errColumnEnd) = fromMaybe (0, 0, 0) $
-          case words errStr of
-            -- Happy parse error
-            (take 9 -> ["syntax", "error", "at", "line", lineStr, "column", columnStr, "before", token]) -> do
-              line <- readMaybe (takeWhile isDigit lineStr)
-              columnStart <- readMaybe (takeWhile isDigit columnStr)
-              return (line - 1, columnStart - 1, columnStart + fromIntegral (length token) - 3)
-            -- Happy parse error due to lexer error
-            (take 7 -> ["syntax", "error", "at", "line", lineStr, "column", columnStr]) -> do
-              line <- readMaybe (takeWhile isDigit lineStr)
-              columnStart <- readMaybe (takeWhile isDigit columnStr)
-              return (line - 1, columnStart - 1, columnStart - 1)
-            -- BNFC layout resolver error
-            (take 14 -> ["Layout", "error", "at", "line", _lineStr, "column", _columnStr, "found", token, "at", "line", lineStr', "column", columnStr']) -> do
-              -- line <- readMaybe (takeWhile isDigit lineStr)
-              -- columnStart <- readMaybe (takeWhile isDigit columnStr)
-              line' <- readMaybe (takeWhile isDigit lineStr')
-              columnStart' <- readMaybe (takeWhile isDigit columnStr')
-              return (line' - 1, columnStart', columnStart' + fromIntegral (length token) - 2)
-            _ -> Nothing
+quickFixActions :: Uri -> Range -> Maybe [CodeActionKind] -> T.Text
+                -> (T.Text, [(Diag.Diagnostic, Diag.QuickFix)]) -> [CodeAction]
+quickFixActions doc (Range a b) requestedKinds current (src, fixes)
+  | Just kinds <- requestedKinds, not (any (`elem` [CodeActionKind_Empty, CodeActionKind_QuickFix]) kinds) = []
+  | normalise current /= normalise src = []
+  | otherwise =
+      [ CodeAction
+          { LSP._title = Diag.fixTitle fix
+          , LSP._kind = Just CodeActionKind_QuickFix
+          , LSP._diagnostics = Just [lspDiagnosticOf rangeOf d]
+          , LSP._isPreferred = Nothing
+          , LSP._disabled = Nothing
+          , LSP._edit = Just (WorkspaceEdit (Just (Map.singleton doc [edit])) Nothing Nothing)
+          , LSP._command = Nothing
+          , LSP._data_ = Nothing
+          }
+      | (d, fix) <- fixes
+      , Just loc <- [Diag.diagnosticLocation d]
+      , let bounds = (Diag.fixStart fix, Diag.fixEnd fix)
+            range = rangeOf (Just (atRange (Just bounds) loc))
+            -- An error marks the whole expression even if only its operator
+            -- changes. Keep simplifications local to the binder they edit.
+            Range start end = case Diag.diagnosticSeverity d of
+              Diag.SeverityError -> rangeOf (Just loc)
+              _ -> range
+      , if a == b then start <= a && a < end else a < end && start < b
+      , let edit = TextEdit range (Diag.fixReplacement fix)
+      ]
+  where
+    normalise = T.replace "\r\n" "\n"
+    rangeOf = diagnosticRange (normalise src)
 
 instance Default T.Text where def = ""
 instance Default CompletionItem
@@ -475,9 +477,7 @@ provideCompletions req res = do
           ++ " in *" ++ makeRelative rootDir path ++ "*")
       where
         (VarIdent pos _) = getVarIdent name
-        (RzkPosition _path pos') = pos
-        line = maybe 0 fst pos'
-        _col = maybe 0 snd pos'
+        line = maybe 0 fst (rzkLineCol pos)
 
 -- | Full-document range for LSP (0-based line and character).
 --   End position is exclusive. Computed from the actual text so that every
@@ -670,15 +670,14 @@ provideHover req res = do
   referenceIndex <- indexProject currentFile
   als <- astralLinesOfFile currentFile
   let pos = fromLspPosition als (req ^. params . position)
-  case RefInd.lookupAt referenceIndex (fromLspUri uri') pos of
+  case RefInd.lookupOccurrence referenceIndex (fromLspUri uri') pos of
     Nothing -> res $ Right $ InR Null
-    Just binding -> do
+    Just (occurrence, binding) -> do
       cached <- getCachedTypecheckedModules
       let body = hoverContent binding cached
-      LSP.Location _ defRange <- toLspLocation (RefInd.bindingDef binding)
       res $ Right $ InL $ Hover
         (InL (MarkupContent MarkupKind_Markdown body))
-        (Just defRange)
+        (Just (toLspRange als occurrence))
   where
     hoverContent binding cached =
       T.pack (file ++ "\n\n```rzk\n" ++ signature ++ "\n```")
@@ -699,7 +698,7 @@ provideHover req res = do
           [ ((l - 1, c - 1), t)
           | (v, t) <- binderTypes
           , let VarIdent (RzkPosition _path mpos) _ = getVarIdent v
-          , Just (l, c) <- [mpos]
+          , Just ((l, c), _) <- [mpos]
           ]
         signature = case elaboratedLocal of
           Just (TypeView t)       -> formatSignature (T.unpack name) (getRendered t)
@@ -723,8 +722,7 @@ declNameRange als (DeclView name _ _ _ _) = (T.pack (printTree ident), range)
   where
     ident = getVarIdent name
     VarIdent pos _ = ident
-    RzkPosition _path pos' = pos
-    (line, col) = fromMaybe (0, 0) pos'
+    (line, col) = fromMaybe (0, 0) (rzkLineCol pos)
     len = length (printTree ident)
     line0 = max 0 (line - 1)
     col0 = max 0 (col - 1)
@@ -869,7 +867,7 @@ useSiteTokens declsByFile refIndex path =
       , let name = T.pack (printTree ident)
       , VarIdent (RzkPosition mpath mpos) _ <- [ident]
       , Just file <- [mpath]
-      , Just (line, col) <- [mpos]
+      , Just ((line, col), _) <- [mpos]
       ]
 
 -- | Workspace-wide symbol search over every typechecked module in the cache.
@@ -897,14 +895,20 @@ provideWorkspaceSymbols req res = do
       ]
   res $ Right $ InR $ InL symbols
 
--- | The cache eviction and the re-typecheck run on the typecheck worker
--- thread, so this handler returns immediately and later requests (e.g. a
--- formatting request from format-on-save) are answered while the project
--- re-check is still running. Spawning the worker cancels the previous one,
--- so a newer change restarts the re-check.
+-- | Some clients send only didSave for an edit. Use the same cache
+-- invalidation as for changes reported by a file watcher.
+handleFileSaved :: Handler LSP 'Method_TextDocumentDidSave
+handleFileSaved msg =
+  forM_ (uriToFilePath (msg ^. params . textDocument . uri)) $ \path ->
+    recheckFiles [path]
+
 handleFilesChanged :: Handler LSP 'Method_WorkspaceDidChangeWatchedFiles
-handleFilesChanged msg = do
-  let modifiedPaths = msg ^.. params . changes . traverse . uri . to uriToFilePath . _Just
+handleFilesChanged msg =
+  recheckFiles (msg ^.. params . changes . traverse . uri . to uriToFilePath . _Just)
+
+-- | Run the recheck on a worker so formatting on save stays responsive.
+recheckFiles :: [FilePath] -> LSP ()
+recheckFiles modifiedPaths =
   spawnTypecheckWorker $ do
     if any ("rzk.yaml" `isSuffixOf`) modifiedPaths
       then do

@@ -1,19 +1,32 @@
 status: ok
 warnings:
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [6, 1], end: [7, 41]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [10, 1], end: [11, 36]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [14, 1], end: [15, 53]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [18, 1], end: [19, 41]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [22, 1], end: [22, 62]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [25, 1], end: [27, 33]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [25, 1], end: [27, 33]}
 # NbE reports the local alias and its unfolded boundary once together.
 nbe_warnings:
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
-  - RSTTShapeDependencyWarning
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [7, 18], end: [7, 33]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [11, 8], end: [11, 28]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [15, 26], end: [15, 45]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [19, 18], end: [19, 33]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [22, 32], end: [22, 57]}
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [27, 13], end: [27, 33]}
 regression_for:
   - rstt-safe-mode

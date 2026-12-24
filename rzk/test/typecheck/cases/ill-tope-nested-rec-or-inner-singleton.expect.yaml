@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [9, 28], end: [9, 53]}
 message_contains:
   - "union of the topes"
 regression_for:

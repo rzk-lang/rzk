@@ -1,8 +1,7 @@
 status: error
 error_tag: TypeErrorMatchDuplicateBranch
+range: {start: [6, 6], end: [6, 50]}
 message_contains:
   - "duplicate match branch for constructor zero"
-line: 6
-column: 6
 regression_for:
   - match-branch-bijection

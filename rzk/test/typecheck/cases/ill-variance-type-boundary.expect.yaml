@@ -1,0 +1,12 @@
+status: error
+api: collect
+errors:
+  - error_tag: TypeErrorTopeNotSatisfied
+    nbe_error_tag: TypeErrorUnify
+    range: {start: [13, 6], end: [13, 16]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [18, 6], end: [18, 7]}
+  - error_tag: TypeErrorTopeNotSatisfied
+    range: {start: [24, 6], end: [24, 7]}
+regression_for:
+  - https://github.com/rzk-lang/rzk/issues/420

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [6, 1], end: [8, 67]}
 message_contains:
   - "face right-hand side"
 regression_for:

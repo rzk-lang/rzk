@@ -1,5 +1,5 @@
 name: rzk
-version: 0.11.5
+version: 0.11.6
 github: "rzk-lang/rzk"
 license: BSD3
 author: "Nikolai Kudasov"
@@ -12,6 +12,9 @@ extra-doc-files:
 
 extra-source-files:
   - grammar/Syntax.cf
+  - test/files/unfinished.rzk
+  - test/files/check.yaml
+  - test/files/**/rzk.yaml
   - test/typecheck/SCHEMA.md
   - test/typecheck/cases/**/*.rzk
   - test/typecheck/cases/**/*.expect.yaml
@@ -98,6 +101,8 @@ default-extensions:
 
 library:
   source-dirs: src
+  dependencies:
+    filepath: ">= 1.4 && < 2"
   generated-other-modules:
     - Paths_rzk
   when:
@@ -151,6 +156,7 @@ executables:
       - condition: "!impl(ghcjs)"
         dependencies:
           with-utf8: ">= 1.0.3.0 && < 2"
+          optparse-applicative: ">= 0.16 && < 0.20"
           optparse-generic: ">= 1.4.7 && < 2"
 
 tests:
@@ -163,11 +169,13 @@ tests:
       - -with-rtsopts=-N
     build-tools:
       hspec-discover:hspec-discover: ">= 2.7 && < 3"
+      rzk:rzk: {}
     # aeson and yaml come from the top-level dependencies (with bounds); listing
     # them here too would shadow those with an unbounded entry.
     dependencies:
       - filepath >= 1.4 && < 2
       - rzk
+      - process >= 1.6 && < 2
       - hspec >= 2.7 && < 3
       - hspec-discover >= 2.7 && < 3
     when:

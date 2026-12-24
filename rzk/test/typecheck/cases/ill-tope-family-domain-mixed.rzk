@@ -1,0 +1,6 @@
+#lang rzk-1
+
+-- An ordinary function on the cube is not a tope family.
+#def mismatch (f : 2 → Unit)
+  : ( t : 2 | BOT) → TOPE
+  := f

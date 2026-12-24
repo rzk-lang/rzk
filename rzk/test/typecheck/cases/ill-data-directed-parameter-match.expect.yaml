@@ -1,0 +1,5 @@
+status: error
+error_tag: TypeErrorUnifyTerms
+range: {start: [9, 73], end: [9, 84]}
+regression_for:
+  - directed-data-instantiated-method-faces

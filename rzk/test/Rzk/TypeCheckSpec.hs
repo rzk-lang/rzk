@@ -6,12 +6,12 @@
 module Rzk.TypeCheckSpec (spec) where
 
 import           Control.Applicative      ((<|>))
-import           Control.Monad            (forM, forM_, unless, when)
+import           Control.Monad            (forM, forM_, when)
 import qualified Control.Monad.Foil       as Foil
 import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..))
-import           Data.Aeson               (FromJSON, withObject, (.:), (.:?))
-import           Data.Bifunctor           (first)
-import           Data.List                (isInfixOf, isPrefixOf)
+import           Data.Aeson               (FromJSON (..), Value (Object), withObject,
+                                           (.:), (.:?), (.!=))
+import           Data.List                (isPrefixOf)
 import qualified Data.Text                as T
 import qualified Data.Text.IO             as T
 import qualified Data.Yaml                as Yaml
@@ -20,8 +20,6 @@ import           System.Environment       (lookupEnv)
 import           System.FilePath          (dropExtension, (</>), takeDirectory,
                                            takeFileName)
 import           System.FilePath.Glob     (compile, globDir1)
-
-import           Data.List                (sort)
 
 import           Language.Rzk.Foil.Names    (TModality (..))
 import qualified Language.Rzk.Syntax        as Rzk
@@ -32,64 +30,83 @@ import qualified Rzk.Check.Value          as CheckValue
 import           Rzk.Diagnostic           (checkWarningTag,
                                            locationOfTypeError,
                                            typeErrorTagInScopedContext)
-import           Rzk.TypeCheck            (Checked, Context (..),
+import           Rzk.TypeCheck            (Context (..),
                                            LocationInfo (..),
                                            OutputDirection (..),
-                                           TypeErrorInScopedContext,
                                            Verbosity (..), checkedErrors,
                                            checkedModules, checkedWarnings,
-                                           emptyContext,
+                                           emptyContext, fileLocation, warningLocation,
                                            ppTypeErrorInScopedContext)
 
 import           Test.Hspec
 
+data Checker = Classic | NbE
+
+data Range = Range
+  { rangeFile  :: Maybe FilePath
+  , rangeStart :: (Int, Int)
+  , rangeEnd   :: (Int, Int)
+  }
+
+instance FromJSON Range where
+  parseJSON = withObject "range" $ \o -> do
+    start <- o .: "start"
+    end <- o .: "end"
+    when (any (< 1) [fst start, snd start, fst end, snd end] || end <= start) $
+      fail "expected a non-empty range with one-based positions"
+    Range <$> o .:? "file" <*> pure start <*> pure end
+
+data ExpectedError = ExpectedError
+  { errorTag     :: String
+  , errorRange   :: Range
+  , nbeErrorTag  :: String
+  , nbeRange     :: Range
+  }
+
+instance FromJSON ExpectedError where
+  parseJSON = withObject "error" $ \o -> do
+    tag <- o .: "error_tag"
+    range <- o .: "range"
+    ExpectedError tag range
+      <$> o .:? "nbe_error_tag" .!= tag
+      <*> o .:? "nbe_range" .!= range
+
+data ExpectedWarning = ExpectedWarning String Range
+
+instance FromJSON ExpectedWarning where
+  parseJSON = withObject "warning" $ \o ->
+    ExpectedWarning <$> o .: "tag" <*> o .: "range"
+
+data Outcome = Success | FirstError ExpectedError | Collect [ExpectedError]
+
 data Expect = Expect
-  { expectStatus          :: String
-  , expectErrorTag        :: Maybe String
-  , expectNbeErrorTag     :: Maybe String
-  , expectMessageContains :: Maybe [String]
-  , expectLine            :: Maybe Int
-  , expectColumn          :: Maybe Int
-  , expectErrorCount      :: Maybe Int
+  { expectOutcome         :: Outcome
+  , expectMessageContains :: [String]
   , expectRegressionFor   :: Maybe [String]
   , expectModules         :: Maybe [FilePath]
-  , expectApi             :: Maybe String
-  , expectWarnings        :: Maybe [String]
-  , expectNbeWarnings     :: Maybe [String]
-  } deriving (Show, Eq)
+  , expectWarnings        :: Maybe [ExpectedWarning]
+  , expectNbeWarnings     :: Maybe [ExpectedWarning]
+  }
 
 instance FromJSON Expect where
-  parseJSON = withObject "Expect" $ \o -> Expect
-    <$> o .:  "status"
-    <*> o .:? "error_tag"
-    <*> o .:? "nbe_error_tag"
-    <*> o .:? "message_contains"
-    <*> o .:? "line"
-    <*> o .:? "column"
-    <*> o .:? "error_count"
-    <*> o .:? "regression_for"
-    <*> o .:? "modules"
-    <*> o .:? "api"
-    <*> o .:? "warnings"
-    <*> o .:? "nbe_warnings"
-
--- | The line an error was raised on.
---
--- An error carries the context it was raised in, so there are no binder layers to
--- peel: the old representation nested the error one Inc deeper at every binder, and
--- this had to unsafeCoerce its way back out.
-errorLine :: TypeErrorInScopedContext -> Maybe Int
-errorLine err = locationOfTypeError err >>= locationLine
-
--- | The column an error was raised at: the start of the sub-term it is about.
-errorColumn :: TypeErrorInScopedContext -> Maybe Int
-errorColumn err = locationOfTypeError err >>= locationColumn
-
--- | The constructor name of a type error, used to match @error_tag@ in fixtures.
--- This is the library's own tag (also used for diagnostic codes), so the two cannot
--- drift apart.
-typeErrorConstructorName :: TypeErrorInScopedContext -> String
-typeErrorConstructorName = typeErrorTagInScopedContext
+  parseJSON value@(Object o) = do
+    status <- o .: "status"
+    api <- o .:? "api" .!= "strict"
+    outcome <- case (status :: String, api :: String) of
+      ("ok", "strict")     -> pure Success
+      ("ok", "collect")    -> pure Success
+      ("error", "strict")  -> FirstError <$> parseJSON value
+      ("error", "collect") -> do
+        errors <- o .: "errors"
+        when (null errors) $ fail "expected at least one collected error"
+        pure (Collect errors)
+      _ -> fail "expected status ok or error and api strict or collect"
+    Expect outcome <$> o .:? "message_contains" .!= []
+                   <*> o .:? "regression_for"
+                   <*> o .:? "modules"
+                   <*> o .:? "warnings"
+                   <*> o .:? "nbe_warnings"
+  parseJSON _ = fail "expected a fixture mapping"
 
 casesRoot :: FilePath
 casesRoot = "test/typecheck/cases"
@@ -110,11 +127,6 @@ globDirExpectPaths :: FilePath -> IO [FilePath]
 globDirExpectPaths root =
   globDir1 (compile "**/expect.yaml") (root </> casesRoot)
 
-readExpect :: FilePath -> IO (Either String Expect)
-readExpect path = do
-  e <- Yaml.decodeFileEither path
-  pure $ first show e
-
 loadModules :: [(FilePath, FilePath)] -> IO (Either String [(FilePath, Rzk.Module)])
 loadModules [] = pure (Right [])
 loadModules ((relPath, absPath) : rest) = do
@@ -123,127 +135,50 @@ loadModules ((relPath, absPath) : rest) = do
     Left err -> pure $ Left (T.unpack err)
     Right m  -> fmap (fmap ((relPath, m) :)) $ loadModules rest
 
--- | Run the checker with @verbosity = Silent@ so @traceTypeCheck Normal@ does not
--- clutter @stack test@ output (the CLI keeps the default @Normal@).
-silently :: Context n -> Context n
-silently ctx = ctx { ctxVerbosity = Silent }
+type Reported = (String, Maybe LocationInfo)
 
--- | Strict: the first error stops the run and is returned.
-runStrict :: [(FilePath, Rzk.Module)] -> Either TypeErrorInScopedContext Checked
-runStrict ms = case checkedModules ms (silently emptyContext) of
-  Left err -> Left err
-  Right (checked, _holes) -> case checkedErrors checked of
-    err : _ -> Left err
-    []      -> Right checked
+-- | In a multi-module fixture the file is part of the expectation too.
+expectedLocation :: [FilePath] -> Range -> IO LocationInfo
+expectedLocation paths Range{..} = do
+  path <- case (paths, rangeFile) of
+    ([p], Nothing) -> pure p
+    (_, Just f) | [p] <- filter ((== f) . takeFileName) paths -> pure p
+    _ -> fail "range.file must identify one of the fixture modules"
+  let (line, column) = rangeStart
+  pure (fileLocation path)
+    { locationLine = Just line
+    , locationColumn = Just column
+    , locationEnd = Just rangeEnd
+    }
 
--- | Collect: every error is returned, and the run continues past them.
-runCollect :: [(FilePath, Rzk.Module)] -> Either TypeErrorInScopedContext Checked
-runCollect ms = fst <$> checkedModules ms (silently emptyContext)
+assertErrors :: Checker -> [FilePath] -> Expect -> [(Reported, String)] -> Expectation
+assertErrors checker paths Expect{..} errors = do
+  let (expected, actual) = case expectOutcome of
+        Success        -> ([], errors)
+        FirstError err -> ([err], take 1 errors)
+        Collect errs   -> (errs, errors)
+  when (length actual /= length expected) $
+    expectationFailure $ "expected " <> show (length expected) <> " errors, got "
+      <> show (length actual) <> "\n" <> unlines (map snd actual)
+  forM_ (zip expected actual) $ \(err, (got, msg)) -> do
+    let (tag, range) = case checker of
+          Classic -> (errorTag err, errorRange err)
+          NbE     -> (nbeErrorTag err, nbeRange err)
+    loc <- expectedLocation paths range
+    when (got /= (tag, Just loc)) $
+      expectationFailure $ "expected " <> show (tag, loc) <> "\ngot " <> show got <> "\n" <> msg
+  case (checker, actual) of
+    (Classic, (_, msg) : _) -> mapM_ (shouldContain msg) expectMessageContains
+    _ -> pure ()
 
-assertExpect :: String -> Expect -> Either TypeErrorInScopedContext Checked -> IO ()
-assertExpect _label Expect{..} (Right _) | expectStatus /= "ok" =
-  expectationFailure "expected type error (status: error), but typechecking succeeded"
-assertExpect label Expect{..} (Left err) | expectStatus == "ok" =
-  expectationFailure $ "unexpected type error in " <> label <> ":\n"
-    <> ppTypeErrorInScopedContext BottomUp err
-assertExpect label Expect{..} (Left err) | expectStatus == "error" = do
-  let tag = typeErrorConstructorName err
-  case expectErrorTag of
-    Nothing -> expectationFailure "expect.yaml missing error_tag for status: error"
-    Just want | want /= tag ->
-      expectationFailure $ "wrong error constructor in " <> label <> ": wanted "
-        <> want <> ", got " <> tag <> "\nFull message:\n"
-        <> ppTypeErrorInScopedContext BottomUp err
-    Just _ -> pure ()
-  case expectMessageContains of
-    Nothing -> pure ()
-    Just subs -> do
-      let msg = ppTypeErrorInScopedContext BottomUp err
-      mapM_ (\s -> unless (s `isInfixOf` msg) $
-        expectationFailure $ "in " <> label <> ", message missing substring "
-          <> show s <> ":\n" <> msg) subs
-  case expectLine of
-    Nothing -> pure ()
-    Just ln -> case errorLine err of
-      Nothing -> expectationFailure $ "in " <> label <> ", expected line "
-        <> show ln <> " but error has no line"
-      Just got | got /= ln ->
-        expectationFailure $ "in " <> label <> ", expected line " <> show ln
-          <> " got " <> show got
-      Just _ -> pure ()
-  case expectColumn of
-    Nothing -> pure ()
-    Just c -> case errorColumn err of
-      Nothing -> expectationFailure $ "in " <> label <> ", expected column "
-        <> show c <> " but error has no column"
-      Just got | got /= c ->
-        expectationFailure $ "in " <> label <> ", expected column " <> show c
-          <> " got " <> show got
-      Just _ -> pure ()
-assertExpect label Expect{expectStatus = "ok", expectWarnings = want} (Right checked) =
-  assertWarnings label want checked
-assertExpect label Expect{expectStatus = st} _ =
-  expectationFailure $ "in " <> label <> ", unknown status " <> show st
-
--- | When the fixture spells a @warnings@ list, the run's warning tags must
--- match it exactly (order-insensitively); an absent field asserts nothing.
-assertWarnings :: String -> Maybe [String] -> Checked -> IO ()
-assertWarnings _label Nothing _ = pure ()
-assertWarnings label (Just want) checked = do
-  let got = map checkWarningTag (checkedWarnings checked)
-  unless (sort want == sort got) $
-    expectationFailure $ "in " <> label <> ", expected warnings "
-      <> show want <> " but got " <> show got
-
-assertExpectCollect :: String -> Expect -> Either TypeErrorInScopedContext Checked -> IO ()
-assertExpectCollect _label _ (Left err) =
-  expectationFailure $ "unexpected fatal error: " <> ppTypeErrorInScopedContext BottomUp err
-assertExpectCollect label Expect{..} (Right checked) = case checkedErrors checked of
- errs -> case expectStatus of
-  "ok" | not (null errs) ->
-    expectationFailure $ "in " <> label <> ", expected ok but got errors: " <> show (length errs)
-  "ok" -> assertWarnings label expectWarnings checked
-  "error" -> case errs of
-    [] ->
-      expectationFailure $ "in " <> label <> ", expected type errors but got none"
-    err : _ -> do
-      case expectErrorCount of
-        Nothing -> pure ()
-        Just n | length errs /= n ->
-          expectationFailure $ "in " <> label <> ", expected " <> show n
-            <> " errors, got " <> show (length errs) <> ":\n"
-            <> unlines (map (ppTypeErrorInScopedContext BottomUp) errs)
-        Just _ -> pure ()
-      let tag = typeErrorConstructorName err
-      case expectErrorTag of
-        Nothing -> expectationFailure "expect.yaml missing error_tag for status: error"
-        Just want | want /= tag ->
-          expectationFailure $ "wrong error constructor in " <> label <> ": wanted "
-            <> want <> ", got " <> tag
-        Just _ -> pure ()
-      case expectMessageContains of
-        Nothing -> pure ()
-        Just subs -> do
-          let msg = ppTypeErrorInScopedContext BottomUp err
-          mapM_ (\s -> unless (s `isInfixOf` msg) $
-            expectationFailure $ "in " <> label <> ", message missing substring "
-              <> show s) subs
-      case expectLine of
-        Nothing -> pure ()
-        Just ln -> case errorLine err of
-          Nothing -> expectationFailure "expected line number on error"
-          Just got | got /= ln ->
-            expectationFailure $ "line mismatch: wanted " <> show ln <> " got " <> show got
-          Just _ -> pure ()
-      case expectColumn of
-        Nothing -> pure ()
-        Just c -> case errorColumn err of
-          Nothing -> expectationFailure "expected column on error"
-          Just got | got /= c ->
-            expectationFailure $ "column mismatch: wanted " <> show c <> " got " <> show got
-          Just _ -> pure ()
-  st ->
-    expectationFailure $ "in " <> label <> ", unknown status " <> show st
+-- | Match tags together with their ranges, including repeated warnings.
+assertWarnings :: [FilePath] -> Maybe [ExpectedWarning] -> [Reported] -> Expectation
+assertWarnings _ Nothing _ = pure ()
+assertWarnings paths (Just expected) actual = do
+  want <- forM expected $ \(ExpectedWarning tag range) -> do
+    loc <- expectedLocation paths range
+    pure (tag, Just loc)
+  actual `shouldMatchList` want
 
 data CaseKind
   = PairedCase
@@ -299,42 +234,37 @@ discoverCases root = do
       }
   pure (pairedKinds ++ dirKinds)
 
-runCase :: CaseKind -> IO ()
-runCase PairedCase{..} = do
-  e <- readExpect pcExpectPath
-  expect <- case e of
-    Left err -> expectationFailure ("YAML " <> pcExpectPath <> ": " <> err) >> undefined
-    Right x  -> pure x
-  txt <- T.readFile pcRzkPath
+runCase :: Checker -> CaseKind -> Expectation
+runCase checker fixture = do
   root <- resolveRoot
-  case Rzk.parseModule txt of
-    Left perr -> expectationFailure $
-      "parse failure in " <> relTitleFrom root pcRzkPath <> ":\n" <> T.unpack perr
-    Right m   -> do
-      let relModPath = relTitleFrom root pcRzkPath
-          mods       = [(relModPath, m)]
-      case expectApi expect of
-        Just "collect" -> assertExpectCollect pcRelTitle expect (runCollect mods)
-        _              -> assertExpect pcRelTitle expect (runStrict mods)
-runCase DirCase{..} = do
-  e <- readExpect dcExpectPath
-  expect <- case e of
-    Left err -> expectationFailure ("YAML " <> dcExpectPath <> ": " <> err) >> undefined
-    Right x  -> pure x
-  root <- resolveRoot
-  modRelAbs <- case expectModules expect of
-    Nothing -> do
-      let inp = dcDir </> "input.rzk"
-      ok <- doesFileExist inp
-      unless ok $ ioError $ userError $
-        "Directory case " <> dcRelTitle <> ": add modules: [...] in expect.yaml or input.rzk"
-      pure [(relTitleFrom root inp, inp)]
-    Just names -> pure [(relTitleFrom root (dcDir </> n), dcDir </> n) | n <- names]
-  modsE <- loadModules modRelAbs
-  mods <- either (\msg -> expectationFailure ("load/parse in " <> dcRelTitle <> ": " <> msg) >> undefined) pure modsE
-  case expectApi expect of
-    Just "collect" -> assertExpectCollect dcRelTitle expect (runCollect mods)
-    _              -> assertExpect dcRelTitle expect (runStrict mods)
+  let path = case fixture of
+        PairedCase{..} -> pcExpectPath
+        DirCase{..}    -> dcExpectPath
+  expect@Expect{..} <- Yaml.decodeFileThrow path
+  let files = case fixture of
+        PairedCase{..} -> [pcRzkPath]
+        DirCase{..}    -> map (dcDir </>) (maybe ["input.rzk"] id expectModules)
+      paths = map (relTitleFrom root) files
+  mods <- loadModules (zip paths files) >>= either fail pure
+  let check = assertErrors checker paths expect
+      classicError err =
+        ((typeErrorTagInScopedContext err, locationOfTypeError err), ppTypeErrorInScopedContext BottomUp err)
+  case checker of
+    Classic -> case checkedModules mods (emptyContext { ctxVerbosity = Silent }) of
+      Left err -> case expectOutcome of
+        Collect _ -> expectationFailure (ppTypeErrorInScopedContext BottomUp err)
+        _         -> do
+          check [classicError err]
+          assertWarnings paths expectWarnings []
+      Right (checked, _) -> do
+        check (map classicError (checkedErrors checked))
+        assertWarnings paths expectWarnings
+          [ (checkWarningTag w, warningLocation w) | w <- checkedWarnings checked ]
+    NbE -> do
+      let (errors, warnings) = runNew mods
+      check [ ((Check.errorTag e, Check.errorLocation e), Check.ppErrorInContext e) | e <- errors ]
+      assertWarnings paths (expectNbeWarnings <|> expectWarnings)
+        [ (Check.warningTag w, Check.warningLocation w) | w <- warnings ]
 
 spec :: Spec
 spec = describe "Typecheck fixtures" $ do
@@ -345,13 +275,11 @@ spec = describe "Typecheck fixtures" $ do
   describe "cases" $ do
     root <- runIO resolveRoot
     ks <- runIO (discoverCases root)
-    mapM_ (\k -> it (caseTitle k) (runCase k)) ks
-  -- Every fixture also runs under the new checker ("Rzk.Check"); a fixture
-  -- whose constructs the new checker does not cover yet is pending.
+    mapM_ (\k -> it (caseTitle k) (runCase Classic k)) ks
   describe "cases under the new checker" $ do
     root <- runIO resolveRoot
     ks <- runIO (discoverCases root)
-    mapM_ (\k -> it (caseTitle k) (runCaseNew k)) ks
+    mapM_ (\k -> it (caseTitle k) (runCase NbE k)) ks
   describe "data and match under the new checker" $ do
     forM_
       [ "happy-data-empty.rzk"
@@ -580,77 +508,6 @@ runNewFile path = T.readFile path >>= runNewSource
 runNewHints :: [(FilePath, Rzk.Module)] -> [Check.Hint]
 runNewHints ms = case Check.checkModules newOptions ms of
   Check.Checked _ _ _ _ hints _ -> hints
-
-assertExpectNew :: String -> Expect -> Bool -> ([Check.ErrorInContext], [Check.Warning]) -> IO ()
-assertExpectNew label Expect{..} collect (errs, warnings) = case errs of
-  err : _ | Check.errorTag err == "TypeErrorUnsupported" ->
-    pendingWith ("not covered by the new checker yet: " <> Check.ppErrorInContext err)
-  _ -> case expectStatus of
-    "ok" -> case errs of
-      [] -> case expectNbeWarnings <|> expectWarnings of
-        Nothing -> pure ()
-        Just want -> do
-          let got = map Check.warningTag warnings
-          unless (sort want == sort got) $
-            expectationFailure $ "in " <> label <> ", expected warnings "
-              <> show want <> " but got " <> show got
-      err : _ -> expectationFailure $ "unexpected type error in " <> label <> ":\n"
-        <> Check.ppErrorInContext err
-    "error" -> case errs of
-      [] -> expectationFailure "expected type error (status: error), but typechecking succeeded"
-      err : _ -> do
-        let tag = Check.errorTag err
-        case expectNbeErrorTag <|> expectErrorTag of
-          Nothing -> expectationFailure "expect.yaml missing error_tag for status: error"
-          Just want | want /= tag ->
-            expectationFailure $ "wrong error constructor in " <> label <> ": wanted "
-              <> want <> ", got " <> tag <> "\nFull message:\n" <> Check.ppErrorInContext err
-          Just _ -> pure ()
-        when collect $ case expectErrorCount of
-          Just n | length errs /= n ->
-            expectationFailure $ "in " <> label <> ", expected " <> show n
-              <> " errors, got " <> show (length errs)
-          _ -> pure ()
-        case expectLine of
-          Nothing -> pure ()
-          Just ln -> case Check.errorLocation err >>= Check.locationLine of
-            Just got | got /= ln ->
-              expectationFailure $ "in " <> label <> ", expected line " <> show ln <> " got " <> show got
-            _ -> pure ()
-        case expectColumn of
-          Nothing -> pure ()
-          Just c -> case Check.errorLocation err >>= Check.locationColumn of
-            Just got | got /= c ->
-              expectationFailure $ "in " <> label <> ", expected column " <> show c <> " got " <> show got
-            _ -> pure ()
-    st -> expectationFailure $ "in " <> label <> ", unknown status " <> show st
-
-runCaseNew :: CaseKind -> IO ()
-runCaseNew PairedCase{..} = do
-  e <- readExpect pcExpectPath
-  expect <- case e of
-    Left err -> expectationFailure ("YAML " <> pcExpectPath <> ": " <> err) >> undefined
-    Right x  -> pure x
-  txt <- T.readFile pcRzkPath
-  root <- resolveRoot
-  case Rzk.parseModule txt of
-    Left perr -> expectationFailure $
-      "parse failure in " <> relTitleFrom root pcRzkPath <> ":\n" <> T.unpack perr
-    Right m   -> do
-      let mods = [(relTitleFrom root pcRzkPath, m)]
-      assertExpectNew pcRelTitle expect (expectApi expect == Just "collect") (runNew mods)
-runCaseNew DirCase{..} = do
-  e <- readExpect dcExpectPath
-  expect <- case e of
-    Left err -> expectationFailure ("YAML " <> dcExpectPath <> ": " <> err) >> undefined
-    Right x  -> pure x
-  root <- resolveRoot
-  modRelAbs <- case expectModules expect of
-    Nothing -> pure [(relTitleFrom root (dcDir </> "input.rzk"), dcDir </> "input.rzk")]
-    Just names -> pure [(relTitleFrom root (dcDir </> n), dcDir </> n) | n <- names]
-  modsE <- loadModules modRelAbs
-  mods <- either (\msg -> expectationFailure ("load/parse in " <> dcRelTitle <> ": " <> msg) >> undefined) pure modsE
-  assertExpectNew dcRelTitle expect (expectApi expect == Just "collect") (runNew mods)
 
 caseTitle :: CaseKind -> String
 caseTitle = \case

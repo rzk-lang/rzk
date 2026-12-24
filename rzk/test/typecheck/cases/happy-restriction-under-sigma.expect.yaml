@@ -1,3 +1,4 @@
 status: ok
 regression_for:
   - restriction-refinement-through-sigma
+  - sHoTT functorial-isomorphism-shape-inclusions

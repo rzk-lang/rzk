@@ -1,5 +1,6 @@
 status: ok
 warnings:
-  - LargeInductiveTypeWarning
+  - tag: LargeInductiveTypeWarning
+    range: {start: [9, 1], end: [9, 27]}
 regression_for:
   - data-stage1-largeness-warning

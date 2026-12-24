@@ -1,9 +1,8 @@
 status: error
 error_tag: TypeErrorMatchUnknownBranch
+range: {start: [6, 6], end: [6, 40]}
 message_contains:
   - "match branch for succ"
   - "not a constructor"
-line: 6
-column: 6
 regression_for:
   - match-branch-bijection

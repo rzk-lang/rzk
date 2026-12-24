@@ -1,3 +1,4 @@
 status: ok
 regression_for:
   - restriction-refinement-through-path-induction
+  - sHoTT general-relative-extension-type-relative-extension-type-pullback

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [8, 6], end: [8, 48]}
 message_contains:
   - "sharp (♯) match is only supported for inductive types with one constructor"
 regression_for:

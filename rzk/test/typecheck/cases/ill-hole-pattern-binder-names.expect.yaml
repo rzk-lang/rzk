@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnsolvedHole
+range: {start: [9, 23], end: [9, 24]}
 message_contains:
   - "found an unsolved hole"
   - "(a, b) : Σ (a : A), B a"

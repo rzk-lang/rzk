@@ -1,5 +1,5 @@
 status: error
 error_tag: TypeErrorDuplicateTopLevel
-line: 7
+range: {start: [7, 1], end: [7, 13]}
 regression_for:
   - data-stage1-name-clashes

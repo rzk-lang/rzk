@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorTopeContextDisjoint
+range: {start: [8, 6], end: [8, 10]}
 regression_for:
   - restricted-type-face-disjoint-from-context

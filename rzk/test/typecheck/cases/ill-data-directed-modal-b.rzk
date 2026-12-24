@@ -1,0 +1,11 @@
+#lang rzk-1
+#set-option "rstt-safe" = "off"
+
+#data Arrow
+  := src
+  | dst
+  | seg (t : 2 | TOP)
+    : Arrow [t === 0_2 |-> src, t === 1_2 |-> dst]
+
+#define bad (a :_b Arrow) : Arrow
+  := match _b a (src => src | dst => dst | seg t => src)

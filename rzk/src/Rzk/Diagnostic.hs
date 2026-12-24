@@ -2,18 +2,20 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards   #-}
 
--- | Structured diagnostics for rzk: type errors and holes as data (severity,
--- a stable code, a source location, and a message) rather than a single
--- pre-formatted string. The core library produces these; the LSP maps them to
--- LSP diagnostics, and the CLI can emit them as JSON (@rzk typecheck --json@).
+-- | Structured diagnostics for parse errors, type errors, warnings, and holes.
+-- The language server maps checker diagnostics to LSP diagnostics. The CLI
+-- emits diagnostics as JSON with @rzk typecheck --json@.
 --
 -- Locations give the source node's line and column when available, otherwise
 -- the nearest enclosing position retained by the checker.
 module Rzk.Diagnostic where
 
-import           Data.List                (intercalate)
 import           Data.Aeson           (ToJSON (..), Value (String), object,
                                        (.=))
+import           Data.Char            (isDigit)
+import           Data.List            (intercalate)
+import qualified Data.Text            as T
+import           Text.Read            (readMaybe)
 
 import           Language.Rzk.Foil.Names (TModality (Id))
 import qualified Rzk.Check             as NbE
@@ -36,9 +38,10 @@ data Severity
 -- to. Each diagnostic is an object:
 --
 -- > { "severity": "error" | "warning" | "information" | "hint"
--- > , "code":     <string>           -- "hole", or a TypeError tag (e.g. "TypeErrorUnify")
+-- > , "code":     <string>           -- e.g. "parse-error", "hole", "TypeErrorUnify"
 -- > , "location": { "file": <string|null>, "line": <int|null>, "column": <int|null> } | null
 -- > , "message":  <string>           -- human-facing prose (the CLI/LSP display text)
+-- > , "fixes":    [<QuickFix>]       -- omitted when there is no suggested edit
 -- > , "hole":     <HoleData> | null  -- present only for hole diagnostics (see 'HoleData')
 -- > }
 --
@@ -48,7 +51,7 @@ data Severity
 data Diagnostic = Diagnostic
   { diagnosticSeverity :: Severity
   , diagnosticCode     :: String            -- ^ stable category, e.g. @\"TypeErrorUnify\"@ or @\"hole\"@
-  , diagnosticLocation :: Maybe LocationInfo -- ^ file, line and column when available
+  , diagnosticLocation :: Maybe LocationInfo -- ^ file and source range when available
   , diagnosticMessage  :: String
   , diagnosticHole     :: Maybe HoleData     -- ^ structured hole payload ('Nothing' for type errors)
   } deriving (Eq, Show)
@@ -117,7 +120,7 @@ instance ToJSON Severity where
     SeverityHint        -> "hint"
 
 -- | Encode a location as JSON. A plain helper rather than a @ToJSON@ instance,
--- to avoid an orphan instance ('LocationInfo' is defined in "Rzk.TypeCheck").
+-- to avoid an orphan instance ('LocationInfo' is defined in "Rzk.Location").
 locationToJSON :: LocationInfo -> Value
 locationToJSON (LocationInfo path line column) = object
   [ "file" .= path
@@ -125,14 +128,33 @@ locationToJSON (LocationInfo path line column) = object
   , "column" .= column
   ]
 
+-- | A single replacement in the diagnostic's file. Positions are one-based
+-- and the end is exclusive, as in 'LocationInfo'.
+data QuickFix = QuickFix
+  { fixTitle       :: T.Text
+  , fixStart       :: (Int, Int)
+  , fixEnd         :: (Int, Int)
+  , fixReplacement :: T.Text
+  } deriving (Eq, Show)
+
+instance ToJSON QuickFix where
+  toJSON QuickFix{..} = object
+    [ "title" .= fixTitle
+    , "range" .= object ["start" .= fixStart, "end" .= fixEnd]
+    , "replacement" .= fixReplacement
+    ]
+
 instance ToJSON Diagnostic where
-  toJSON Diagnostic{..} = object
+  toJSON d = diagnosticJSON d []
+
+diagnosticJSON :: Diagnostic -> [QuickFix] -> Value
+diagnosticJSON Diagnostic{..} fixes = object $
     [ "severity" .= diagnosticSeverity
     , "code"     .= diagnosticCode
     , "location" .= fmap locationToJSON diagnosticLocation
     , "message"  .= diagnosticMessage
     , "hole"     .= diagnosticHole
-    ]
+    ] <> ["fixes" .= fixes | not (null fixes)]
 
 instance ToJSON HoleData where
   toJSON HoleData{..} = object
@@ -182,6 +204,9 @@ typeErrorTag = \case
   TypeErrorCannotInferBareRefl{}   -> "TypeErrorCannotInferBareRefl"
   TypeErrorCannotInferHole{}       -> "TypeErrorCannotInferHole"
   TypeErrorUnsolvedHole{}          -> "TypeErrorUnsolvedHole"
+  TypeErrorUnboundInfix{}          -> "TypeErrorUnboundInfix"
+  TypeErrorUnboundGreaterEqual     -> "TypeErrorUnboundGreaterEqual"
+  TypeErrorPointEquality           -> "TypeErrorPointEquality"
   TypeErrorUndefined{}             -> "TypeErrorUndefined"
   TypeErrorTopeNotSatisfied{}      -> "TypeErrorTopeNotSatisfied"
   TypeErrorTopeContextDisjoint{}   -> "TypeErrorTopeContextDisjoint"
@@ -211,6 +236,40 @@ typeErrorTagInScopedContext (TypeErrorInScopedContext _ctx err) = typeErrorTag e
 -- | The source location of a type error (the enclosing command's line).
 locationOfTypeError :: TypeErrorInScopedContext -> Maybe LocationInfo
 locationOfTypeError (TypeErrorInScopedContext ctx _err) = ctxLocation ctx
+
+-- | An input failed before parsing. The path can be an unmatched pattern.
+diagnoseInputError :: FilePath -> String -> Diagnostic
+diagnoseInputError path message = Diagnostic
+  { diagnosticSeverity = SeverityError
+  , diagnosticCode     = "input-error"
+  , diagnosticLocation = Just (fileLocation path)
+  , diagnosticMessage  = message
+  , diagnosticHole     = Nothing
+  }
+
+-- | Keep the source name even when the parser reports only end of file.
+diagnoseParseError :: FilePath -> String -> Diagnostic
+diagnoseParseError path message = Diagnostic
+  { diagnosticSeverity = SeverityError
+  , diagnosticCode     = "parse-error"
+  , diagnosticLocation = Just (fileLocation path)
+      { locationLine = fst <$> position, locationColumn = snd <$> position }
+  , diagnosticMessage  = description
+  , diagnosticHole     = Nothing
+  }
+  where
+    -- The layout header points to the next token, and the remaining tokens
+    -- may include a later lexer error. Keep just the unmatched delimiter.
+    (position, description) = case words (takeWhile (/= '\n') message) of
+      "syntax" : "error" : rest -> (readPosition rest, message)
+      "Layout" : details -> case dropWhile (/= "found") details of
+        found@("found" : _ : rest) -> (readPosition rest, "Layout error: " <> unwords found)
+        _ -> (Nothing, message)
+      _ -> (Nothing, message)
+    readPosition :: [String] -> Maybe (Int, Int)
+    readPosition ("at" : "line" : line : "column" : column : _) =
+      (,) <$> readMaybe (takeWhile isDigit line) <*> readMaybe (takeWhile isDigit column)
+    readPosition _ = Nothing
 
 -- | A structured diagnostic for a type error. The message is the usual
 -- formatted error text; severity is always 'SeverityError'.
@@ -386,7 +445,7 @@ diagnoseNbE (NbE.Checked _ _ errors warnings hints holes) =
   <> map nbeHole holes
   where
     diagnostic severity code loc message =
-      Diagnostic severity code (locationFromNbE <$> loc) message Nothing
+      Diagnostic severity code loc message Nothing
     nbeHole hole =
       (diagnostic SeverityWarning "hole" (NbE.holeLocation hole) (NbE.ppHoleInfo hole))
         { diagnosticHole = Just HoleData
@@ -401,8 +460,9 @@ diagnoseNbE (NbE.Checked _ _ errors warnings hints holes) =
         }
     entry (NbE.HoleContextEntry (name, ty) mode) = HoleDataEntry name ty (modalData mode)
 
+-- | Both checkers now use the same source locations.
 locationFromNbE :: NbE.LocationInfo -> LocationInfo
-locationFromNbE (NbE.LocationInfo path line column) = LocationInfo path line column
+locationFromNbE = id
 
 modalData :: HoleModalInfo -> HoleModalData
 modalData mode = HoleModalData

@@ -68,7 +68,14 @@ There exists a [VS Code extension for `rzk`](https://marketplace.visualstudio.co
 
 `rzk typecheck` and `rzk lsp` use normalisation by evaluation (NbE) by default. To use the classic checker, run `rzk typecheck --checker=classic` or `rzk lsp --checker=classic`. The browser playground still uses classic.
 
-To check a multi-file project, you need to call `rzk typecheck` specifying the files _in correct order_, e.g.:
+To check or format a project from another directory, pass the path to its project file. Rzk resolves relative `include` patterns from the directory containing that file.
+
+```sh
+rzk typecheck --rzk-yaml=examples/rzk.yaml
+rzk format --check --rzk-yaml=examples/rzk.yaml
+```
+
+With no file arguments or `--rzk-yaml` option, both commands look for `rzk.yaml` in the current directory. Alternatively, list the files in dependency order without `--rzk-yaml`.
 
 ```sh
 rzk typecheck first.rzk second.rzk third.rzk
@@ -110,8 +117,6 @@ To overwrite the file content, you must use the `--write` flag as such:
 ```sh
 rzk format --write examples/*.rzk related/*.rzk.md
 ```
-
-Note that if no files are specified, `rzk format` will format all files listed in `rzk.yaml`.
 
 The CLI also supports the `--check` flag, which will exit with a non-zero exit code if any of the files are not formatted correctly. This is useful in CI pipelines to ensure that all files are formatted correctly.
 
@@ -167,20 +172,19 @@ source of truth) with [BNFC](https://bnfc.digitalgrammars.com/),
 keeps installs lightweight (Hackage included) and lets `rzk` build under the GHC
 WebAssembly backend, where a custom `Setup.hs` cannot run.
 
-The flip side is that regeneration is out of band. After editing the grammar,
-regenerate and commit the result:
+For source ranges we use [BNFC at `2e4c906d`](https://github.com/BNFC/bnfc/commit/2e4c906d99d904ba0a214ebd29ddfa95e5a74944), which supports `--positions=range`. To install the same generators as CI, run these commands outside the Rzk checkout.
 
 ```sh
-make -C rzk regen-parser
+git clone https://github.com/BNFC/bnfc.git
+git -C bnfc checkout 2e4c906d99d904ba0a214ebd29ddfa95e5a74944
+(cd bnfc && cabal install exe:bnfc)
+cabal install --ignore-project alex-3.5.4.0 happy-2.2
 ```
 
-Tool versions matter: BNFC and `happy` stamp their version into the generated
-files, so a different version shows up as a spurious diff. Use the versions the
-committed files were produced with — BNFC `2.9.6.3` and `happy` `2.2` (any recent
-`alex` is fine) — for example:
+After editing the grammar, regenerate the parser from the Rzk repository root and commit the result.
 
 ```sh
-cabal install BNFC-2.9.6.3 happy-2.2 alex
+make -C rzk regen-parser check-parser-conflicts
 ```
 
 The `Parser up-to-date` CI workflow regenerates from the grammar and fails if the

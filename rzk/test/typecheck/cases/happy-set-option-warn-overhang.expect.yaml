@@ -1,6 +1,7 @@
 status: ok
+warnings:
+  - tag: OverhangWarning
+    range: {start: [14, 6], end: [14, 10]}
 regression_for:
   - warn-overhang-option
   - checkTopeAgainstContext-opt-in-hint
-warnings:
-  - OverhangWarning

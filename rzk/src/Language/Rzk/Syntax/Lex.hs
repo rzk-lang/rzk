@@ -523,8 +523,8 @@ alexRightContext IBOX(sc) user__ _ _ input__ =
 #endif
 {-# LINE 65 "src/Language/Rzk/Syntax/Lex.x" #-}
 -- | Create a token with position.
-tok :: (Data.Text.Text -> Tok) -> (Posn -> Data.Text.Text -> Token)
-tok f p = PT p . f
+tok :: (Data.Text.Text -> Tok) -> (Posn -> Posn -> Data.Text.Text -> Token)
+tok f ps pe = PT ps pe . f
 
 -- | Token without position.
 data Tok
@@ -558,7 +558,7 @@ instance Ord TokSymbol where compare = compare `on` tsID
 
 -- | Token with position.
 data Token
-  = PT  Posn Tok
+  = PT  Posn Posn Tok
   | Err Posn
   deriving (Eq, Show, Ord)
 
@@ -573,33 +573,38 @@ tokenPos []    = "end of file"
 
 -- | Get the position of a token.
 tokenPosn :: Token -> Posn
-tokenPosn (PT p _) = p
+tokenPosn (PT p _ _) = p
 tokenPosn (Err p)  = p
 
 -- | Get line and column of a token.
 tokenLineCol :: Token -> (Int, Int)
 tokenLineCol = posLineCol . tokenPosn
 
+-- | Get end line and column of a token.
+tokenLineColEnd :: Token -> (Int, Int)
+tokenLineColEnd (PT _ p _) = posLineCol p
+tokenLineColEnd (Err p)    = posLineCol p
+
 -- | Get line and column of a position.
 posLineCol :: Posn -> (Int, Int)
 posLineCol (Pn _ l c) = (l,c)
 
 -- | Convert a token into "position token" form.
-mkPosToken :: Token -> ((Int, Int), Data.Text.Text)
-mkPosToken t = (tokenLineCol t, tokenText t)
+mkPosToken :: Token -> (((Int, Int), (Int, Int)), Data.Text.Text)
+mkPosToken t = ((tokenLineCol t, tokenLineColEnd t), tokenText t)
 
 -- | Convert a token to its text.
 tokenText :: Token -> Data.Text.Text
 tokenText t = case t of
-  PT _ (TS s _) -> s
-  PT _ (TL s)   -> Data.Text.pack (show s)
-  PT _ (TI s)   -> s
-  PT _ (TV s)   -> s
-  PT _ (TD s)   -> s
-  PT _ (TC s)   -> s
+  PT _ _ (TS s _) -> s
+  PT _ _ (TL s)   -> Data.Text.pack (show s)
+  PT _ _ (TI s)   -> s
+  PT _ _ (TV s)   -> s
+  PT _ _ (TD s)   -> s
+  PT _ _ (TC s)   -> s
   Err _         -> Data.Text.pack "#error"
-  PT _ (T_VarIdentToken s) -> s
-  PT _ (T_HoleIdentToken s) -> s
+  PT _ _ (T_VarIdentToken s) -> s
+  PT _ _ (T_HoleIdentToken s) -> s
 
 -- | Convert a token to a string.
 prToken :: Token -> String
@@ -741,7 +746,7 @@ tokens str = go (alexStartPos, '\n', [], str)
                 AlexEOF                   -> []
                 AlexError (pos, _, _, _)  -> [Err pos]
                 AlexSkip  inp' len        -> go inp'
-                AlexToken inp' len act    -> act pos (Data.Text.take len str) : (go inp')
+                AlexToken inp'@(pos', _, _, _) len act -> act pos pos' (Data.Text.take len str) : (go inp')
 
 alexGetByte :: AlexInput -> Maybe (Byte,AlexInput)
 alexGetByte (p, c, (b:bs), s) = Just (b, (p, c, bs, s))

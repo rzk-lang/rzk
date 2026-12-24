@@ -1,0 +1,5 @@
+status: error
+error_tag: TypeErrorTopeNotSatisfied
+range: {start: [19, 6], end: [19, 50]}
+regression_for:
+  - https://github.com/rzk-lang/rzk/issues/397

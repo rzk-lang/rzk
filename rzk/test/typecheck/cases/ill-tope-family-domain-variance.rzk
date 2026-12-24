@@ -1,0 +1,6 @@
+#lang rzk-1
+
+-- A family on the whole cube need not be included in the empty shape.
+#def narrow (φ : 2 → (TOPE as U))
+  : ( t : 2 | BOT) → TOPE
+  := φ

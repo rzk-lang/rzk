@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [3, 1], end: [3, 13]}
 message_contains:
   - "not closed with an #end"
 regression_for:

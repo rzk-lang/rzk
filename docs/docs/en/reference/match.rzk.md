@@ -29,37 +29,40 @@ Here `ih` stands for `plus k m`, the result of the recursion on `k`. Recursion h
 
 Branches must be in bijection with the constructors: every constructor appears exactly once (in any order), with exactly as many binders as its method takes. There are no nested patterns and no wildcards.
 
-The [experimental directed HIT](commands/data.rzk.md#experimental-directed-hits) rules give each cell branch one binder for its point argument. On each face, the result must agree with the branch for the constructor named there.
+The [experimental directed HIT](commands/data.rzk.md#experimental-directed-hits) rules bind the ordinary fields of a vertex or cell in declaration order. A cell branch has one more binder for its point argument. On each face, the result must agree with the branch for the constructor named there.
 
 ## Modal matching
 
 The form `match μ x (...)` checks the scrutinee `x` under modality `μ` and
 uses the eliminator generated for that modality. Every datatype `D` generates
 `ind-D` and `rec-D` for the identity modality. Non-recursive datatypes without
-path constructors or directed faces additionally generate `ind-op-D`/`rec-op-D` and
-`ind-b-D`/`rec-b-D`. These are crisp
-induction principles, valid for the left adjoints `ᵒᵖ` and `♭`. For `♯`,
-which does not preserve coproducts, `ind-sharp-D`/`rec-sharp-D` are generated
-only for such a datatype with exactly one constructor.
+path constructors also generate `ind-op-D`/`rec-op-D` and `ind-b-D`/`rec-b-D`.
+These eliminators for the left adjoints `ᵒᵖ` and `♭` are available for
+[directed HITs](commands/data.rzk.md#experimental-directed-hits) as well.
+Since `♯` does not preserve coproducts, `ind-sharp-D` and `rec-sharp-D` require
+exactly one constructor in addition to the restrictions above.
 
 ```rzk
 #data Box := box (value : Unit)
 
-#define modal-unbox (x :_# Box) : _# Unit
-  := match _# x
-       (box value => mod _# value)
+#define modal-unbox (x :♯ Box)
+  : ♯ Unit
+  := match ♯ x
+       ( box value ⇒ mod ♯ value)
 ```
 
 If a constructor field was declared under modality `ν`, its binder in the
 modal eliminator and the corresponding branch variable use `μ · ν`.
-Datatype parameters, indices, shape fields and their guards also
-inherit `μ`.
+Datatype parameters, indices, shape fields, and their guards also inherit `μ`.
+For a directed cell, each face guard `φ` becomes `μ φ` in the method type.
+For example, the branch for an edge in `match ᵒᵖ` must agree with the source
+branch under `ᵒᵖ (t ≡ 0₂)` and the target branch under `ᵒᵖ (t ≡ 1₂)`.
 
 The explicit-motive spelling is `match μ x into motive (...)`. For a
 non-indexed datatype `D`, the motive has type `(z :_μ D) → U`. For an indexed
 datatype, every binder in the motive telescope inherits `μ`, so its type is
-`(i :_μ I) → (z :_μ D i) → U` for one plain index. Higher inductive types
-and recursive inductive types generate only `ind-D` and `rec-D`.
+`(i :_μ I) → (z :_μ D i) → U` for one plain index. Datatypes with path constructors
+and recursive datatypes generate only `ind-D` and `rec-D`.
 
 Since a bare modality immediately after `match` selects this form, parenthesise
 a modality-prefixed scrutinee when writing an ordinary match, for example

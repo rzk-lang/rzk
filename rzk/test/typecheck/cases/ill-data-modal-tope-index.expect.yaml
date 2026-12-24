@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [5, 1], end: [5, 26]}
 message_contains:
   - "an index of a #data sort must be a type, got a modal cube or tope kind: _op TOPE"
 regression_for:

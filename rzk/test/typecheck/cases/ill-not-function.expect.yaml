@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorNotFunction
+range: {start: [3, 8], end: [3, 11]}
 message_contains:
   - "expected a function"
 regression_for:

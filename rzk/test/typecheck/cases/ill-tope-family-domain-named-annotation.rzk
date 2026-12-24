@@ -1,0 +1,11 @@
+#lang rzk-1
+
+-- As with an explicit restriction, the named shape must agree with
+-- the domain of the expected family type.
+#def empty
+  : 2 → TOPE
+  := \ t → BOT
+
+#def mismatch
+  : 2 → TOPE
+  := \ (t : empty) → TOP

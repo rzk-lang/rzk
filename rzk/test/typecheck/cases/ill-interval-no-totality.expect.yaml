@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
+range: {start: [10, 6], end: [10, 48]}
 regression_for:
   - interval-no-total-order

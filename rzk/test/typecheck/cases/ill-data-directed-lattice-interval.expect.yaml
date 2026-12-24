@@ -1,4 +1,5 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [4, 1], end: [6, 46]}
 regression_for:
   - directed-data-fixed-cube

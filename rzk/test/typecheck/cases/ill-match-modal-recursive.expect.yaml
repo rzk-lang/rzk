@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [8, 6], end: [10, 26]}
 message_contains:
   - "modal match is not supported for recursive inductive types"
 regression_for:

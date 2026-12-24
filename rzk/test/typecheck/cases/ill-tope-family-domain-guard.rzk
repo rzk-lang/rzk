@@ -1,0 +1,6 @@
+#lang rzk-1
+
+-- A restriction on an inferred binder must be a tope.
+#def invalid
+  : Unit
+  := let f := \ (t : 2 | Unit) → TOP in unit

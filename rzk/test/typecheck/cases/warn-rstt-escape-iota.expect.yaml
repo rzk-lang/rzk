@@ -1,5 +1,9 @@
 status: ok
 warnings:
-  - FreeStandingRestrictionWarning
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [7, 1], end: [8, 51]}
+nbe_warnings:
+  - tag: FreeStandingRestrictionWarning
+    range: {start: [8, 39], end: [8, 50]}
 regression_for:
   - rstt-restriction-escape-iota

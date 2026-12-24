@@ -60,13 +60,17 @@ data TypeInfo term = TypeInfo
 
 data RzkPosition = RzkPosition
   { rzkFilePath :: Maybe FilePath
-  , rzkLineCol  :: Rzk.BNFC'Position
+  , rzkRange    :: Rzk.BNFC'Position
   }
+
+-- | The start position for clients that only need a point.
+rzkLineCol :: RzkPosition -> Maybe (Int, Int)
+rzkLineCol = fmap fst . rzkRange
 
 ppRzkPosition :: RzkPosition -> String
 ppRzkPosition RzkPosition{..} = intercalate ":" $ concat
   [ [fromMaybe "<stdin>" rzkFilePath]
-  , foldMap (\(row, col) -> map show [row, col]) rzkLineCol]
+  , foldMap (\(row, col) -> map show [row, col]) (fst <$> rzkRange)]
 
 newtype VarIdent = VarIdent { getVarIdent :: Rzk.VarIdent' RzkPosition }
 
@@ -117,6 +121,13 @@ holeName tok =
 holeIdentToken :: Maybe VarIdent -> T.Text
 holeIdentToken Nothing  = "?"
 holeIdentToken (Just x) = "?" <> T.pack (show x)
+
+-- | Recover the surface name in diagnostic traces. Only user-written holes
+-- carry a question mark in the source.
+fromHole :: Maybe VarIdent -> Rzk.Term
+fromHole mname = case mname >>= unmarkUnresolved of
+  Just name -> Rzk.Var Nothing (fromVarIdent name)
+  Nothing -> Rzk.Hole Nothing (Rzk.HoleIdent Nothing (Rzk.HoleIdentToken (holeIdentToken mname)))
 
 -- | The name(s) a binder introduces. A binder may name a single (possibly
 -- anonymous) variable, or destructure a pair\/tuple via a pattern. The pattern

@@ -1,34 +1,46 @@
 name: Cleanup PR caches
 
-# A closed PR leaves its Actions caches (~2 GiB of stack deps per PR for the
-# Windows/macOS lanes) parked on its refs/pull/N/merge ref, where no other
-# run can restore them. The repo cache quota is 10 GiB, so stale PR caches
-# evict the shared develop-ref caches. Delete a PR's caches when it closes.
-#
-# pull_request_target (not pull_request) so the token keeps write permission
-# for PRs from forks; this is safe because the job never checks out or runs
-# PR code.
+# Only runs for the same PR can restore its merge-ref caches. Once it
+# closes, these caches can evict shared develop caches for no benefit.
+# Run on develop so cleanup can also delete caches for PRs from forks.
 on:
-  pull_request_target:
-    types: [closed]
+  push:
+    branches: [develop]
+  # Catch PRs closed without merging and caches saved after the merge.
+  schedule:
+    - cron: '17 4 * * *'
 
 permissions:
   actions: write
+  pull-requests: read
+
+concurrency: pr-cache-cleanup
 
 jobs:
   cleanup:
-    name: "Delete this PR's Actions caches"
     runs-on: ubuntu-latest
     steps:
-      - name: 🧹 Delete caches on refs/pull/${{ github.event.pull_request.number }}/merge
+      - name: 🧹 Delete caches for closed pull requests
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        shell: bash
         run: |
-          gh api --paginate \
-            "/repos/${{ github.repository }}/actions/caches?ref=${REF}&per_page=100" \
-            --jq '.actions_caches[].id' \
-          | while read -r id; do
-              gh api --method DELETE "/repos/${{ github.repository }}/actions/caches/${id}" \
-                && echo "deleted cache ${id}"
-            done
+          repo="repos/$GITHUB_REPOSITORY"
+          # Finish pagination before deleting any entries. Group by ref
+          # so we only need one lookup per PR.
+          caches=$(gh api --paginate "$repo/actions/caches?per_page=100" \
+            --jq '.actions_caches[] | [.ref, .id] | @tsv' | sort -u)
+
+          previous_pr=
+          while read -r ref id; do
+            [[ $ref =~ ^refs/pull/([1-9][0-9]*)/merge$ ]] || continue
+            pr=${BASH_REMATCH[1]}
+            if [[ $pr != "$previous_pr" ]]; then
+              state=$(gh api "$repo/pulls/$pr" --jq '.state')
+              previous_pr=$pr
+            fi
+            if [[ $state == closed ]]; then
+              gh api --method DELETE "$repo/actions/caches/$id"
+              echo "Deleted cache $id on $ref"
+            fi
+          done <<< "$caches"

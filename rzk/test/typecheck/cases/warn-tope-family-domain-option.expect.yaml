@@ -1,5 +1,6 @@
 status: ok
 warnings:
-  - TopeFamilyDomainWarning
+  - tag: TopeFamilyDomainWarning
+    range: {start: [19, 33], end: [19, 42]}
 regression_for:
   - tope-family-domain-warning

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnaccessibleVar
+range: {start: [7, 44], end: [7, 52]}
 message_contains:
   - "variable J is inaccessible in the current modal context"
 regression_for:

@@ -58,8 +58,7 @@ export const oneDarkTheme = EditorView.theme({
     "&": {
         color: textColor,
         backgroundColor: background,
-        fontSize: "16px",
-        fontFamily: "Inconsolata"
+        fontSize: "16px"
     },
 
     ".cm-content": {
@@ -189,19 +188,14 @@ export const oneDarkHighlightStyle = HighlightStyle.define([
         color: coral
     },
     {
-        tag: t.moduleKeyword,
+        tag: [t.moduleKeyword, t.definitionKeyword],
         fontWeight: "bold",
-        color: "#178b8b"
+        color: malibu
     },
     {
         tag: t.namespace,
         fontWeight: "bold",
         color: "#fe2f96"
-    },
-    {
-        tag: t.definitionKeyword,
-        fontWeight: "bold",
-        color: "#861ffb"
     },
     {
         tag: t.definitionOperator,
@@ -217,11 +211,11 @@ export const oneDarkHighlightStyle = HighlightStyle.define([
         color: commentColor
     },
     {
-        tag: [t.atom, t.bool, t.special(t.variableName)],
+        tag: [t.atom, t.bool],
         color: whiskey
     },
     {
-        tag: [t.processingInstruction, t.string, t.inserted],
+        tag: [t.processingInstruction, t.string, t.inserted, t.special(t.variableName)],
         color: sage
     },
     {

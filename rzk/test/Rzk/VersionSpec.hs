@@ -2,6 +2,7 @@
 Module      : Rzk.VersionSpec
 Description : Tests for the reported build description
 -}
+{-# LANGUAGE CPP               #-}
 {-# LANGUAGE OverloadedStrings #-}
 module Rzk.VersionSpec where
 
@@ -57,7 +58,11 @@ spec = do
         [ "\"version\":\"" <> versionString <> "\""
         , "\"compiler\":\"" <> versionInfoCompiler versionInfo <> "\""
         , "\"platform\":\"" <> versionInfoPlatform versionInfo <> "\""
+#ifdef LSP_ENABLED
         , "\"flags\":[{\"enabled\":true,\"name\":\"lsp\"}]"
+#else
+        , "\"flags\":[{\"enabled\":false,\"name\":\"lsp\"}]"
+#endif
         , "\"commit\":"
         , "\"commitDate\":"
         ]

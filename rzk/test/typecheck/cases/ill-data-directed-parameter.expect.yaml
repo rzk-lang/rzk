@@ -1,4 +1,7 @@
 status: error
 error_tag: TypeErrorOther
+range: {start: [7, 1], end: [9, 56]}
+message_contains:
+  - "parameters"
 regression_for:
-  - directed-data-no-parameters
+  - directed-data-nonuniform-face

@@ -1,5 +1,6 @@
 status: error
 error_tag: TypeErrorUnify
+range: {start: [7, 8], end: [7, 9]}
 message_contains:
   - "cannot unify"
 regression_for:

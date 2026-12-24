@@ -1,6 +1,10 @@
 status: ok
 warnings:
-  - RSTTShapeDependencyWarning
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [9, 1], end: [10, 30]}
+nbe_warnings:
+  - tag: RSTTShapeDependencyWarning
+    range: {start: [9, 44], end: [9, 68]}
 regression_for:
   - rstt-safe-mode
   - bare-tope-parameter

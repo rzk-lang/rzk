@@ -1,0 +1,7 @@
+status: error
+error_tag: TypeErrorOther
+range: {start: [6, 1], end: [8, 56]}
+message_contains:
+  - "section assumptions"
+regression_for:
+  - directed-data-fields-assumption

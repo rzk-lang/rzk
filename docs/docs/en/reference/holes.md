@@ -112,12 +112,20 @@ separately, each with its own type.
 
 ## JSON diagnostics
 
-For tooling that is not tied to a particular editor, and for continuous
-integration, `#!sh rzk typecheck --json` emits every diagnostic, both type errors
-and holes, as a JSON array on stdout. Progress messages go to stderr. The command
-exits non-zero only when there is an error-severity diagnostic. A hole has
-severity `#!json "warning"`, so under `#!sh --json` a file with holes still exits
-zero.
+The command `#!sh rzk typecheck --json` writes a JSON array of diagnostics to
+stdout and progress messages to stderr. An error makes the command exit with
+a non-zero status. A hole has severity `#!json "warning"`, so holes alone do
+not cause the command to fail.
+
+Rzk reports `#!json "input-error"` if it cannot read a source file, a file
+pattern matches nothing, or `rzk.yaml` is invalid or has an empty `include`
+list. The `location.file` field names the file or pattern. For a pattern
+from `rzk.yaml`, it names `rzk.yaml` and the message gives the pattern.
+Both `line` and `column` are `null`.
+
+If parsing fails, Rzk stops before typechecking and reports the first syntax
+error with code `#!json "parse-error"`. The location gives the file name or
+`<stdin>`. If the parser supplies no position, `line` and `column` are `null`.
 
 Each diagnostic carries a severity, a stable `#!json "code"`, a source
 `#!json "location"`, and a rendered `#!json "message"`. A hole additionally
@@ -150,6 +158,25 @@ Each term and cube variable carries its declared `#!json "modality"`, the
 the hole. `#!json "topes"` lists the tope assumptions in force, as strings.
 `#!json "topeInfo"` lists all tope assumptions, each as an object with
 `#!json "tope"` and the same three fields.
+
+When Rzk can suggest an edit, the diagnostic includes a `#!json "fixes"`
+array. For example, if `≥` is unbound in `t ≥ s`, the array contains
+an edit like this one.
+
+```json
+{
+  "title": "Swap operands and use ≤",
+  "range": { "start": [2, 29], "end": [2, 34] },
+  "replacement": "s ≤ t"
+}
+```
+
+Each edit replaces a range in the same file. Lines and columns start at one.
+The end position is exclusive. A tab advances to the next eight-column tab stop.
+
+The language server offers the same edits as Quick Fixes while the open
+document matches the checked source. NbE also offers to simplify shape
+restrictions, e.g. `(t : 2 | I t)` to `(t : I)`.
 
 ## Tooling
 

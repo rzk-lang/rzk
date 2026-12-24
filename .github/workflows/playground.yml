@@ -16,7 +16,9 @@ on:
     branches: [develop]
     paths:
       - .github/workflows/playground.yml
+      - .github/actions/setup-wasm/**
       - cabal.project
+      - docs/overrides/assets/fonts/juliamono/**
       - rzk/**
       - rzk-js/**
       - rzk-playground/**
@@ -35,39 +37,16 @@ jobs:
   build-and-deploy:
     name: "Build the wasm playground and deploy"
     runs-on: ubuntu-latest
-    # Advisory: this lane depends on an external ghc-wasm-meta tarball download,
-    # the same stance as wasm.yml. It builds and deploys but does not gate
-    # unrelated work.
+    # As in wasm.yml, external toolchain failures are advisory on PRs.
     continue-on-error: true
-    env:
-      # GHC wasm flavour; keep in sync with wasm.yml.
-      FLAVOUR: "9.12"
 
     steps:
       - name: 📥 Checkout repository
         uses: actions/checkout@v4
 
-      - name: 🧰 Install the GHC WASM toolchain (ghc-wasm-meta)
-        run: |
-          cd "$(mktemp -d)"
-          curl -f -L --retry 5 \
-            https://gitlab.haskell.org/haskell-wasm/ghc-wasm-meta/-/archive/master/ghc-wasm-meta-master.tar.gz \
-            | tar xz --strip-components=1
-          ./setup.sh
-          ~/.ghc-wasm/add_to_github_path.sh
-
-      - name: 🔄 Refresh the Hackage index
-        # Keep in sync with wasm.yml: a dependency released after setup.sh
-        # fetched its index snapshot is invisible to the solver otherwise.
-        run: wasm32-wasi-cabal update
-
-      - name: 💾 Restore cached wasm cabal store
-        uses: actions/cache@v4
-        with:
-          path: ~/.ghc-wasm/.cabal/store
-          key: wasm-cabal-${{ runner.os }}-ghc${{ env.FLAVOUR }}-${{ hashFiles('rzk/rzk.cabal', 'cabal.project') }}
-          restore-keys: |
-            wasm-cabal-${{ runner.os }}-ghc${{ env.FLAVOUR }}-
+      - name: 🧰 Set up GHC Wasm
+        uses: ./.github/actions/setup-wasm
+        timeout-minutes: 30
 
       - name: 🟢 Set up Node
         uses: actions/setup-node@v4
@@ -90,6 +69,7 @@ jobs:
         run: |
           cd rzk-playground
           npm ci
+          npm test
           npm run build
 
       # Deploy notes, learned the hard way at v0.11.0:

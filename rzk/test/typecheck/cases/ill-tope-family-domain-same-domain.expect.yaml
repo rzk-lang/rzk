@@ -1,5 +1,5 @@
 status: error
 error_tag: TypeErrorTopeNotSatisfied
-line: 14
+range: {start: [14, 6], end: [14, 58]}
 regression_for:
   - tope-family-domain-conjunct-elaboration

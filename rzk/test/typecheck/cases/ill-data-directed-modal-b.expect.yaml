@@ -1,0 +1,5 @@
+status: error
+error_tag: TypeErrorUnifyTerms
+range: {start: [11, 6], end: [11, 57]}
+regression_for:
+  - directed-data-modal-b-boundary

@@ -4,6 +4,7 @@
 -- by `rzk typecheck --json`.
 module Rzk.DiagnosticSpec (spec) where
 
+import           Control.Monad              (forM_)
 import           Data.Aeson                 (encode)
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import           Data.List                  (isInfixOf)
@@ -12,6 +13,8 @@ import qualified Data.Text                  as T
 import qualified Language.Rzk.Syntax        as Rzk
 import qualified Rzk.Check                 as NbE
 import           Rzk.Diagnostic
+import           Rzk.Parse                  (parseWithDiagnostics)
+import           Rzk.QuickFix               (quickFixes)
 import           Rzk.TypeCheck
 
 import           Test.Hspec
@@ -37,13 +40,192 @@ diagnoseWithNbE src =
 
 spec :: Spec
 spec = do
+  describe "parse errors" $ do
+    let parse body = parseWithDiagnostics "example.rzk"
+          ("#lang rzk-1\n#def f (t s : 2) : TOPE := (" <> body <> ")\n")
+        check body start end message = parse body >>= either
+          (\d -> do
+            diagnosticCode d `shouldBe` "parse-error"
+            diagnosticLocation d `shouldBe` Just
+              (atRange (Just ((2, start), (2, end))) (fileLocation "example.rzk"))
+            diagnosticMessage d `shouldContain` message)
+          (const (expectationFailure "Expected a parse error"))
+    it "marks a failed token from its start" $ do
+      check "1 - t" 31 32 "unexpected `-'"
+      check "t < s" 31 32 "unexpected `<'"
+    it "identifies the whole unsupported spelling" $ do
+      check "t >= s" 31 33 "unexpected `>='"
+      check "t \\land s" 31 36 "conjunction of topes"
+      check "t \\landscape s" 31 32 "before `\\'"
+    it "points to a comparison missing its right operand" $ do
+      check "t ≤" 31 32 "expected a right operand after `≤'"
+      check "t <=" 31 33 "expected a right operand after `<='"
+    it "preserves a syntax error before a later lexical error" $
+      check "t ; -" 31 32 "before `;'"
+    it "uses the location of the unmatched delimiter even with more input" $
+      check "t ≤ s)) U" 35 36 "found ) at line 2, column 35"
+    it "leaves symbolic names for the checker" $
+      forM_ ["~t", "t+s", "t + s", "t − s", "t ≥ s", "comp-is-segal", "t -> s",
+             "\\land -> land", "t -- -\n  "] $ \body ->
+        parse body >>= either (expectationFailure . diagnosticMessage) (const (pure ()))
+
+  -- Adapted from work-diagonal in Nikolai Kudasov's VeHa tutorial.
+  describe "the diagonal of an unfinished square" $ do
+    let cell = T.unlines
+          [ "#lang rzk-1"
+          , "#data Cell := lo | hi"
+          , "  | edge (t : 2) : Cell [t === 0_2 |-> lo, t === 1_2 |-> hi]"
+          ]
+        faces = T.unlines
+          [ "  Cell [s === 0_2 |-> edge t, s === 1_2 |-> hi,"
+          , "        t === 0_2 |-> edge s, t === 1_2 |-> hi]"
+          , "  := ?square"
+          ]
+        square = cell <> "#define square ((t, s) : 2 * 2) :\n" <> faces
+        diagonal = T.unlines
+          [ "#define diagonal : (t : 2) -> Cell [t === 0_2 |-> lo, t === 1_2 |-> hi]"
+          , "  := \\ t -> square (t, t)"
+          ]
+        checkBoth src codes = do
+          map diagnosticCode (diagnose src) `shouldBe` codes
+          map diagnosticCode (diagnoseWithNbE src) `shouldBe` codes
+
+    it "reports only the hole when the endpoints agree" $
+      checkBoth (square <> diagonal) ["hole"]
+
+    it "uses the declared faces even when the whole function is a hole" $
+      checkBoth (cell <> "#define square : ((t, s) : 2 * 2) ->\n" <> faces <> diagonal) ["hole"]
+
+    it "rejects an unrelated application at the first endpoint" $
+      checkBoth (square <> T.unlines
+        [ "#postulate f : 2 -> Cell"
+        , "#define bad : (t : 2) -> Cell [t === 0_2 |-> f t]"
+        , "  := \\ t -> square (t, t)"
+        ]) ["TypeErrorUnifyTerms", "hole"]
+
+  -- The second guard in the minimum function from rzk-lang/rzk#142.
+  describe "an unbound ≥ in infix position" $ do
+    let checkBoth src codes = do
+          map diagnosticCode (diagnose src) `shouldBe` codes
+          map diagnosticCode (diagnoseWithNbE src) `shouldBe` codes
+        minimumDef = "#def min (A : U) (σ : 2 → A) : (2 × 2) → A\n"
+             <> "  := \\ (t , s) → recOR ( t ≤ s ↦ σ t , t ≥ s ↦ σ s)\n"
+    it "reports the operator before trying to apply the left operand" $
+      checkBoth ("#lang rzk-1\n" <> minimumDef) ["TypeErrorUnboundGreaterEqual"]
+    it "respects a local binding" $
+      checkBoth "#lang rzk-1\n#def apply (f : Unit → Unit → Unit) (≥ : Unit) : Unit := f ≥ unit\n" []
+    it "respects a top-level binding" $
+      checkBoth "#lang rzk-1\n#def ≥ : Unit := unit\n#postulate f : Unit → Unit → Unit\n#check f ≥ unit : Unit\n" []
+    it "leaves an ordinary undefined name alone" $
+      checkBoth "#lang rzk-1\n#check ≥ : Unit\n" ["TypeErrorUndefined"]
+
+  describe "unbound symbols in infix position" $ do
+    let source body = "#lang rzk-1\n" <> body <> "\n"
+        both body f = forM_ [diagnose, diagnoseWithNbE] $ \checker ->
+          f (checker (source body))
+    -- Nikolai Kudasov's example: inferring t first would compare U with CUBE.
+    forM_ [ ("+", "(x +) y"), ("−", "(x −) y"), ("≠", "(x ≠) y")
+          , ("∘", "(x ∘) y"), ("⊕", "(x ⊕) y"), ("==", "≡")
+          , ("&&", "∧"), ("∗", "×")
+          ] $ \(op, hint) ->
+      it ("reports " <> T.unpack op <> " at its own range without a fix") $ do
+        let body = "#def le (t s : 2) : TOPE := t " <> op <> " s"
+        both body $ \ds -> do
+          map diagnosticCode ds `shouldBe` ["TypeErrorUnboundInfix"]
+          forM_ ds $ \d -> do
+            diagnosticMessage d `shouldContain` ("undefined variable: " <> T.unpack op)
+            diagnosticMessage d `shouldContain` hint
+            diagnosticMessage d `shouldContain` ("t " <> T.unpack op <> " s")
+            diagnosticMessage d `shouldNotContain` "?#"
+            (diagnosticLocation d >>= locationColumn) `shouldBe` Just 31
+            (diagnosticLocation d >>= locationEnd) `shouldBe` Just (2, 31 + T.length op)
+            quickFixes (source body) d `shouldBe` []
+    it "respects local and top-level bindings" $ do
+      both "#def test (f : Unit → Unit → Unit) (+ : Unit) : Unit := f + unit" $ \ds ->
+        map diagnosticCode ds `shouldBe` []
+      both "#def + (a b : Unit) : Unit := a\n#check + unit unit : Unit" $ \ds ->
+        map diagnosticCode ds `shouldBe` []
+    it "leaves ordinary names, holes and prefix uses alone" $ do
+      both "#def test (t s : Unit) : Unit := t missing s" $ \ds ->
+        map diagnosticCode ds `shouldBe` ["TypeErrorNotFunction"]
+      both "#def test (f : Unit → Unit → Unit) : Unit := f ?op unit" $ \ds ->
+        map diagnosticCode ds `shouldBe` ["hole"]
+      forM_ ["+ unit unit", "~t", "t-s", "t+s"] $ \term ->
+        both ("#check " <> term <> " : Unit") $ \ds ->
+          map diagnosticCode ds `shouldBe` ["TypeErrorUndefined"]
+
+  describe "quick fixes" $ do
+    let fixes checker src = concatMap (quickFixes src) (checker src)
+        def body = "#lang rzk-1\n#def le (t s : 2) : TOPE := " <> body <> "\n"
+    -- Nikolai Kudasov's example of confusing identity and tope equality.
+    forM_ [("classic", diagnose), ("NbE", diagnoseWithNbE)] $ \(name, checker) ->
+      describe ("point equality with " <> name) $ do
+        it "changes only the equals sign between points" $ do
+          let src = def "s = t"
+          map diagnosticCode (checker src) `shouldBe` ["TypeErrorPointEquality"]
+          fixes checker src `shouldBe` [QuickFix "Use ≡ for point equality" (2, 31) (2, 32) "≡"]
+          checker (def "s ≡ t") `shouldBe` []
+          checker (def "s === t") `shouldBe` []
+        it "keeps the operands and layout in a restriction" $ do
+          let src op = "#lang rzk-1\n#postulate f : (s : 2 | (s ⊓ s)\n\t" <> op <> " 0₂) → Unit\n"
+          fixes checker (src "=") `shouldBe` [QuickFix "Use ≡ for point equality" (3, 9) (3, 10) "≡"]
+          checker (src "≡") `shouldBe` []
+        it "skips equals signs in comments" $
+          fixes checker (def "s {- = -} = t") `shouldBe` [QuickFix "Use ≡ for point equality" (2, 39) (2, 40) "≡"]
+        it "requires two compatible points and a tope context" $ do
+          forM_ ["s = unit", "s = 0ᵢ", "s =_{2} t", "s = missing", "s = ?x", "?x = s", "unit = unit", "s = (t , s)"] $ \body ->
+            fixes checker (def body) `shouldBe` []
+          fixes checker "#lang rzk-1\n#def eq (s t : 2) : U := s = t\n" `shouldBe` []
+          checker "#lang rzk-1\n#def eq (x y : Unit) : U := x = y\n" `shouldBe` []
+    it "swaps the operands at the exact source range in both checkers" $ do
+      let src = def "t ≥ s"
+          expected = [QuickFix "Swap operands and use ≤" (2, 29) (2, 34) "s ≤ t"]
+      fixes diagnose src `shouldBe` expected
+      fixes diagnoseWithNbE src `shouldBe` expected
+    it "keeps parentheses, including across lines and tabs" $ do
+      let src = "#lang rzk-1\n#def le (t s : 2) : TOPE :=\n\t(t ⊓ s) ≥\n\t(t ⊔ s)\n"
+      map fixReplacement (fixes diagnoseWithNbE src) `shouldBe` ["(t ⊔ s) ≤ (t ⊓ s)"]
+    it "does not drop comments or edit a partial application" $ do
+      fixes diagnose (def "t {- keep -} ≥ s") `shouldBe` []
+      fixes diagnose (def "t ≥ s t") `shouldBe` []
+      fixes diagnose (def "t ⊔ s ≥ t") `shouldBe` []
+    it "offers the simplification suggested by NbE" $ do
+      let src = "#lang rzk-1\n#def test : (t : 2 | (\\ (s : 2) → TOP) t) → TOPE := \\ _ → TOP\n"
+      case fixes diagnoseWithNbE src of
+        [fix] -> do
+          (fixStart fix, fixEnd fix) `shouldBe` ((2, 13), (2, 42))
+          diagnoseWithNbE ("#lang rzk-1\n#def test : " <> fixReplacement fix <> " → TOPE := \\ _ → TOP\n") `shouldBe` []
+        other -> expectationFailure (show other)
+
+    it "keeps the body of a lambda and edits only its binder" $ do
+      let src = "#lang rzk-1\n#def all : 2 → TOPE := \\ _ → TOP\n"
+             <> "#def test : (t : all) → Unit := \\ (t : 2 | all t) → unit\n"
+      map fixReplacement (fixes diagnoseWithNbE src) `shouldBe` ["(t : all)"]
+
+  describe "diagnostic ranges" $ do
+    let src = "#lang rzk-1\n#define bad : Unit :=\n  Unit →\n  Unit -- comment\n"
+        loc = (fileLocation "<test>")
+          { locationLine = Just 3
+          , locationColumn = Just 3
+          , locationEnd = Just (4, 7)
+          }
+    it "marks a multiline type mismatch in the classic checker" $
+      map diagnosticLocation (diagnose src) `shouldBe` [Just loc]
+    it "marks a multiline type mismatch in the NbE checker" $
+      map diagnosticLocation (diagnoseWithNbE src) `shouldBe` [Just loc]
+
   describe "diagnoseNbE" $ do
     it "uses the shared severity, code, and location fields" $ do
       case diagnoseWithNbE "#lang rzk-1\n#define bad : Unit := missing\n" of
         [d] -> do
           diagnosticSeverity d `shouldBe` SeverityError
           diagnosticCode d `shouldBe` "TypeErrorUndefined"
-          diagnosticLocation d `shouldBe` Just (LocationInfo (Just "<test>") (Just 2) (Just 23))
+          diagnosticLocation d `shouldBe`
+            Just (fileLocation "<test>")
+              { locationLine = Just 2
+              , locationColumn = Just 23
+              , locationEnd = Just (2, 30)
+              }
           diagnosticHole d `shouldBe` Nothing
         ds -> expectationFailure ("expected one NbE error, got " <> show ds)
 

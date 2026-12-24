@@ -1,0 +1,6 @@
+status: error
+error_tag: TypeErrorTopesNotEquivalent
+nbe_error_tag: TypeErrorUnifyTerms
+range: {start: [11, 6], end: [11, 25]}
+regression_for:
+  - https://github.com/rzk-lang/rzk/issues/397
