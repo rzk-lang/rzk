@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to the
 [Haskell Package Versioning Policy](https://pvp.haskell.org/).
 
+## v0.11.6 — 2026-12-24
+
+Fixed:
+
+- **Inferred tope families** (see [#416](https://github.com/rzk-lang/rzk/pull/416)). Both checkers now restrict an inferred family to its domain, just as they do for a family with a type annotation. Previously, `#!rzk \ (t : 2 | ⊥) → ⊤` could be used as the full interval. This allowed a closed proof of `#!rzk (A : U) → A`.
+
+- **Breaking change to extension types and λ annotations in NbE** (see [#422](https://github.com/rzk-lang/rzk/pull/422)). Boundary values must be definitionally equal wherever the restrictions overlap, even when the values are types. A λ annotation must agree with the domain of the expected function type.
+
+- **Conversion in NbE** (see [#408](https://github.com/rzk-lang/rzk/pull/408) and [#409](https://github.com/rzk-lang/rzk/pull/409)). Comparing a stuck `#!rzk recOR` with another term could crash the checker. With `--allow-holes`, an unfinished definition now computes on its declared boundaries.
+
+- **Section assumptions** (see [#436](https://github.com/rzk-lang/rzk/pull/436)). Using an assumption only in `#!rzk #check` or `#!rzk #compute` now counts as a use at `#!rzk #end`. This also applies to `#!rzk #compute-nf` and `#!rzk #compute-whnf`.
+
+- **Hover and save in the language server** (see [#417](https://github.com/rzk-lang/rzk/pull/417)). Hover highlights the occurrence under the cursor. Saving a file refreshes diagnostics even in editors that send no file watcher notifications.
+
+- **Nix builds**, by [Islam Talipov](https://github.com/LIshy2) (see [#412](https://github.com/rzk-lang/rzk/pull/412)). The Nix build now includes the required version of `free-foil-nbe`.
+
+Added:
+
+- **Experimental directed higher inductive types** (see [#410](https://github.com/rzk-lang/rzk/pull/410), [#411](https://github.com/rzk-lang/rzk/pull/411), [#413](https://github.com/rzk-lang/rzk/pull/413), [#415](https://github.com/rzk-lang/rzk/pull/415), and [#419](https://github.com/rzk-lang/rzk/pull/419)). Both checkers now accept uniform parameters and dependent fields on vertices and cells. A face can pass a computed argument to an earlier constructor, e.g. `#!rzk at (next x)`. The new `♭` and `ᵒᵖ` eliminators respect the face equations. These changes extend [Islam Talipov’s implementation](https://github.com/rzk-lang/rzk/pull/396).
+
+- **Quick Fixes** (see [#426](https://github.com/rzk-lang/rzk/pull/426)). The language server can replace `#!rzk t ≥ s` with `#!rzk s ≤ t` and `=` with `≡` between cube points. NbE also suggests simpler shape restrictions. `rzk typecheck --json` includes the same edits.
+
+- **Project selection** (see [#435](https://github.com/rzk-lang/rzk/pull/435)). Pass `--rzk-yaml=FILE` to `rzk typecheck` or `rzk format` to select a project. Relative `include` patterns are resolved from the directory containing `FILE`.
+
+- **`rzk --version`**, by [YuMin Kim](https://github.com/yuminn-k) (see [#395](https://github.com/rzk-lang/rzk/pull/395)). Like `rzk version`, it accepts `--full` and `--json`.
+
+Changed:
+
+- **Diagnostics** (see [#423](https://github.com/rzk-lang/rzk/pull/423), [#424](https://github.com/rzk-lang/rzk/pull/424), [#425](https://github.com/rzk-lang/rzk/pull/425), [#427](https://github.com/rzk-lang/rzk/pull/427), and [#431](https://github.com/rzk-lang/rzk/pull/431)). The editor underlines the offending source range. Lexical errors name the unexpected character. `rzk typecheck --json` reports syntax errors as `parse-error` and file and project errors as `input-error`.
+
+- **Breaking Haskell API change** (see [#424](https://github.com/rzk-lang/rzk/pull/424)). `BNFC'Position` now stores a start and an exclusive end. When constructing an `RzkPosition`, replace the `rzkLineCol` field with `rzkRange`. The function `rzkLineCol` still returns the start.
+
+- **Documentation and Playground** (see [#429](https://github.com/rzk-lang/rzk/pull/429), [#430](https://github.com/rzk-lang/rzk/pull/430), [#432](https://github.com/rzk-lang/rzk/pull/432), and [#434](https://github.com/rzk-lang/rzk/pull/434)). Both use [JuliaMono](https://github.com/cormullion/juliamono) and highlight `#!rzk #data`, `#!rzk match`, modalities, and named holes. The Playground shows the version of the loaded checker.
+
 ## v0.11.5 — 2026-12-16
 
 Rzk now uses normalisation by evaluation (NbE) by default. This release also adds experimental directed higher inductive types and fixes a soundness issue in the comparison of terms.
