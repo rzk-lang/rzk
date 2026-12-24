@@ -101,6 +101,8 @@ default-extensions:
 
 library:
   source-dirs: src
+  dependencies:
+    filepath: ">= 1.4 && < 2"
   generated-other-modules:
     - Paths_rzk
   when:
