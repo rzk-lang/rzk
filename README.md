@@ -68,7 +68,14 @@ There exists a [VS Code extension for `rzk`](https://marketplace.visualstudio.co
 
 `rzk typecheck` and `rzk lsp` use normalisation by evaluation (NbE) by default. To use the classic checker, run `rzk typecheck --checker=classic` or `rzk lsp --checker=classic`. The browser playground still uses classic.
 
-To check a multi-file project, you need to call `rzk typecheck` specifying the files _in correct order_, e.g.:
+To check or format a project from another directory, pass the path to its project file. Rzk resolves relative `include` patterns from the directory containing that file.
+
+```sh
+rzk typecheck --rzk-yaml=examples/rzk.yaml
+rzk format --check --rzk-yaml=examples/rzk.yaml
+```
+
+With no file arguments or `--rzk-yaml` option, both commands look for `rzk.yaml` in the current directory. Alternatively, list the files in dependency order without `--rzk-yaml`.
 
 ```sh
 rzk typecheck first.rzk second.rzk third.rzk
@@ -110,8 +117,6 @@ To overwrite the file content, you must use the `--write` flag as such:
 ```sh
 rzk format --write examples/*.rzk related/*.rzk.md
 ```
-
-Note that if no files are specified, `rzk format` will format all files listed in `rzk.yaml`.
 
 The CLI also supports the `--check` flag, which will exit with a non-zero exit code if any of the files are not formatted correctly. This is useful in CI pipelines to ensure that all files are formatted correctly.
 
