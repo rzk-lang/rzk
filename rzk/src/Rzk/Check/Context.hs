@@ -284,10 +284,13 @@ localEntry md mname loc ty = Entry
 data Section n = Section
   { sectionName    :: Maybe String
   , sectionEntries :: [Foil.Name n]
+  , sectionCommandUses :: [Foil.Name n]
+    -- ^ Free names of successful @#check@ and @#compute@ commands.
   }
 
 instance Foil.Sinkable Section where
-  sinkabilityProof rename (Section name entries) = Section name (map rename entries)
+  sinkabilityProof rename (Section name entries uses) =
+    Section name (map rename entries) (map rename uses)
 
 sinkEntryValues :: DExt n l => NameMap n (Entry n) -> NameMap n (Entry l)
 sinkEntryValues = Foil.sink1

@@ -33,7 +33,7 @@ import           Control.Applicative      ((<|>))
 import           Control.Monad            (foldM, forM, forM_, unless, when)
 import           Control.Monad.Foil       (DExt, Distinct)
 import qualified Control.Monad.Foil       as Foil
-import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..))
+import           Control.Monad.Free.Foil  (AST (..), ScopedAST (..), freeVarsOf)
 import           Data.List                (genericLength, nub)
 import qualified Data.Map                 as Map
 import           Data.Maybe               (fromMaybe)
@@ -55,7 +55,7 @@ import qualified Rzk.Check.Safe as Safe
 import           Rzk.Check.Syntax
 import qualified Rzk.Check.Topes          as Topes
 import           Rzk.Check.Value
-import           Rzk.TypeCheck.Decl       (duplicateBinders)
+import           Rzk.TypeCheck.Decl       (closeUnderTypes, duplicateBinders)
 import           Rzk.TypeCheck.Decl.Data
 import qualified Rzk.TypeCheck.Fragment.RSTT as RSTT
 
@@ -162,7 +162,7 @@ bindTopLevel (status, inputs) name tyCore ty mval kind uses mrole k = do
 recordInSection :: Foil.Name n -> Context n -> Context n
 recordInSection name ctx = ctx
   { ctxSections = case ctxSections ctx of
-      []       -> [Section Nothing [name]]
+      []       -> [Section Nothing [name] []]
       s : rest -> s { sectionEntries = name : sectionEntries s } : rest
   }
 
@@ -648,6 +648,15 @@ surfaceLocation x ctx = atRange (Rzk.hasPosition x) <$> ctxLocation ctx
 
 -- * The module driver
 
+-- | Record resolved names before elaboration or normalisation can erase
+-- a use, e.g. the argument of a constant function.
+withCommandUses :: Distinct n => [Raw n] -> Check n a -> Check n a
+withCommandUses terms = localContext $ \ctx -> ctx
+  { ctxSections = case ctxSections ctx of
+      [] -> []
+      s : rest -> s { sectionCommandUses = concatMap freeVarsOf terms <> sectionCommandUses s } : rest
+  }
+
 -- | Check a module's commands, extending the scope with each definition.
 -- The continuation runs in the final scope with the declarations and the
 -- errors found.
@@ -732,10 +741,10 @@ checkCommands path i total commands k = beginCommand >> case commands of
         tyV <- evalM ty'
         termTerm <- resolveNames term
         _ <- atSurface term $ Fragment.at TypeData Allowed $ check termTerm tyV
-        pure ()
+        pure [termTerm, tyTerm]
       case result of
         Left err -> skipping err path i total more k
-        Right () -> checkCommands path (i + 1) total more k
+        Right terms -> withCommandUses terms $ checkCommands path (i + 1) total more k
 
   Rzk.CommandCompute loc term : more ->
     checkCommands path i total (Rzk.CommandComputeWHNF loc term : more) k
@@ -743,24 +752,26 @@ checkCommands path i total commands k = beginCommand >> case commands of
   command@(Rzk.CommandComputeNF _loc term) : more ->
     announce (" Computing NF for " <> Rzk.printTree term) $ atCommand command $ do
       result <- attempt $ do
-        (term', _) <- atSurface term $ resolveNames term >>= infer
+        raw <- atSurface term $ resolveNames term
+        (term', _) <- atSurface term $ infer raw
         ctx <- askContext
         scope <- askScope
-        pure (ppCore (namingOfContext ctx) (nfCore scope ctx term'))
+        pure (raw, ppCore (namingOfContext ctx) (nfCore scope ctx term'))
       case result of
         Left err -> skipping err path i total more k
-        Right shown -> announce ("  " <> shown) $ checkCommands path (i + 1) total more k
+        Right (raw, shown) -> withCommandUses [raw] $ announce ("  " <> shown) $ checkCommands path (i + 1) total more k
 
   command@(Rzk.CommandComputeWHNF _loc term) : more ->
     announce (" Computing WHNF for " <> Rzk.printTree term) $ atCommand command $ do
       result <- attempt $ do
-        (term', _) <- atSurface term $ resolveNames term >>= infer
+        raw <- atSurface term $ resolveNames term
+        (term', _) <- atSurface term $ infer raw
         ctx <- askContext
         scope <- askScope
-        pure (ppCore (namingOfContext ctx) (quoteWhnfCore scope ctx term'))
+        pure (raw, ppCore (namingOfContext ctx) (quoteWhnfCore scope ctx term'))
       case result of
         Left err -> skipping err path i total more k
-        Right shown -> announce ("  " <> shown) $ checkCommands path (i + 1) total more k
+        Right (raw, shown) -> withCommandUses [raw] $ announce ("  " <> shown) $ checkCommands path (i + 1) total more k
 
   command@(Rzk.CommandAssume _loc names ty) : more ->
     announce (" Checking #assume " <> unwords (map Rzk.printTree names)) $ atCommand command $ do
@@ -853,7 +864,7 @@ withSection
   -> Check n r
 withSection name path i total commands k = do
   options <- asksContext ctxOptions
-  localContext (\ctx -> ctx { ctxSections = Section name [] : ctxSections ctx }) $
+  localContext (\ctx -> ctx { ctxSections = Section name [] [] : ctxSections ctx }) $
     checkCommands path i total commands $ \_decls errs -> do
       outer <- askContext
       scope <- askScope
@@ -887,10 +898,10 @@ endSection
 endSection errs = do
   ctx <- askContext
   scope <- askScope
-  let entries = [ (name, lookupEntry name ctx)    -- newest first
-                | name <- case ctxSections ctx of
-                    []    -> []
-                    s : _ -> sectionEntries s ]
+  let (names, uses) = case ctxSections ctx of
+        []    -> ([], [])
+        s : _ -> (sectionEntries s, sectionCommandUses s)
+      entries = [ (name, lookupEntry name ctx) | name <- names ]
       isAssumptionEntry entry = entryKind entry == EntryAssumption
       assumptions = Foil.nameSetFromList [ name | (name, entry) <- entries, isAssumptionEntry entry ]
       isAssumption name = Foil.nameSetMember name assumptions
@@ -908,13 +919,9 @@ endSection errs = do
       -- and those the types of these mention, transitively. The types are
       -- the ones written, read off the context.
       dependencies entry =
-        closeUnderTypes Foil.emptyNameSet (namesOf (entryTypeCore entry) <> namesOf (entryValueCore entry))
-      closeUnderTypes seen = \case
-        [] -> seen
-        name : more
-          | Foil.nameSetMember name seen -> closeUnderTypes seen more
-          | otherwise -> closeUnderTypes (Foil.nameSetInsert name seen)
-              (freeNamesOf (typeCoreOf (lookupEntry name ctx)) <> more)
+        dependenciesOf (namesOf (entryTypeCore entry) <> namesOf (entryValueCore entry))
+      dependenciesOf = closeUnderTypes (freeNamesOf . typeCoreOf . (`lookupEntry` ctx))
+      commandUses = dependenciesOf uses
 
       -- Abstract an assumption out of the definitions (oldest first) that
       -- depend on it.
@@ -988,7 +995,7 @@ endSection errs = do
       collect recent ((name, entry) : more)
         | isAssumptionEntry entry = do
             (used, recent') <- abstractAssumption name entry recent
-            unused <- if used || not reportUnused
+            unused <- if used || Foil.nameSetMember name commandUses || not reportUnused
               then pure []
               else fmap pure $ captureError $
                 localContext (\c -> c { ctxLocation = entryLocation entry <|> ctxLocation c }) $
@@ -1020,7 +1027,12 @@ endSection errs = do
       -- adopts them, to abstract them over its own assumptions in turn.
       closeInnermost sections = case drop 1 sections of
         []       -> []
-        s : rest -> s { sectionEntries = reverse (map fst final) <> sectionEntries s } : rest
+        s : rest -> s
+          { sectionEntries = reverse (map fst final) <> sectionEntries s
+          , sectionCommandUses = outerUses <> sectionCommandUses s
+          } : rest
+      outerUses = [ v | v <- Foil.nameSetToList commandUses
+                      , isAssumptionEntry (lookupEntry v ctx), not (isAssumption v) ]
 
       decls =
         [ Decl
