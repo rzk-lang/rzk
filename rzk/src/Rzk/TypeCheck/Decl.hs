@@ -1376,38 +1376,10 @@ checkCommands path i total commands k = case commands of
     checkCommands path i total (Rzk.CommandComputeWHNF loc term : more) k
 
   command@(Rzk.CommandComputeNF _loc term) : more ->
-    announce (" Computing NF for " <> Rzk.printTree term) $
-      withCommand command k $ do
-        result <- tryCheck $ do
-          raw <- atSurface term $ elaborateChecked term
-          term' <- atSurface term $ infer raw
-          ty' <- typeOfUncomputed term'
-          recordMetaPrefixUses "#compute-nf" ty' (Just term')
-          RSTT.recordFragmentUses "#compute-nf" ty' (Just term') False
-          _ <- recordSchematicDeclaration "#compute-nf" ty' (Just term')
-          shown <- nfT term' >>= ppInContext
-          pure (raw, shown)
-        case result of
-          Left err -> skippingCommand err path i total more k
-          Right (raw, shown) -> withCommandUses [raw] $ traceTypeCheck Normal ("  " <> shown) $
-            checkCommands path (i + 1) total more k
+    compute "NF" "#compute-nf" nfT command term more
 
   command@(Rzk.CommandComputeWHNF _loc term) : more ->
-    announce (" Computing WHNF for " <> Rzk.printTree term) $
-      withCommand command k $ do
-        result <- tryCheck $ do
-          raw <- atSurface term $ elaborateChecked term
-          term' <- atSurface term $ infer raw
-          ty' <- typeOfUncomputed term'
-          recordMetaPrefixUses "#compute" ty' (Just term')
-          RSTT.recordFragmentUses "#compute" ty' (Just term') False
-          _ <- recordSchematicDeclaration "#compute" ty' (Just term')
-          shown <- whnfT term' >>= ppInContext
-          pure (raw, shown)
-        case result of
-          Left err -> skippingCommand err path i total more k
-          Right (raw, shown) -> withCommandUses [raw] $ traceTypeCheck Normal ("  " <> shown) $
-            checkCommands path (i + 1) total more k
+    compute "WHNF" "#compute" whnfT command term more
 
   command@(Rzk.CommandSection _loc name) : more ->
     withCommand command k $ do
@@ -1423,6 +1395,25 @@ checkCommands path i total commands k = case commands of
       issueTypeError $ TypeErrorOther $
         "unexpected #end " <> Rzk.printTree endName <> ", no section was declared!"
   where
+    compute :: String -> VarIdent -> (TermT n -> TypeCheck n (TermT n))
+            -> Rzk.Command -> Rzk.Term -> [Rzk.Command] -> TypeCheck n r
+    compute form label normalise command term more =
+      announce (" Computing " <> form <> " for " <> Rzk.printTree term) $
+        withCommand command k $ do
+          result <- tryCheck $ do
+            raw <- atSurface term $ elaborateChecked term
+            term' <- atSurface term $ infer raw
+            ty' <- typeOfUncomputed term'
+            recordMetaPrefixUses label ty' (Just term')
+            RSTT.recordFragmentUses label ty' (Just term') False
+            _ <- recordSchematicDeclaration label ty' (Just term')
+            shown <- normalise term' >>= ppInContext
+            pure (raw, shown)
+          case result of
+            Left err -> skippingCommand err path i total more k
+            Right (raw, shown) -> withCommandUses [raw] $ traceTypeCheck Normal ("  " <> shown) $
+              checkCommands path (i + 1) total more k
+
     announce :: String -> TypeCheck n a -> TypeCheck n a
     announce what =
       traceTypeCheck Normal

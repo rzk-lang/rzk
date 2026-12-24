@@ -750,28 +750,10 @@ checkCommands path i total commands k = beginCommand >> case commands of
     checkCommands path i total (Rzk.CommandComputeWHNF loc term : more) k
 
   command@(Rzk.CommandComputeNF _loc term) : more ->
-    announce (" Computing NF for " <> Rzk.printTree term) $ atCommand command $ do
-      result <- attempt $ do
-        raw <- atSurface term $ resolveNames term
-        (term', _) <- atSurface term $ infer raw
-        ctx <- askContext
-        scope <- askScope
-        pure (raw, ppCore (namingOfContext ctx) (nfCore scope ctx term'))
-      case result of
-        Left err -> skipping err path i total more k
-        Right (raw, shown) -> withCommandUses [raw] $ announce ("  " <> shown) $ checkCommands path (i + 1) total more k
+    compute "NF" nfCore command term more
 
   command@(Rzk.CommandComputeWHNF _loc term) : more ->
-    announce (" Computing WHNF for " <> Rzk.printTree term) $ atCommand command $ do
-      result <- attempt $ do
-        raw <- atSurface term $ resolveNames term
-        (term', _) <- atSurface term $ infer raw
-        ctx <- askContext
-        scope <- askScope
-        pure (raw, ppCore (namingOfContext ctx) (quoteWhnfCore scope ctx term'))
-      case result of
-        Left err -> skipping err path i total more k
-        Right (raw, shown) -> withCommandUses [raw] $ announce ("  " <> shown) $ checkCommands path (i + 1) total more k
+    compute "WHNF" quoteWhnfCore command term more
 
   command@(Rzk.CommandAssume _loc names ty) : more ->
     announce (" Checking #assume " <> unwords (map Rzk.printTree names)) $ atCommand command $ do
@@ -826,6 +808,21 @@ checkCommands path i total commands k = beginCommand >> case commands of
         Left err -> k [] [err]
         Right r  -> pure r
   where
+    compute :: String -> (Foil.Scope n -> Context n -> Core n -> Core n)
+            -> Rzk.Command -> Rzk.Term -> [Rzk.Command] -> Check n r
+    compute form normalise command term more =
+      announce (" Computing " <> form <> " for " <> Rzk.printTree term) $ atCommand command $ do
+        result <- attempt $ do
+          raw <- atSurface term $ resolveNames term
+          (term', _) <- atSurface term $ infer raw
+          ctx <- askContext
+          scope <- askScope
+          pure (raw, ppCore (namingOfContext ctx) (normalise scope ctx term'))
+        case result of
+          Left err -> skipping err path i total more k
+          Right (raw, shown) -> withCommandUses [raw] $ announce ("  " <> shown) $
+            checkCommands path (i + 1) total more k
+
     announce :: String -> Check l a -> Check l a
     announce what = traceNormal ("[ " <> show i <> " out of " <> show total <> " ]" <> what)
 
